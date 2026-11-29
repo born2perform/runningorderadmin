@@ -1717,6 +1717,7 @@
     // Tim's types: "Experienced", "Novice" (teams), "Spotlight" or "Solo"/"Duet" etc.
     if (o === 'wild card')        return t.indexOf('experienced') !== -1;
     if (o === 'top notch novice') return t.indexOf('novice') !== -1;
+    if (o.indexOf('diamond') !== -1) return t.indexOf('experienced') !== -1 || t.indexOf('novice') !== -1; // teams only
     return true;
   }
 
