@@ -17,12 +17,11 @@ h1,h2,h3{font-family:'Bricolage Grotesque','DM Sans',sans-serif}
 
 /* Header: navy, gold rule, logo, comp name, the big star pushed off the top right */
 header{position:relative;flex:0 0 auto;background:var(--navy);border-bottom:3px solid var(--gold);padding:calc(12px + env(safe-area-inset-top,0px)) 16px 12px;display:flex;align-items:center;gap:12px;overflow:hidden}
-header .logo{height:46px;width:auto;display:block;position:relative;z-index:2}
-header .comp{position:relative;z-index:2;margin-left:auto;margin-right:100px;text-align:right;line-height:1.2}
+header .logo{height:44px;width:auto;display:block;position:relative;z-index:2}
+header .comp{position:relative;z-index:2;margin-left:auto;margin-right:64px;text-align:right;line-height:1.2}
 header .comp b{display:block;color:#fff;font-family:'Bricolage Grotesque',sans-serif;font-weight:800;font-size:19px;letter-spacing:.2px}
 header .comp span{color:#c9cde4;font-size:13px;white-space:nowrap}
-/* Brand rule: upright and oversized, pushed off the right edge, the left edge of the top arm meeting the top-right corner */
-.bigstar{position:absolute;top:-98px;right:-199px;width:320px;height:304px;z-index:1;pointer-events:none}
+.bigstar{position:absolute;top:-58px;right:-104px;width:190px;height:181px;z-index:1;pointer-events:none}
 .bigstar img{width:100%;height:100%;display:block}
 .tw{position:absolute;display:block;pointer-events:none;opacity:0;animation:glint var(--d,1.3s) ease-in-out forwards}
 .tw svg{width:100%;height:100%;display:block;fill:#fff6d2;filter:drop-shadow(0 0 3px rgba(255,226,120,1)) drop-shadow(0 0 9px rgba(255,190,40,.85))}
@@ -187,7 +186,7 @@ function sparkle(){
   var host = document.getElementById('bigstar'), s = 10 + Math.random()*16, el = document.createElement('i');
   el.className = 'tw'; el.innerHTML = GLINT;
   // keep glints on the visible lower-left part of the star
-  el.style.left = (14 + Math.random()*96) + 'px'; el.style.top = (118 + Math.random()*44) + 'px';
+  el.style.left = (12 + Math.random()*62) + 'px'; el.style.top = (66 + Math.random()*56) + 'px';
   el.style.width = el.style.height = s + 'px'; el.style.setProperty('--d', (1 + Math.random()*.8) + 's');
   host.appendChild(el); setTimeout(function(){ el.remove(); }, 2200);
 }
