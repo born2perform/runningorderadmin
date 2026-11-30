@@ -1,0 +1,1004 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+  <title>Born2Perform - Running Order</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --gold: #f1c232; --gold-bg: #fef9e7; --gold-line: #f3e2a2; --gold-text: #7d5a00; --gold-mid: #b38a12;
+      --t1: #1a1a1a; --t2: #6b6b6b; --t3: #a8a8a8;
+      --line: #ececec; --surface: #f5f5f5; --white: #ffffff;
+      --green: #1e8c45;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+    body { font-family: 'DM Sans', sans-serif; color: var(--t1); background: var(--white); -webkit-font-smoothing: antialiased; }
+    button { font-family: inherit; }
+
+    /* ── Top bar (stays at the top) ─────────────────── */
+    .top { position: sticky; top: 0; z-index: 20; background: var(--white); padding: 10px 14px 0; box-shadow: 0 1px 0 var(--line); }
+    .bar { display: flex; gap: 10px; align-items: center; }
+    .search { flex: 1; position: relative; }
+        #searchBar {
+      width: 100%; height: 40px; padding: 0 34px 0 36px; border-radius: 12px; border: 1px solid transparent;
+      background: var(--surface); font-family: inherit; font-size: 0.92rem; color: var(--t1); outline: none;
+    }
+    #searchBar::placeholder { color: var(--t3); }
+    #searchBar:focus { border-color: var(--gold); background: var(--white); }
+    .search-clear { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); width: 26px; height: 26px;
+      border: none; border-radius: 50%; background: #e4e4e4; color: #666; cursor: pointer; }
+    .live { display: flex; align-items: center; gap: 6px; font-size: 0.8rem; font-weight: 600; color: var(--green); flex-shrink: 0; }
+    .live i { width: 8px; height: 8px; border-radius: 50%; background: #22a55a; box-shadow: 0 0 0 4px rgba(34,165,90,0.18); animation: pulse 2s infinite; }
+    .live.off { color: var(--t3); }
+    .live.off i { background: #bbb; box-shadow: none; animation: none; }
+    @keyframes pulse { 50% { box-shadow: 0 0 0 6px rgba(34,165,90,0.05); } }
+
+    .chips { display: flex; gap: 6px; padding: 10px 0; overflow-x: auto; scrollbar-width: none; }
+    .chips::-webkit-scrollbar { display: none; }
+    .chip { white-space: nowrap; padding: 7px 13px; border-radius: 999px; border: 1px solid var(--line); background: var(--white);
+      font-size: 0.8rem; font-weight: 500; color: var(--t2); cursor: pointer; }
+    .chip.on { background: var(--t1); border-color: var(--t1); color: var(--white); font-weight: 600; }
+    .chip .star { color: var(--gold); }
+
+    /* ── Staff announcements ───────────────────────── */
+    .ann-wrap:empty { display: none; }
+    .ann { display: flex; gap: 10px; align-items: flex-start; border-radius: 14px; padding: 10px 12px; margin: 0 0 10px; animation: slideDown 0.3s ease; }
+    @keyframes slideDown { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
+    .ann .ic { font-size: 1.05rem; line-height: 1.3; }
+    .ann .tx { flex: 1; min-width: 0; }
+    .ann .k { font-size: 0.64rem; font-weight: 700; letter-spacing: 1.3px; text-transform: uppercase; }
+    .ann .m { font-size: 0.92rem; font-weight: 600; line-height: 1.3; margin-top: 1px; }
+    .ann .w { font-size: 0.7rem; opacity: 0.75; margin-top: 2px; }
+    .ann .x { border: none; background: none; font-size: 0.95rem; padding: 2px 4px; cursor: pointer; opacity: 0.6; color: inherit; }
+    .ann.fyi     { background: #fffbeb; border: 1px solid #f1c232; color: #78530a; }
+    .ann.headsup { background: #fff4e8; border: 1px solid #fbbf7a; color: #7c2d12; }
+    .ann.stop    { background: #fff1f2; border: 1.5px solid #f43f5e; color: #9f1239; }
+    .ann-overlay { position: fixed; inset: 0; z-index: 500; display: flex; align-items: center; justify-content: center; padding: 24px; background: rgba(0,0,0,0.7); }
+    .ann-overlay-box { background: #fff1f2; border: 2px solid #f43f5e; border-radius: 16px; padding: 28px 24px; max-width: 360px; width: 100%; text-align: center; color: #9f1239; }
+    .ann-overlay-box .i { font-size: 2.4rem; margin-bottom: 10px; }
+    .ann-overlay-box .k { font-size: 0.7rem; font-weight: 700; letter-spacing: 2px; text-transform: uppercase; margin-bottom: 10px; }
+    .ann-overlay-box .m { font-size: 1rem; font-weight: 600; line-height: 1.5; margin-bottom: 10px; }
+    .ann-overlay-box .w { font-size: 0.72rem; opacity: 0.7; }
+
+    /* ── Last update / Next in the running order card ── */
+    .now:empty { display: none; }
+    .now { border-radius: 16px; background: var(--gold-bg); border: 1px solid var(--gold-line); margin: 0 0 10px; overflow: hidden; }
+    .now-prev { padding: 8px 14px; font-size: 0.8rem; color: var(--t2); border-bottom: 1px solid var(--gold-line);
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .now-prev b { color: var(--t1); font-weight: 600; }
+    .now-prev .tick { color: var(--green); font-weight: 700; margin-right: 4px; }
+    .now-main { padding: 9px 14px 11px; }
+    .lbl { font-size: 0.66rem; font-weight: 700; letter-spacing: 1.4px; text-transform: uppercase; color: var(--gold-text); }
+    .now-team { font-size: 1.15rem; font-weight: 700; line-height: 1.2; margin-top: 3px; }
+    .now-sub { font-size: 0.84rem; color: var(--t2); margin-top: 2px; }
+    .now.stale { background: var(--surface); border-color: #e2e2e2; }
+    .now.stale .now-prev { border-color: #e2e2e2; }
+    .now.stale .lbl { color: var(--t2); }
+    .now.stale .now-team, .now.stale .now-sub { color: var(--t3); }
+
+    /* ── Two rooms (only shown when the running order has two) ── */
+    .rooms { display: flex; gap: 3px; padding: 3px; margin: 0 0 10px; background: var(--surface); border-radius: 14px; }
+    .rooms:empty { display: none; }
+    .room-btn { flex: 1; min-width: 0; padding: 7px 10px; border-radius: 11px; border: none; background: transparent; color: var(--t2); cursor: pointer; }
+    .room-btn.active { background: var(--gold); color: var(--t1); box-shadow: 0 1px 3px rgba(0,0,0,0.12); }
+    .room-name { display: block; font-size: 0.85rem; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .room-next { display: block; font-size: 0.68rem; font-weight: 500; margin-top: 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .room-dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 7px; vertical-align: 1px; background: var(--st); }
+    .st-ok   { --st: #2e9e5b; --st-bg: #eaf7ef; --st-border: #bfe5cc; --st-text: #1f6e3f; }
+    .st-late { --st: #e58a00; --st-bg: #fff4e0; --st-border: #f5d49a; --st-text: #8a5200; }
+    .st-break{ --st: #3b7be0; --st-bg: #eef4ff; --st-border: #c5d8f8; --st-text: #2a5cb8; }
+    .st-done { --st: #9a9a9a; --st-bg: #f2f2f2; --st-border: #dddddd; --st-text: #555555; }
+    .room-status { margin: -4px 0 10px; padding: 7px 12px; border-radius: 10px; background: var(--st-bg); border: 1px solid var(--st-border);
+      border-left: 5px solid var(--st); font-size: 0.78rem; font-weight: 600; color: var(--st-text); }
+    .room-status:empty { display: none; }
+    .room-heading { font-size: 0.7rem; font-weight: 700; letter-spacing: 1.3px; text-transform: uppercase; color: var(--t2); padding: 10px 16px 6px; background: #fafafa; border-bottom: 1px solid var(--line); }
+
+    /* ── The list ──────────────────────────────────── */
+    .sec { position: sticky; top: var(--top-h, 0); z-index: 5; background: #fafafa; padding: 8px 16px; border-bottom: 1px solid var(--line);
+      font-size: 0.7rem; font-weight: 700; letter-spacing: 1.3px; text-transform: uppercase; color: var(--t2); }
+    .sec span { font-weight: 500; letter-spacing: 0; text-transform: none; color: var(--t3); margin-left: 6px; font-size: 0.78rem; }
+
+    .row { display: grid; grid-template-columns: 66px 1fr auto; column-gap: 12px; align-items: center; padding: 9px 16px;
+      border-bottom: 1px solid var(--line); position: relative; cursor: pointer; }
+    .t { font-size: 1.02rem; font-weight: 600; font-variant-numeric: tabular-nums; line-height: 1.1; white-space: nowrap; }
+    .t small { font-size: 0.66rem; font-weight: 500; color: var(--t3); margin-left: 1px; }
+    .n { font-size: 0.74rem; color: var(--t3); margin-top: 3px; font-weight: 500; }
+    .s { font-size: 0.75rem; color: var(--t2); font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .s .star { color: #e0a800; }
+    .m { font-size: 1rem; font-weight: 600; line-height: 1.25; margin-top: 1px; overflow-wrap: anywhere; }
+    .r { font-size: 0.74rem; color: var(--t3); text-align: right; white-space: nowrap; }
+    .r.next { color: var(--gold-text); font-weight: 700; font-size: 0.68rem; letter-spacing: 1.2px; }
+    .r.soon { color: var(--gold-text); font-weight: 600; }
+    .row.done > .tm, .row.done > .info, .row.done > .r { opacity: 0.42; }
+    .row.withdrawn .m { text-decoration: line-through; color: var(--t3); }
+    .row.withdrawn .s, .row.withdrawn .t { color: var(--t3); }
+    .row.open { background: #fcfcfc; }
+
+    .awards { grid-column: 2 / 4; display: flex; flex-wrap: wrap; gap: 5px; margin-top: 6px; }
+    .pill { display: inline-flex; align-items: center; gap: 4px; background: var(--gold-bg); border: 1px solid var(--gold);
+      border-radius: 999px; padding: 3px 9px; font-size: 0.74rem; font-weight: 600; color: var(--gold-text); }
+    .pill i { font-style: normal; font-weight: 400; color: #a07820; border-left: 1px solid rgba(161,120,32,0.3); padding-left: 6px; margin-left: 2px; }
+    .det { grid-column: 2 / 4; display: none; gap: 6px; flex-wrap: wrap; margin-top: 7px; }
+    .row.open .det { display: flex; }
+
+    /* Breaks, awards and other lines */
+    .line { display: flex; align-items: center; gap: 12px; padding: 10px 16px; border-bottom: 1px solid var(--line); font-size: 0.88rem; font-weight: 600; }
+    .line .lt { width: 66px; flex-shrink: 0; font-variant-numeric: tabular-nums; white-space: nowrap; }
+    .line .lt small { font-size: 0.66rem; font-weight: 500; opacity: 0.7; margin-left: 1px; }
+    .line .lx { flex: 1; min-width: 0; }
+    .line.brk { background: var(--surface); color: var(--t2); }
+    .line.aw  { color: var(--gold-text); }
+    .line.aw .lt { color: var(--gold-mid); }
+    .line.wc  { color: #5a4a8a; }
+    .line.done { opacity: 0.45; }
+
+    .grp { border-bottom: 1px solid var(--line); background: #fffdf5; }
+    .grp-head { display: flex; align-items: center; gap: 12px; padding: 12px 16px; cursor: pointer; }
+    .grp-head .lt { width: 66px; flex-shrink: 0; font-size: 0.88rem; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--gold-mid); white-space: nowrap; }
+    .grp-head .lt small { font-size: 0.66rem; font-weight: 500; margin-left: 1px; }
+    .grp-head .x { flex: 1; min-width: 0; }
+    .grp-head .a { font-size: 0.92rem; font-weight: 700; color: var(--gold-text); }
+    .grp-head .b { font-size: 0.75rem; color: var(--t2); margin-top: 2px; }
+    .grp-head .chev { color: #c9a227; font-size: 0.8rem; transition: transform 0.15s; }
+    .grp.open .grp-head .chev { transform: rotate(180deg); }
+    .grp.done .grp-head { opacity: 0.5; }
+    .grp-body { display: none; }
+    .grp.open .grp-body { display: block; }
+    .grp-body .line { padding-left: 94px; font-size: 0.82rem; font-weight: 500; border-bottom: none; border-top: 1px solid #f6efd6; }
+    .grp-body .line .lt { width: auto; display: none; }
+
+    .do-panel { margin: 0 16px 12px; background: var(--white); border: 1px solid var(--gold-line); border-radius: 12px; padding: 4px 12px; }
+    .do-title { font-size: 0.68rem; font-weight: 700; text-transform: uppercase; letter-spacing: 1px; color: var(--t2); padding: 7px 0 3px; }
+    .do-line { display: flex; align-items: center; gap: 10px; padding: 7px 0; border-top: 1px solid #f0f0f0; }
+    .do-medal { display: inline-flex; align-items: center; gap: 6px; flex: none; }
+    .do-who { flex: 1; min-width: 0; font-size: 0.9rem; line-height: 1.25; }
+    .do-who b { display: block; }
+    .do-who small { display: block; color: var(--t2); font-size: 0.75rem; }
+
+    .note { padding: 10px 16px; font-size: 0.78rem; color: var(--t2); display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--line); }
+    .note button { border: none; background: none; color: var(--gold-text); font-weight: 600; font-size: 0.78rem; cursor: pointer; }
+    .empty { text-align: center; padding: 50px 20px; color: var(--t3); font-size: 0.85rem; }
+    .empty .i { font-size: 1.8rem; margin-bottom: 10px; }
+    .bottom-space { height: 96px; }
+
+    /* School picker for "My school" (in the page, not a pop-up) */
+    .picker { padding: 4px 0 20px; }
+    .picker-head { display: flex; align-items: center; gap: 8px; padding: 12px 16px; font-size: 1rem; }
+    .picker-head b { flex: 1; }
+    .picker-x { border: none; background: var(--surface); width: 32px; height: 32px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; color: var(--t2); cursor: pointer; }
+    .picker .sc { display: flex; align-items: center; justify-content: space-between; width: 100%; text-align: left; padding: 14px 16px; border: none;
+      border-top: 1px solid var(--line); background: none; font-size: 0.98rem; color: var(--t1); cursor: pointer; }
+    .picker .sc:first-of-type span { color: var(--t2); }
+    .picker .sc.on, .picker .sc.on span { font-weight: 700; color: var(--gold-text); }
+    .picker-empty { padding: 14px 16px; color: var(--t3); }
+    .r { display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
+    .more { display: inline-flex; color: #c4c4c4; transition: transform 0.15s; }
+    .row.open .more { transform: rotate(180deg); color: var(--t2); }
+    .sheet { position: fixed; inset: 0; z-index: 400; background: rgba(0,0,0,0.4); display: none; align-items: flex-end; }
+    .sheet.show { display: flex; }
+    .sheet-box { background: var(--white); width: 100%; max-height: 80vh; overflow-y: auto; border-radius: 18px 18px 0 0; padding: 16px 0 28px; }
+    .sheet-box h3 { font-size: 1rem; padding: 0 18px 10px; }
+    .sheet-box button.sc { display: block; width: 100%; text-align: left; padding: 13px 18px; border: none; border-top: 1px solid var(--line);
+      background: none; font-size: 0.95rem; color: var(--t1); cursor: pointer; }
+    .sheet-box button.sc.on { font-weight: 700; color: var(--gold-text); }
+    /* Last update line in the list */
+    .upd { position: relative; height: 0; border-top: 2px solid var(--gold); margin-top: -1px; z-index: 2; }
+    .upd span { position: absolute; right: 12px; top: -11px; display: inline-flex; align-items: center; gap: 4px; background: var(--white);
+      border: 1.5px solid var(--gold); border-radius: 999px; padding: 2px 9px 2px 7px; font-size: 0.68rem; font-weight: 700; color: var(--gold-text); }
+    .upd.stale { border-color: #cfcfcf; }
+    .upd.stale span { border-color: #cfcfcf; color: var(--t2); }
+    /* Icons */
+    .ph { display: inline-block; flex: none; vertical-align: -0.18em; }
+    .search .search-ic { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); color: var(--t3); pointer-events: none; vertical-align: 0; }
+    .search-clear { display: none; align-items: center; justify-content: center; }
+    .search.has-text .search-clear { display: inline-flex; }
+    .chip { display: inline-flex; align-items: center; gap: 5px; }
+    .chip .star, .star { color: #e0a800; }
+    .chip.on .star { color: var(--gold); }
+    .ann .ph { margin-top: 1px; }
+    .ann .x { display: inline-flex; }
+    .now-prev { display: flex; align-items: center; gap: 6px; }
+    .now-prev > span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+    .now-prev .tick { color: var(--green); display: inline-flex; margin: 0; }
+    .line { gap: 10px; }
+    .line .lt { margin-right: 2px; }
+    .grp-head .a { display: flex; align-items: center; gap: 7px; }
+    .grp-head .chev { display: inline-flex; }
+    .pill .ph { margin-right: 1px; }
+    .medal { display: inline-flex; }
+    .medal.m1 { color: #d9a400; } .medal.m2 { color: #9aa1a8; } .medal.m3 { color: #b8733d; }
+    .place { font-size: 0.72rem; font-weight: 700; color: var(--t2); width: 26px; flex: none; }
+    .empty .i { color: var(--t3); }
+    .sheet-box h3 { display: flex; align-items: center; gap: 6px; }
+
+    /* Readability: bigger text and darker greys (UI review, 21 Nov 2026) */
+:root{--t2:#555555;--t3:#707070;--green:#1a7a3c;}
+#searchBar{font-size:16px;height:44px}
+#searchBar::placeholder{color:#707070}
+.live{font-size:14px;font-weight:700}
+.chip{font-size:14.5px;padding:8px 11px;color:#444}
+.now-prev{font-size:14px;padding:9px 14px}
+.lbl{font-size:12px;letter-spacing:1px}
+.now-team{font-size:19px}
+.now-sub{font-size:15px}
+.now.stale .now-team,.now.stale .now-sub{color:#707070}
+.sec{font-size:12.5px;letter-spacing:1px;padding:8px 16px}
+.sec span{font-size:14px;color:#555}
+.row{grid-template-columns:72px 1fr auto;padding:8px 16px}
+.t{font-size:17px;font-weight:600}
+.t small{font-size:12px;color:#707070}
+.n{font-size:14px;color:#707070;margin-top:3px}
+.s{font-size:14px;color:#555;line-height:1.25}
+.m{font-size:17px;line-height:1.25}
+.r{font-size:13px;color:#707070}
+.r.next{font-size:12px;letter-spacing:1px}
+.r.soon{font-size:13px}
+.row.done>.tm,.row.done>.info,.row.done>.r{opacity:.6}
+.more{color:#8c8c8c}
+.pill{font-size:13px;padding:4px 10px}
+.pill i{color:#7d5a00}
+.det span{font-size:14px;padding:5px 10px}
+.line{font-size:15px}
+.line .lt,.grp-head .lt{width:72px}
+.line .lt small,.grp-head .lt small{font-size:12px;opacity:1}
+.line.aw .lt,.grp-head .lt{color:#7d5a00}
+.grp-head .lt{font-size:15px}
+.grp-head .a{font-size:16px}
+.grp-head .b{font-size:14px}
+.grp-body .line{font-size:14px;padding-left:100px}
+.do-title{font-size:12px}
+.do-who{font-size:16px}.do-who small{font-size:14px}
+.place{font-size:13px}
+.upd span{font-size:12px;top:-12px}
+.ann .k{font-size:12px;letter-spacing:1px}
+.ann .m{font-size:16px}
+.ann .w{font-size:13px;opacity:.85}
+.ann-overlay-box .k{font-size:12px}.ann-overlay-box .m{font-size:18px}.ann-overlay-box .w{font-size:13px;opacity:.85}
+.room-name{font-size:15px}.room-next{font-size:12.5px}
+.room-status{font-size:14px}.room-heading{font-size:12.5px;letter-spacing:1px}
+.note,.note button{font-size:14px}
+.empty{font-size:15px;color:#555}
+.picker-head{font-size:17px}.picker .sc,.sheet-box button.sc{font-size:17px}
+.sheet-box h3{font-size:17px}
+
+
+    /* Character: Born2Perform brand touches (UI review, 21 Nov 2026) */
+    :root { --gold: #FFB90D; --b2p-blue: #1d2a8f; --b2p-violet: #2a1a7e; --b2p-gold: #FFB90D; }
+
+    /* 1. "Next" card in brand blue/violet, with the big gold star remnant off the right edge */
+    .now { position: relative; }
+    .now:not(.stale) { background: linear-gradient(135deg, var(--b2p-blue) 0%, var(--b2p-violet) 100%); border: none;
+      box-shadow: 0 6px 16px rgba(42,26,126,0.22); }
+    .now:not(.stale) .now-prev { color: #d9dcf5; border-bottom-color: rgba(255,255,255,0.14); }
+    .now:not(.stale) .now-prev b { color: #ffffff; }
+    .now:not(.stale) .now-prev .tick { color: #4ade80; }
+    .now:not(.stale) .lbl { color: var(--b2p-gold); }
+    .now:not(.stale) .now-team { color: #ffffff; }
+    .now:not(.stale) .now-sub { color: #d9dcf5; }
+    .now-main { position: relative; z-index: 1; }
+    .now:not(.stale) .now-main { padding-right: 80px; }
+    /* The real B2P star artwork, big and upright, pushed off the right edge */
+    .now:not(.stale) .now-main::after { content: ""; position: absolute; z-index: -1; right: -58px; top: -2px; width: 150px; height: 142px;
+      background: url("https://born2perform.github.io/runningorderadmin/b2p-star.png") center / contain no-repeat; pointer-events: none; }
+
+    /* 2. Selected chip in brand blue instead of black */
+    .chip.on { background: var(--b2p-blue); border-color: var(--b2p-blue); }
+    .chip.on .star { color: var(--b2p-gold); }
+
+    /* 3. Section headers in brand violet */
+    .sec, .room-heading { color: var(--b2p-violet); }
+
+    /* 4. A little ceremony for awards and the dance off */
+    .grp, .line.aw { box-shadow: inset 4px 0 0 var(--b2p-gold); }
+    .line.wc { color: var(--b2p-violet); }
+    .do-panel { border: 1.5px solid var(--b2p-gold); }
+    .do-title { color: var(--b2p-violet); }
+
+    /* 5. Sign-off at the end of the list */
+    .fin { display: flex; align-items: center; justify-content: center; gap: 8px; padding: 22px 16px 6px;
+      font-size: 15px; font-weight: 500; color: var(--b2p-violet); }
+    .fin .ph { color: var(--b2p-gold); }
+
+
+    /* Routine number with the routine name on the card */
+    .now-no { display: inline-block; vertical-align: 2px; margin-right: 8px; padding: 1px 7px; border-radius: 6px;
+      font-size: 13px; font-weight: 700; line-height: 1.4; background: var(--b2p-gold, #FFB90D); color: #1d2a8f; }
+    .now.stale .now-no { background: #e2e2e2; color: #555; }
+    /* Heads up and Important alerts are solid, so they outrank the blue card */
+    .ann.headsup { background: #b45309; border-color: #b45309; color: #ffffff; box-shadow: 0 6px 16px rgba(180,83,9,0.25); }
+    .ann.stop    { background: #be123c; border-color: #be123c; color: #ffffff; box-shadow: 0 6px 16px rgba(190,18,60,0.25); }
+    .ann.headsup .w, .ann.stop .w { opacity: 0.9; }
+    .ann.headsup .x, .ann.stop .x { color: #ffffff; opacity: 0.85; }
+
+    /* ── Design review round (three designers, 21 Nov 2026) ── */
+    /* One gold: #FFB90D for the star, icons and lines only */
+    :root { --gold: #FFB90D; }
+    /* The card sits on the page rather than floating above it */
+    .now:not(.stale) { box-shadow: none; }
+    .top { box-shadow: none; border-bottom: 1px solid var(--line); }
+    /* A staff alert becomes the top strip of the card: one block, not two */
+    .ann { margin: 0 0 10px; padding: 9px 12px; box-shadow: none !important; align-items: center; }
+    .ann .k { display: flex; align-items: baseline; gap: 8px; }
+    .ann .w { margin: 0; font-size: 12px; font-weight: 500; letter-spacing: 0; text-transform: none; opacity: 0.85; }
+    .ann .m { font-size: 15px; }
+    #annWrap:has(+ #nowCard:not(:empty)) .ann { margin-bottom: 0; border-radius: 16px 16px 0 0; border-bottom: 0; }
+    #annWrap:not(:empty) + #nowCard:not(:empty) { border-top-left-radius: 0; border-top-right-radius: 0; }
+    #annWrap:not(:empty) + #nowCard .now-prev { display: none; }
+    /* The list marker is just the gold line (the card already says when) */
+    .upd { height: 0; border-top: 2px solid var(--gold); }
+    .upd span { display: none; }
+    /* Awards in normal ink on white; gold only for the trophy and the bar */
+    .grp { background: var(--white); }
+    .grp-head .a, .line.aw { color: var(--t1); }
+    .grp-head .lt, .line.aw .lt, .grp-head .chev { color: var(--t2); }
+    .grp-head .a .ph, .line.aw .ph { color: #c99400; }
+    .grp-body .line.aw { color: var(--t1); border-top-color: var(--line); }
+    .pill { background: var(--white); border-color: var(--gold); color: var(--t1); }
+    .pill .ph { color: #c99400; }
+    .pill i { color: var(--t2); }
+    .r.soon { color: var(--t1); }
+    /* Live dot turns amber when updates have stopped */
+    .live.waiting { color: #b45309; }
+    .live.waiting i { background: #f59e0b; box-shadow: 0 0 0 4px rgba(245,158,11,0.2); animation: none; }
+
+    /* Opened routine: plain text, no boxes, results time in gold-trophy line */
+    .det { display: none; margin-top: 6px; }
+    .row.open .det { display: block; }
+    .det-line { font-size: 15px; line-height: 1.4; color: var(--t2); }
+    .det-line b { color: var(--t1); font-weight: 700; }
+    .det-res { display: flex; align-items: center; gap: 6px; margin-top: 5px; font-size: 15px; font-weight: 600; color: var(--t1); }
+    .det-res .ph { color: #c99400; }
+    .row.open, .row.open.done { background: #f7f6fc; box-shadow: inset 3px 0 0 #1d2a8f; }
+
+    /* Designer tweaks to the opened routine */
+    .det { margin-top: 8px; padding-bottom: 4px; }
+    .det-line .di { white-space: nowrap; background: none; padding: 0; border-radius: 0; font-size: inherit; color: inherit; }
+    .det-line b.di { color: var(--t1); }
+    .det-line b { font-weight: 600; }
+    .det-res { font-weight: 500; color: var(--t2); margin-top: 6px; }
+    .det-res b { color: var(--t1); font-weight: 700; }
+    .det-res.given .ph { color: var(--t3); }
+
+    /* Only search and filters stay pinned; alert and card scroll with the list */
+    .hero { padding: 10px 14px 0; }
+    .hero:empty { display: none; }
+    .now { cursor: pointer; }
+    .ann .m { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; cursor: pointer; }
+    .ann .m.full { display: block; -webkit-line-clamp: unset; }
+    .top { padding-bottom: 0; }
+
+    /* One-line pinned alert, shown only once the full one has scrolled away */
+    .ann-mini { display: none; position: absolute; left: 0; right: 0; top: 100%; z-index: 30; padding: 6px 14px 8px;
+      background: var(--white); border-bottom: 1px solid var(--line); cursor: pointer; }
+    .ann-mini.show { display: block; }
+    .ann-mini-in { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-radius: 12px; font-size: 14px; font-weight: 600; }
+    .ann-mini span { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .ann-mini .ph { flex: none; width: 17px; height: 17px; }
+    .ann-mini.fyi .ann-mini-in { background: #fffbeb; border: 1px solid #f1c232; color: #78530a; }
+    .ann-mini.headsup .ann-mini-in { background: #b45309; color: #ffffff; }
+    .ann-mini.stop .ann-mini-in { background: #be123c; color: #ffffff; }
+    .dayline { padding: 4px 2px 8px; font-size: 15px; color: var(--t2); }
+    .dayline b { color: var(--t1, #1a1a2e); font-weight: 700; }
+    .daynext { margin: 0 0 10px; padding: 10px 12px; border-radius: 10px; background: #fffbeb; border: 1px solid #f1c232; color: #78530a; font-size: 14px; line-height: 1.35; display: flex; gap: 8px; align-items: flex-start; }
+    .daynext .ph { flex: none; margin-top: 1px; }
+  </style>
+</head>
+<body>
+
+<div class="top" id="top">
+  <div class="bar">
+    <div class="search" id="searchWrap">
+      <svg class="ph search-ic" width="17" height="17" viewBox="0 0 256 256" fill="currentColor" aria-hidden="true"><path d="M229.66,218.34l-50.07-50.06a88.11,88.11,0,1,0-11.31,11.31l50.06,50.07a8,8,0,0,0,11.32-11.32ZM40,112a72,72,0,1,1,72,72A72.08,72.08,0,0,1,40,112Z"/></svg>
+      <input type="text" id="searchBar" placeholder="Search school, act or No." autocomplete="off" oninput="onSearch()">
+      <button class="search-clear" onclick="clearSearch()" aria-label="Clear"><svg class="ph" width="14" height="14" viewBox="0 0 256 256" fill="currentColor" aria-hidden="true"><path d="M205.66,194.34a8,8,0,0,1-11.32,11.32L128,139.31,61.66,205.66a8,8,0,0,1-11.32-11.32L116.69,128,50.34,61.66A8,8,0,0,1,61.66,50.34L128,116.69l66.34-66.35a8,8,0,0,1,11.32,11.32L139.31,128Z"/></svg></button>
+    </div>
+    <div class="live" id="live"><i></i><span id="liveText">Live</span></div>
+  </div>
+  <div class="chips" id="chips"></div>
+  <div class="rooms" id="roomBar"></div>
+  <!-- One-line copy of the staff alert, pinned only once the full alert has scrolled away -->
+  <div class="ann-mini" id="annMini" onclick="window.scrollTo({ top: 0, behavior: 'smooth' })"></div>
+</div>
+<!-- The alert and the card scroll away with the list, so the whole screen is
+     free for routines once you scroll (only search and filters stay pinned) -->
+<div class="hero" id="hero">
+  <div id="dayLine"></div>
+  <div class="room-status" id="roomStatus"></div>
+  <div class="ann-wrap" id="annWrap"></div>
+  <div class="now" id="nowCard" onclick="jumpToUpdate()"></div>
+</div>
+
+<div id="orderList">
+  <div class="empty"><div class="i"><svg class="ph" width="30" height="30" viewBox="0 0 256 256" fill="currentColor" aria-hidden="true"><path d="M200,75.64V40a16,16,0,0,0-16-16H72A16,16,0,0,0,56,40V76a16.07,16.07,0,0,0,6.4,12.8L114.67,128,62.4,167.2A16.07,16.07,0,0,0,56,180v36a16,16,0,0,0,16,16H184a16,16,0,0,0,16-16V180.36a16.09,16.09,0,0,0-6.35-12.77L141.27,128l52.38-39.6A16.05,16.05,0,0,0,200,75.64ZM72,40H184V75.64L178.23,80H77.33L72,76Zm56,78L98.67,96h58.4Zm56,98H72V180l48-36v24a8,8,0,0,0,16,0V144.08l48,36.28Z"/></svg></div><p>Loading the running order...</p></div>
+</div>
+<div class="bottom-space"></div>
+
+
+<script>
+  // Icons: Phosphor (phosphoricons.com, MIT licence), drawn inline so nothing extra loads
+  var PH = {"star":"<path d=\"M234.29,114.85l-45,38.83L203,211.75a16.4,16.4,0,0,1-24.5,17.82L128,198.49,77.47,229.57A16.4,16.4,0,0,1,53,211.75l13.76-58.07-45-38.83A16.46,16.46,0,0,1,31.08,86l59-4.76,22.76-55.08a16.36,16.36,0,0,1,30.27,0l22.75,55.08,59,4.76a16.46,16.46,0,0,1,9.37,28.86Z\"/>","trophy":"<path d=\"M232,64H208V48a8,8,0,0,0-8-8H56a8,8,0,0,0-8,8V64H24A16,16,0,0,0,8,80V96a40,40,0,0,0,40,40h3.65A80.13,80.13,0,0,0,120,191.61V216H96a8,8,0,0,0,0,16h64a8,8,0,0,0,0-16H136V191.58c31.94-3.23,58.44-25.64,68.08-55.58H208a40,40,0,0,0,40-40V80A16,16,0,0,0,232,64ZM48,120A24,24,0,0,1,24,96V80H48v32q0,4,.39,8Zm144-8.9c0,35.52-29,64.64-64,64.9a64,64,0,0,1-64-64V56H192ZM232,96a24,24,0,0,1-24,24h-.5a81.81,81.81,0,0,0,.5-8.9V80h24Z\"/>","lightning":"<path d=\"M215.79,118.17a8,8,0,0,0-5-5.66L153.18,90.9l14.66-73.33a8,8,0,0,0-13.69-7l-112,120a8,8,0,0,0,3,13l57.63,21.61L88.16,238.43a8,8,0,0,0,13.69,7l112-120A8,8,0,0,0,215.79,118.17ZM109.37,214l10.47-52.38a8,8,0,0,0-5-9.06L62,132.71l84.62-90.66L136.16,94.43a8,8,0,0,0,5,9.06l52.8,19.8Z\"/>","microphone":"<path d=\"M128,176a48.05,48.05,0,0,0,48-48V64a48,48,0,0,0-96,0v64A48.05,48.05,0,0,0,128,176ZM96,64a32,32,0,0,1,64,0v64a32,32,0,0,1-64,0Zm40,143.6V240a8,8,0,0,1-16,0V207.6A80.11,80.11,0,0,1,48,128a8,8,0,0,1,16,0,64,64,0,0,0,128,0,8,8,0,0,1,16,0A80.11,80.11,0,0,1,136,207.6Z\"/>","fork-knife":"<path d=\"M72,88V40a8,8,0,0,1,16,0V88a8,8,0,0,1-16,0ZM216,40V224a8,8,0,0,1-16,0V176H152a8,8,0,0,1-8-8,268.75,268.75,0,0,1,7.22-56.88c9.78-40.49,28.32-67.63,53.63-78.47A8,8,0,0,1,216,40ZM200,53.9c-32.17,24.57-38.47,84.42-39.7,106.1H200ZM119.89,38.69a8,8,0,1,0-15.78,2.63L112,88.63a32,32,0,0,1-64,0l7.88-47.31a8,8,0,1,0-15.78-2.63l-8,48A8.17,8.17,0,0,0,32,88a48.07,48.07,0,0,0,40,47.32V224a8,8,0,0,0,16,0V135.32A48.07,48.07,0,0,0,128,88a8.17,8.17,0,0,0-.11-1.31Z\"/>","music-notes":"<path d=\"M212.92,17.69a8,8,0,0,0-6.86-1.45l-128,32A8,8,0,0,0,72,56V166.08A36,36,0,1,0,88,196V110.25l112-28v51.83A36,36,0,1,0,216,164V24A8,8,0,0,0,212.92,17.69ZM52,216a20,20,0,1,1,20-20A20,20,0,0,1,52,216ZM88,93.75V62.25l112-28v31.5ZM180,184a20,20,0,1,1,20-20A20,20,0,0,1,180,184Z\"/>","coffee":"<path d=\"M80,56V24a8,8,0,0,1,16,0V56a8,8,0,0,1-16,0Zm40,8a8,8,0,0,0,8-8V24a8,8,0,0,0-16,0V56A8,8,0,0,0,120,64Zm32,0a8,8,0,0,0,8-8V24a8,8,0,0,0-16,0V56A8,8,0,0,0,152,64Zm96,56v8a40,40,0,0,1-37.51,39.91,96.59,96.59,0,0,1-27,40.09H208a8,8,0,0,1,0,16H32a8,8,0,0,1,0-16H56.54A96.3,96.3,0,0,1,24,136V88a8,8,0,0,1,8-8H208A40,40,0,0,1,248,120ZM200,96H40v40a80.27,80.27,0,0,0,45.12,72h69.76A80.27,80.27,0,0,0,200,136Zm32,24a24,24,0,0,0-16-22.62V136a95.78,95.78,0,0,1-1.2,15A24,24,0,0,0,232,128Z\"/>","flag-checkered":"<path d=\"M227.32,48.75A8,8,0,0,0,218.76,50c-28,24.22-51.72,12.48-79.21-1.13C111.07,34.76,78.78,18.79,42.76,50A8,8,0,0,0,40,56V224a8,8,0,0,0,16,0V179.77c26.79-21.16,49.87-9.75,76.45,3.41,28.49,14.09,60.77,30.06,96.79-1.13a8,8,0,0,0,2.76-6V56A8,8,0,0,0,227.32,48.75ZM216,71.6v40.65c-14,11.06-27,13.22-40,10.88V79.34A60.05,60.05,0,0,0,216,71.6Zm-56,3.76v43c-6.66-2.67-13.43-6-20.45-9.48-8.82-4.37-18-8.91-27.55-12.18v-43c6.66,2.66,13.43,6,20.45,9.48C141.27,67.55,150.46,72.09,160,75.36ZM96,48.91V92.69a60.06,60.06,0,0,0-40,7.75V59.78C70,48.72,83,46.57,96,48.91ZM86.58,152A60.06,60.06,0,0,0,56,160.43V119.78c14-11.06,27-13.22,40-10.88v43.8A65.61,65.61,0,0,0,86.58,152ZM112,156.67v-43c6.66,2.66,13.43,6,20.45,9.48,8.82,4.37,18,8.9,27.55,12.17v43c-6.66-2.67-13.43-6-20.45-9.48C130.73,164.47,121.54,159.94,112,156.67Zm64,26.45v-43.8a65.61,65.61,0,0,0,9.42.72A60.11,60.11,0,0,0,216,131.57v40.68C202,183.31,189,185.46,176,183.12Z\"/>","check-circle":"<path d=\"M128,24A104,104,0,1,0,232,128,104.11,104.11,0,0,0,128,24Zm45.66,85.66-56,56a8,8,0,0,1-11.32,0l-24-24a8,8,0,0,1,11.32-11.32L112,148.69l50.34-50.35a8,8,0,0,1,11.32,11.32Z\"/>","hourglass-medium":"<path d=\"M200,75.64V40a16,16,0,0,0-16-16H72A16,16,0,0,0,56,40V76a16.07,16.07,0,0,0,6.4,12.8L114.67,128,62.4,167.2A16.07,16.07,0,0,0,56,180v36a16,16,0,0,0,16,16H184a16,16,0,0,0,16-16V180.36a16.09,16.09,0,0,0-6.35-12.77L141.27,128l52.38-39.6A16.05,16.05,0,0,0,200,75.64ZM72,40H184V75.64L178.23,80H77.33L72,76Zm56,78L98.67,96h58.4Zm56,98H72V180l48-36v24a8,8,0,0,0,16,0V144.08l48,36.28Z\"/>","magnifying-glass":"<path d=\"M229.66,218.34l-50.07-50.06a88.11,88.11,0,1,0-11.31,11.31l50.06,50.07a8,8,0,0,0,11.32-11.32ZM40,112a72,72,0,1,1,72,72A72.08,72.08,0,0,1,40,112Z\"/>","x":"<path d=\"M205.66,194.34a8,8,0,0,1-11.32,11.32L128,139.31,61.66,205.66a8,8,0,0,1-11.32-11.32L116.69,128,50.34,61.66A8,8,0,0,1,61.66,50.34L128,116.69l66.34-66.35a8,8,0,0,1,11.32,11.32L139.31,128Z\"/>","caret-down":"<path d=\"M213.66,101.66l-80,80a8,8,0,0,1-11.32,0l-80-80A8,8,0,0,1,53.66,90.34L128,164.69l74.34-74.35a8,8,0,0,1,11.32,11.32Z\"/>","arrows-clockwise":"<path d=\"M224,48V96a8,8,0,0,1-8,8H168a8,8,0,0,1,0-16h28.69L182.06,73.37a79.56,79.56,0,0,0-56.13-23.43h-.45A79.52,79.52,0,0,0,69.59,72.71,8,8,0,0,1,58.41,61.27a96,96,0,0,1,135,.79L208,76.69V48a8,8,0,0,1,16,0ZM186.41,183.29a80,80,0,0,1-112.47-.66L59.31,168H88a8,8,0,0,0,0-16H40a8,8,0,0,0-8,8v48a8,8,0,0,0,16,0V179.31l14.63,14.63A95.43,95.43,0,0,0,130,222.06h.53a95.36,95.36,0,0,0,67.07-27.33,8,8,0,0,0-11.18-11.44Z\"/>","medal":"<path d=\"M216,96A88,88,0,1,0,72,163.83V240a8,8,0,0,0,11.58,7.16L128,225l44.43,22.21A8.07,8.07,0,0,0,176,248a8,8,0,0,0,8-8V163.83A87.85,87.85,0,0,0,216,96ZM56,96a72,72,0,1,1,72,72A72.08,72.08,0,0,1,56,96Zm16,0a56,56,0,1,1,56,56A56.06,56.06,0,0,1,72,96Z\"/>","megaphone":"<path d=\"M248,120a48.05,48.05,0,0,0-48-48H160.2c-2.91-.17-53.62-3.74-101.91-44.24A16,16,0,0,0,32,40V200a16,16,0,0,0,26.29,12.25c37.77-31.68,77-40.76,93.71-43.3v31.72A16,16,0,0,0,159.12,214l11,7.33A16,16,0,0,0,194.5,212l11.77-44.36A48.07,48.07,0,0,0,248,120ZM48,199.93V40h0c42.81,35.91,86.63,45,104,47.24v65.48C134.65,155,90.84,164.07,48,199.93Zm131,8,0,.11-11-7.33V168h21.6ZM200,152H168V88h32a32,32,0,1,1,0,64Z\"/>","warning":"<path d=\"M236.8,188.09,149.35,36.22h0a24.76,24.76,0,0,0-42.7,0L19.2,188.09a23.51,23.51,0,0,0,0,23.72A24.35,24.35,0,0,0,40.55,224h174.9a24.35,24.35,0,0,0,21.33-12.19A23.51,23.51,0,0,0,236.8,188.09ZM222.93,203.8a8.5,8.5,0,0,1-7.48,4.2H40.55a8.5,8.5,0,0,1-7.48-4.2,7.59,7.59,0,0,1,0-7.72L120.52,44.21a8.75,8.75,0,0,1,15,0l87.45,151.87A7.59,7.59,0,0,1,222.93,203.8ZM120,144V104a8,8,0,0,1,16,0v40a8,8,0,0,1-16,0Zm20,36a12,12,0,1,1-12-12A12,12,0,0,1,140,180Z\"/>","warning-octagon":"<path d=\"M120,136V80a8,8,0,0,1,16,0v56a8,8,0,0,1-16,0ZM232,91.55v72.9a15.86,15.86,0,0,1-4.69,11.31l-51.55,51.55A15.86,15.86,0,0,1,164.45,232H91.55a15.86,15.86,0,0,1-11.31-4.69L28.69,175.76A15.86,15.86,0,0,1,24,164.45V91.55a15.86,15.86,0,0,1,4.69-11.31L80.24,28.69A15.86,15.86,0,0,1,91.55,24h72.9a15.86,15.86,0,0,1,11.31,4.69l51.55,51.55A15.86,15.86,0,0,1,232,91.55Zm-16,0L164.45,40H91.55L40,91.55v72.9L91.55,216h72.9L216,164.45ZM128,160a12,12,0,1,0,12,12A12,12,0,0,0,128,160Z\"/>","bell-ringing":"<path d=\"M224,71.1a8,8,0,0,1-10.78-3.42,94.13,94.13,0,0,0-33.46-36.91,8,8,0,1,1,8.54-13.54,111.46,111.46,0,0,1,39.12,43.09A8,8,0,0,1,224,71.1ZM35.71,72a8,8,0,0,0,7.1-4.32A94.13,94.13,0,0,1,76.27,30.77a8,8,0,1,0-8.54-13.54A111.46,111.46,0,0,0,28.61,60.32,8,8,0,0,0,35.71,72Zm186.1,103.94A16,16,0,0,1,208,200H167.2a40,40,0,0,1-78.4,0H48a16,16,0,0,1-13.79-24.06C43.22,160.39,48,138.28,48,112a80,80,0,0,1,160,0C208,138.27,212.78,160.38,221.81,175.94ZM150.62,200H105.38a24,24,0,0,0,45.24,0ZM208,184c-10.64-18.27-16-42.49-16-72a64,64,0,0,0-128,0c0,29.52-5.38,53.74-16,72Z\"/>","bell-slash":"<path d=\"M53.92,34.62A8,8,0,1,0,42.08,45.38L58.82,63.8A79.59,79.59,0,0,0,48,104c0,35.34-8.26,62.38-13.81,71.94A16,16,0,0,0,48,200H88.8a40,40,0,0,0,78.4,0h15.44l19.44,21.38a8,8,0,1,0,11.84-10.76ZM128,216a24,24,0,0,1-22.62-16h45.24A24,24,0,0,1,128,216ZM48,184c7.7-13.24,16-43.92,16-80a63.65,63.65,0,0,1,6.26-27.62L168.09,184Zm166-4.73a8.13,8.13,0,0,1-2.93.55,8,8,0,0,1-7.44-5.08C196.35,156.19,192,129.75,192,104A64,64,0,0,0,96.43,48.31a8,8,0,0,1-7.9-13.91A80,80,0,0,1,208,104c0,35.35,8.05,58.59,10.52,64.88A8,8,0,0,1,214,179.25Z\"/>","arrow-down":"<path d=\"M205.66,149.66l-72,72a8,8,0,0,1-11.32,0l-72-72a8,8,0,0,1,11.32-11.32L120,196.69V40a8,8,0,0,1,16,0V196.69l58.34-58.35a8,8,0,0,1,11.32,11.32Z\"/>","arrow-up":"<path d=\"M205.66,117.66a8,8,0,0,1-11.32,0L136,59.31V216a8,8,0,0,1-16,0V59.31L61.66,117.66a8,8,0,0,1-11.32-11.32l72-72a8,8,0,0,1,11.32,0l72,72A8,8,0,0,1,205.66,117.66Z\"/>","key":"<path d=\"M216.57,39.43A80,80,0,0,0,83.91,120.78L28.69,176A15.86,15.86,0,0,0,24,187.31V216a16,16,0,0,0,16,16H72a8,8,0,0,0,8-8V208H96a8,8,0,0,0,8-8V184h16a8,8,0,0,0,5.66-2.34l9.56-9.57A79.73,79.73,0,0,0,160,176h.1A80,80,0,0,0,216.57,39.43ZM224,98.1c-1.09,34.09-29.75,61.86-63.89,61.9H160a63.7,63.7,0,0,1-23.65-4.51,8,8,0,0,0-8.84,1.68L116.69,168H96a8,8,0,0,0-8,8v16H72a8,8,0,0,0-8,8v16H40V187.31l58.83-58.82a8,8,0,0,0,1.68-8.84A63.72,63.72,0,0,1,96,95.92c0-34.14,27.81-62.8,61.9-63.89A64,64,0,0,1,224,98.1ZM192,76a12,12,0,1,1-12-12A12,12,0,0,1,192,76Z\"/>","check":"<path d=\"M232.49,80.49l-128,128a12,12,0,0,1-17,0l-56-56a12,12,0,1,1,17-17L96,183,215.51,63.51a12,12,0,0,1,17,17Z\"/>","clock-counter-clockwise":"<path d=\"M136,80v43.47l36.12,21.67a8,8,0,0,1-8.24,13.72l-40-24A8,8,0,0,1,120,128V80a8,8,0,0,1,16,0Zm-8-48A95.44,95.44,0,0,0,60.08,60.15C52.81,67.51,46.35,74.59,40,82V64a8,8,0,0,0-16,0v40a8,8,0,0,0,8,8H72a8,8,0,0,0,0-16H49c7.15-8.42,14.27-16.35,22.39-24.57a80,80,0,1,1,1.66,114.75,8,8,0,1,0-11,11.64A96,96,0,1,0,128,32Z\"/>","user":"<path d=\"M230.92,212c-15.23-26.33-38.7-45.21-66.09-54.16a72,72,0,1,0-73.66,0C63.78,166.78,40.31,185.66,25.08,212a8,8,0,1,0,13.85,8c18.84-32.56,52.14-52,89.07-52s70.23,19.44,89.07,52a8,8,0,1,0,13.85-8ZM72,96a56,56,0,1,1,56,56A56.06,56.06,0,0,1,72,96Z\"/>","toilet":"<path d=\"M120,64a8,8,0,0,1-8,8H96a8,8,0,0,1,0-16h16A8,8,0,0,1,120,64Zm52.32,133.14,3.52,24.6A16,16,0,0,1,160,240H96a16,16,0,0,1-15.84-18.26l3.52-24.6A96.09,96.09,0,0,1,32,112a8,8,0,0,1,8-8H56V40A16,16,0,0,1,72,24H184a16,16,0,0,1,16,16v64h16a8,8,0,0,1,8,8A96.09,96.09,0,0,1,172.32,197.14ZM72,104H184V40H72Zm85.07,99.5a96.15,96.15,0,0,1-58.14,0L96,224h64ZM207.6,120H48.4a80,80,0,0,0,159.2,0Z\"/>"};
+  function ic(n, size, cls) {
+    return '<svg class="ph' + (cls ? ' ' + cls : '') + '" width="' + (size || 18) + '" height="' + (size || 18) + '" viewBox="0 0 256 256" fill="currentColor" aria-hidden="true">' + (PH[n] || '') + '</svg>';
+  }
+
+  var scriptURL = 'https://script.google.com/macros/s/AKfycbwREmPTbjTbICoycCjMksAzKQJx9yU7M2Y9QP1z8E8WULTk9iDu4nTVENSjtBper3stOw/exec';
+  var STALE_AFTER_MIN = 10;   // grey the card when nothing has been ticked for this long past the plan
+
+  var allData = [];
+  var compName = '';
+  var lastTickAt = 0;          // from the sheet (when a routine was last ticked today)
+  var seenChangeAt = Date.now(); // fallback: when this page last saw something get ticked
+  var lastDoneSig = null;
+  var roomSig = {}, roomSeenAt = {};
+  var rooms = [];
+  var currentRoom = null;
+  var filter = 'all';          // all, mine, awards, breaks
+  var mySchool = '';
+  var openCards = {};
+  var openGroups = {};
+  var dismissedAnn = null;
+  var firstRender = true;
+  var failures = 0;
+  try { currentRoom = localStorage.getItem('b2pRoom'); mySchool = localStorage.getItem('b2pMySchool') || ''; } catch (e) {}
+
+  // ── Small helpers ────────────────────────────────
+  function esc(s) { return String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+  function mins(t) { var m = String(t || '').match(/^(\d{1,2})[:.](\d{2})/); return m ? Number(m[1]) * 60 + Number(m[2]) : null; }
+  function timeHtml(t) {
+    var v = mins(t); if (v === null) return esc(t);
+    var h = Math.floor(v / 60), m = v % 60, ap = h >= 12 ? 'pm' : 'am';
+    return (h % 12 || 12) + ':' + (m < 10 ? '0' : '') + m + '<small> ' + ap + '</small>';
+  }
+  function clockText(ms) {
+    var d = new Date(ms), h = d.getHours(), m = d.getMinutes();
+    return (h % 12 || 12) + ':' + (m < 10 ? '0' : '') + m + ' ' + (h >= 12 ? 'pm' : 'am');
+  }
+  function timeAgo(iso) {
+    var diff = Math.floor((Date.now() - new Date(iso).getTime()) / 1000);
+    if (diff < 60) return 'just now';
+    if (diff < 3600) return Math.floor(diff / 60) + ' min ago';
+    return clockText(new Date(iso).getTime());
+  }
+  function isLine(it) { return !!(it.time || it.school || it.team); }
+  function isRoutine(it) { return it.rowType === 'standard' || (!it.rowType && it.team); }
+  function lineName(it) { return String(isRoutine(it) ? it.team : (it.school || it.team) || '').trim(); }
+  function isTwoRoom() { return rooms.length > 1; }
+  function rowRoom(it) { return it.room || (rooms[0] && rooms[0].name) || ''; }
+  function inRoom(it) { return !isTwoRoom() || rowRoom(it) === currentRoom; }
+
+  // ── Which day is this? (D2 looks like "Solihull 1 - 28 Nov 2026" after a star)
+  // A double weekend numbers its days ("Solihull 1", "Solihull 2"), so a 1
+  // before the date means another day follows and its running order isn't here yet.
+  var DAYS = ['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
+  var MONTHS = ['January','February','March','April','May','June','July','August','September','October','November','December'];
+  function compDate() {
+    var m = compName.match(/(\d{1,2})\s+([A-Za-z]{3})[a-z]*\s+(\d{4})/);
+    if (!m) return null;
+    var mi = 'janfebmaraprmayjunjulaugsepoctnovdec'.indexOf(m[2].toLowerCase()) / 3;
+    return mi < 0 ? null : new Date(Number(m[3]), mi, Number(m[1]));
+  }
+  function dayInfo() {
+    var d = compDate(); if (!d) return null;
+    var first = /\s1\s*[-\u2013]\s*\d/.test(compName);
+    var n = new Date(d.getTime()); n.setDate(n.getDate() + 1);
+    return { day: DAYS[d.getDay()], label: DAYS[d.getDay()] + ' ' + d.getDate() + ' ' + MONTHS[d.getMonth()], first: first, next: DAYS[n.getDay()] };
+  }
+  function renderDay() {
+    var el = document.getElementById('dayLine'), di = dayInfo();
+    if (!di) { el.innerHTML = ''; return; }
+    el.innerHTML = '<div class="dayline"><b>' + esc(di.label) + '</b> running order</div>';
+  }
+
+  // Is today the comp day?
+  function compIsToday() {
+    var m = compName.match(/(\d{1,2})\s+([A-Za-z]{3})[a-z]*\s+(\d{4})/);
+    if (!m) return false;
+    var d = new Date(), months = 'janfebmaraprmayjunjulaugsepoctnovdec';
+    return Number(m[1]) === d.getDate() && months.indexOf(m[2].toLowerCase()) / 3 === d.getMonth() && Number(m[3]) === d.getFullYear();
+  }
+  function todayAt(t) { var v = mins(t), d = new Date(); d.setHours(0, 0, 0, 0); return v === null ? null : d.getTime() + v * 60000; }
+
+  // ── Where are we? Last ticked line and the line after it ──
+  function progress(roomFilter) {
+    var lines = allData.filter(function(it) { return isLine(it) && (!roomFilter || roomFilter(it)); });
+    var lastDone = -1;
+    lines.forEach(function(it, i) { if (it.done) lastDone = i; });
+    var next = -1;
+    for (var i = lastDone + 1; i < lines.length; i++) { if (!lines[i].done && !lines[i].withdrawn) { next = i; break; } }
+    var after = null;
+    for (var j = next + 1; next >= 0 && j < lines.length; j++) { if (mins(lines[j].time) !== null) { after = lines[j]; break; } }
+    return { lines: lines, prev: lastDone >= 0 ? lines[lastDone] : null, next: next >= 0 ? lines[next] : null, after: after };
+  }
+
+  // Grey out when nothing has been ticked for 10 minutes past when the
+  // current line should have finished (allows for lunch and the awards)
+  function isStale(p) {
+    if (!compIsToday() || !p.next) return false;
+    var start = todayAt(p.next.time);
+    if (start === null) return false;
+    var end = p.after && todayAt(p.after.time) !== null ? todayAt(p.after.time) : start + 10 * 60000;
+    var length = Math.max(60000, end - start);
+    // With two rooms the sheet's last tick could be from the other room, so
+    // each room is timed from when this page saw its own ticks change
+    var lastMove = isTwoRoom() ? (roomSeenAt[currentRoom] || seenChangeAt) : (lastTickAt || seenChangeAt);
+    return Date.now() > Math.max(lastMove, start) + length + STALE_AFTER_MIN * 60000;
+  }
+
+  // How late the day is running, worked out from the last tick. Only used to
+  // make the "in 14 min" countdowns in My school more accurate.
+  function lateBy(p) {
+    if (!lastTickAt || !p.next || isTwoRoom()) return 0;
+    var planned = todayAt(p.next.time);
+    return planned === null ? 0 : Math.max(0, lastTickAt - planned);
+  }
+
+  // ── Chips ────────────────────────────────────────
+  function renderChips() {
+    var c = [['all', 'All'], ['mine', '<span class="star">' + ic('star', 15) + '</span>' + (mySchool ? esc(mySchool) : 'My school')],
+             ['awards', ic('trophy', 15) + 'Awards'], ['breaks', ic('coffee', 15) + 'Breaks']];
+    document.getElementById('chips').innerHTML = c.map(function(x) {
+      return '<button class="chip' + (filter === x[0] && !searchTerm() ? ' on' : '') + '" onclick="setFilter(\'' + x[0] + '\')">' + x[1] + '</button>';
+    }).join('');
+  }
+  function setFilter(f) {
+    if (f === 'mine' && (!mySchool || filter === 'mine')) { openSchoolPicker(); return; }
+    picking = false;
+    filter = f;
+    document.getElementById('searchBar').value = '';
+    document.getElementById('searchWrap').classList.remove('has-text');
+    renderAll(); window.scrollTo(0, 0);
+  }
+  function searchTerm() { return document.getElementById('searchBar').value.toLowerCase().trim(); }
+  function onSearch() {
+    picking = false;
+    document.getElementById('searchWrap').classList.toggle('has-text', !!searchTerm());
+    renderAll();
+  }
+  function clearSearch() { document.getElementById('searchBar').value = ''; onSearch(); }
+
+  // ── My school ────────────────────────────────────
+  // The school list opens in the page itself (not as a pop-up), because
+  // inside the Google Site a pop-up can end up below the bottom of the screen
+  var picking = false;
+  function openSchoolPicker() { picking = true; renderAll(); window.scrollTo(0, 0); }
+  function closeSchoolPicker() { picking = false; renderAll(); window.scrollTo(0, 0); }
+  function pickerHtml() {
+    var names = {};
+    allData.forEach(function(it) { if (isRoutine(it) && !it.withdrawn && it.school) names[it.school] = 1; });
+    var list = Object.keys(names).sort(function(a, b) { return a.localeCompare(b); });
+    var row = function(val, label) {
+      var on = val === mySchool;
+      return '<button class="sc' + (on ? ' on' : '') + '" data-school="' + esc(val) + '"><span>' + label + '</span>' + (on ? ic('check', 18) : '') + '</button>';
+    };
+    return '<div class="picker"><div class="picker-head"><span class="star">' + ic('star', 17) + '</span><b>Pick your school</b>' +
+      '<button class="picker-x" onclick="closeSchoolPicker()" aria-label="Close">' + ic('x', 18) + '</button></div>' +
+      row('', 'Everyone (no school picked)') +
+      (list.length ? list.map(function(n) { return row(n, esc(n)); }).join('') : '<p class="picker-empty">The schools will appear here once the running order is loaded.</p>') +
+      '</div>';
+  }
+  document.getElementById('orderList').addEventListener('click', function(e) {
+    var b = e.target.closest('button.sc'); if (!b) return;
+    mySchool = b.getAttribute('data-school') || '';
+    try { localStorage.setItem('b2pMySchool', mySchool); } catch (err) {}
+    picking = false;
+    filter = mySchool ? 'mine' : 'all';
+    document.getElementById('searchBar').value = '';
+    document.getElementById('searchWrap').classList.remove('has-text');
+    renderAll(); window.scrollTo(0, 0);
+  });
+
+  // ── Rooms (two-room comps only) ──────────────────
+  function statusClass(s) {
+    s = (s || '').toLowerCase(); if (!s) return '';
+    if (s.indexOf('finished') !== -1) return 'st-done';
+    if (s.indexOf('break') !== -1 || s.indexOf('lunch') !== -1) return 'st-break';
+    if (s.indexOf('on time') !== -1 || s.indexOf('early') !== -1) return 'st-ok';
+    return 'st-late';
+  }
+  function renderRooms() {
+    var bar = document.getElementById('roomBar'), st = document.getElementById('roomStatus');
+    bar.innerHTML = ''; st.innerHTML = ''; st.className = 'room-status';
+    if (!isTwoRoom()) return;
+    var names = rooms.map(function(r) { return r.name; });
+    if (names.indexOf(currentRoom) === -1) currentRoom = names[0];
+    rooms.forEach(function(r) {
+      var p = progress(function(it) { return rowRoom(it) === r.name; });
+      var cls = statusClass(r.status);
+      var b = document.createElement('button');
+      b.className = 'room-btn' + (r.name === currentRoom ? ' active' : '');
+      b.innerHTML = '<span class="room-name">' + (cls ? '<span class="room-dot ' + cls + '"></span>' : '') + esc(r.name) + '</span>' +
+        '<span class="room-next">' + (!p.next ? 'All finished' : p.prev ? 'Finished: ' + esc(lineName(p.prev)) : 'Not started') + '</span>';
+      b.onclick = function() { currentRoom = r.name; try { localStorage.setItem('b2pRoom', r.name); } catch (e) {} renderAll(); window.scrollTo(0, 0); };
+      bar.appendChild(b);
+    });
+    var cur = rooms.filter(function(r) { return r.name === currentRoom; })[0];
+    if (cur && cur.status) {
+      st.className = 'room-status ' + statusClass(cur.status);
+      st.innerHTML = esc(cur.name) + ': ' + esc(cur.status) + (cur.updated ? ' <span style="font-weight:400;opacity:.7">(' + esc(timeAgo(cur.updated)) + ')</span>' : '');
+    }
+  }
+
+  // ── Staff announcements ──────────────────────────
+  var lastAnnSig = null;
+  function renderAnnouncement(ann) {
+    // Only rebuild when the message changes, so it doesn't flicker on every refresh
+    var sig = ann ? [ann.text, ann.type, ann.timestamp, ann.expiry, ann.dismissible, dismissedAnn,
+      ann.expiry > 0 && ann.timestamp && Date.now() - new Date(ann.timestamp).getTime() > ann.expiry * 60000].join('|') : '';
+    if (sig === lastAnnSig) { updateAnnTime(ann); return; }
+    lastAnnSig = sig;
+    var wrap = document.getElementById('annWrap');
+    wrap.innerHTML = '';
+    var miniEl = document.getElementById('annMini'); miniEl.className = 'ann-mini'; miniEl.innerHTML = '';
+    var old = document.getElementById('annOverlay'); if (old) old.remove();
+    if (!ann || !ann.text) return;
+    if (ann.expiry > 0 && ann.timestamp && Date.now() - new Date(ann.timestamp).getTime() > ann.expiry * 60000) return;
+    var type = String(ann.type || 'FYI').toUpperCase();
+    var cls = type === 'STOP' ? 'stop' : type === 'HEADSUP' ? 'headsup' : 'fyi';
+    var icon = type === 'STOP' ? ic('warning-octagon', 20) : type === 'HEADSUP' ? ic('warning', 20) : ic('megaphone', 20);
+    var label = type === 'STOP' ? 'Important' : type === 'HEADSUP' ? 'Heads up' : 'Notice';
+    var when = ann.timestamp ? 'Posted ' + timeAgo(ann.timestamp) : '';
+    if (type === 'STOP' && ann.dismissible === false && dismissedAnn !== ann.timestamp) {
+      var o = document.createElement('div'); o.className = 'ann-overlay'; o.id = 'annOverlay';
+      o.innerHTML = '<div class="ann-overlay-box"><div class="i">' + ic('warning-octagon', 44) + '</div><div class="k">Important announcement</div><div class="m"></div><div class="w"></div></div>';
+      o.querySelector('.m').textContent = ann.text; o.querySelector('.w').textContent = when;
+      document.body.appendChild(o); return;
+    }
+    if (dismissedAnn === ann.timestamp) return;
+    var d = document.createElement('div'); d.className = 'ann ' + cls;
+    d.innerHTML = '<span class="ic">' + icon + '</span><div class="tx"><div class="k">' + label + '<span class="w"></span></div><div class="m"></div></div>' +
+      (ann.dismissible !== false ? '<button class="x" aria-label="Hide">' + ic('x', 16) + '</button>' : '');
+    d.querySelector('.m').textContent = ann.text; d.querySelector('.w').textContent = when.replace(/^Posted /, '');
+    // Long messages show three lines; tap to read the rest
+    d.querySelector('.m').onclick = function() { this.classList.toggle('full'); };
+    var x = d.querySelector('.x'); if (x) x.onclick = function() { dismissedAnn = ann.timestamp; lastAnnSig = null; wrap.innerHTML = ''; var mm = document.getElementById('annMini'); mm.className = 'ann-mini'; mm.innerHTML = ''; setTopHeight(); };
+    wrap.appendChild(d);
+    var mini = document.getElementById('annMini');
+    mini.className = 'ann-mini ' + cls;
+    mini.innerHTML = '<div class="ann-mini-in">' + icon + '<span></span></div>';
+    mini.querySelector('span').textContent = ann.text;
+    updateMini();
+  }
+
+  // Show the one-line alert only while the full alert is scrolled out of view
+  function updateMini() {
+    var mini = document.getElementById('annMini');
+    var full = document.querySelector('#annWrap .ann');
+    var show = false;
+    if (full) {
+      var topBar = document.getElementById('top');
+      var pinnedBottom = topBar.getBoundingClientRect().bottom;
+      show = full.getBoundingClientRect().bottom < pinnedBottom + 4;
+    }
+    if (mini.classList.contains('show') !== show) { mini.classList.toggle('show', show); setTopHeight(); }
+  }
+  window.addEventListener('scroll', updateMini, { passive: true });
+
+  function updateAnnTime(ann) {
+    if (!ann || !ann.timestamp) return;
+    var w = document.querySelector('#annWrap .w, #annOverlay .w');
+    if (w) w.textContent = timeAgo(ann.timestamp);
+  }
+
+  // When the last tick happened, if we know it for sure
+  function updateTime() {
+    return lastTickAt && compIsToday() && !isTwoRoom() ? clockText(lastTickAt) : '';
+  }
+
+  // ── Last update / Next in the running order ──────
+  function renderNow(p) {
+    var el = document.getElementById('nowCard');
+    if (filter === 'awards' || filter === 'breaks' || searchTerm() || !p.next) { el.innerHTML = ''; el.className = 'now'; return; }
+    var stale = isStale(p);
+    el.className = 'now' + (stale ? ' stale' : '');
+    var prev = '';
+    var when = updateTime();
+    if (stale) prev = '<div class="now-prev">' + ic('hourglass-medium', 16) + '<span>Waiting for an update' + (when ? ', last one ' + when : '') + '</span></div>';
+    else if (p.prev) prev = '<div class="now-prev"><span class="tick">' + ic('check-circle', 16) + '</span><span>Last update' + (when ? ', ' + when : '') + ': <b>' + esc(lineName(p.prev)) + '</b> finished</span></div>';
+    var n = p.next;
+    // The number belongs to the routine, so it sits with the routine's name
+    var sub = isRoutine(n) ? esc(n.school) : timeHtml(n.time).replace(/<\/?small>/g, '');
+    var no = isRoutine(n) && n.routineNo ? '<span class="now-no">No. ' + esc(n.routineNo) + '</span>' : '';
+    el.innerHTML = prev + '<div class="now-main"><div class="lbl">' + (p.prev ? 'Next in the running order' : 'First in the running order') + '</div>' +
+      '<div class="now-team">' + no + esc(lineName(n)) + '</div><div class="now-sub">' + sub + '</div></div>';
+  }
+
+  // ── The list ─────────────────────────────────────
+  function sessionsFor(lines) {
+    // A session ends with its "... Final Awards" line; it's named after the
+    // first word of its award lines ("Sparks", "Flames")
+    var out = [], cur = null;
+    lines.forEach(function(it) {
+      if (!cur) { cur = { first: it, name: '' }; out.push(cur); }
+      it._sess = cur;
+      if (it.rowType === 'award') {
+        var w = lineName(it).split(/\s+/)[0];
+        if (!cur.name && w && !/^(teams?|spotlights?|awards?|final|wild)/i.test(w)) cur.name = w;
+        if (/final/i.test(lineName(it))) cur = null;
+      }
+    });
+    return out.filter(function(s) { return s.name; }).length >= 2 ? out : [];
+  }
+
+  function awardPills(it) {
+    if (!it.awardText || !String(it.awardText).trim()) return '';
+    // Who got an individual award (e.g. Judges Choice) comes from column G,
+    // sent as "Award Name: Recipient, Award Name: Recipient"
+    var who = {};
+    String(it.individuals || '').split(',').forEach(function(s) {
+      var k = s.indexOf(':'); if (k < 1) return;
+      var nm = s.slice(0, k).trim().toLowerCase(), r = s.slice(k + 1).trim();
+      if (nm && r) who[nm] = r;
+    });
+    var pills = String(it.awardText).split(',').map(function(a) {
+      a = a.trim(); if (!a) return '';
+      var r = who[a.toLowerCase()];
+      if (r) return '<span class="pill">' + ic('trophy', 13) + esc(a) + '<i>' + esc(r) + '</i></span>';
+      var o = a.lastIndexOf('('), c = a.lastIndexOf(')');
+      if (o !== -1 && c === a.length - 1 && c > o) return '<span class="pill">' + ic('trophy', 13) + esc(a.slice(0, o).trim()) + '<i>' + esc(a.slice(o + 1, c).trim()) + '</i></span>';
+      return '<span class="pill">' + ic('trophy', 13) + esc(a) + '</span>';
+    }).join('');
+    return pills ? '<div class="awards">' + pills + '</div>' : '';
+  }
+
+  function danceOffHtml(it) {
+    if (!it.danceOff || !it.danceOff.length) return '';
+    var medals = ['<span class="medal m1">' + ic('medal', 24) + '</span><span class="place">1st</span>', '<span class="medal m2">' + ic('medal', 24) + '</span><span class="place">2nd</span>', '<span class="medal m3">' + ic('medal', 24) + '</span><span class="place">3rd</span>'];
+    return '<div class="do-panel"><div class="do-title">Wild Card dance off</div>' + it.danceOff.slice(0, 3).map(function(d, k) {
+      return '<div class="do-line"><span class="do-medal">' + medals[k] + '</span><span class="do-who"><b>' + esc(d.team) + '</b><small>' + esc(d.school || '') + '</small></span></div>';
+    }).join('') + '</div>';
+  }
+
+  function sectionLabel(t) {
+    t = String(t || '').trim();
+    if (/^experienced$/i.test(t)) return 'Experienced team';
+    if (/^novice$/i.test(t)) return 'Novice team';
+    return t;
+  }
+
+  function breakIcon(text) {
+    var t = String(text || '').toLowerCase();
+    if (t.indexOf('lunch') !== -1) return ic('fork-knife', 19);
+    if (t.indexOf('dance break') !== -1) return ic('music-notes', 19);
+    if (t.indexOf('intro') !== -1 || t.indexOf('warm') !== -1) return ic('microphone', 19);
+    if (t.indexOf('finish') !== -1 || t.indexOf('close') !== -1) return ic('flag-checkered', 19);
+    return ic('coffee', 19);
+  }
+
+  // Which awards line gives this routine's results? Look forward from the
+  // routine to the end of its session ("... Final Awards") for the one awards
+  // line with the same kind (Teams or Spotlight) and style. Only an exact,
+  // single match is shown; otherwise nothing.
+  // Which session (Sparks or Flames) a routine belongs to, from its age group.
+  // Worked out from Tim's running orders (Solihull Saturday and Ebbw Vale):
+  // Sparks = Tiny, Mini, Junior teams and 6, 8, 10 and Under solos;
+  // Flames = Youth, Senior, Adult, Mixed Age teams and 12, 14, 16 and Under, Over 16 solos.
+  // An age group not listed here gets no results time (never a guess).
+  function sessionFor(age) {
+    var a = String(age || '').toLowerCase().replace(/\s+/g, ' ').trim();
+    if (/^(tiny|mini|junior)\b/.test(a) || /^(6|8|10) and under$/.test(a)) return 'sparks';
+    if (/^(youth|senior|adult|mixed age)\b/.test(a) || /^(12|14|16) and under$/.test(a) || a === 'over 16') return 'flames';
+    return null;
+  }
+
+  // The awards line that gives this routine's results: same session, Teams or
+  // Spotlight, and style. Shown only when exactly one line matches.
+  function resultsFor(it) {
+    var sess = sessionFor(it.ageGroup);
+    if (!sess || !it.category) return null;
+    var kind = /spotlight|solo|duet|trio/i.test(it.routineType || '') ? 'spotlight' : 'teams';
+    // Every part of the style counts ("Lyrical/Contemporary" could be either
+    // awards line, so if both exist we show nothing rather than guess)
+    var parts = String(it.category).toLowerCase().split('/').map(function(x) { return x.trim(); }).filter(Boolean);
+    if (!parts.length) return null;
+    var found = allData.filter(function(l) {
+      if (l.rowType !== 'award') return false;
+      var name = lineName(l).toLowerCase();
+      if (name.indexOf('final') !== -1 || name.indexOf(sess + ' ') !== 0) return false;
+      var words = ' ' + name.replace(/[^a-z\/ ]/g, ' ') + ' ';
+      if (words.indexOf(' ' + kind + ' ') === -1) return false;
+      return parts.some(function(part) { return words.indexOf(' ' + part) !== -1 || words.indexOf('/' + part) !== -1; });
+    });
+    return found.length === 1 ? found[0] : null;
+  }
+
+  function routineRow(it, p, late) {
+    var key = it.rowIndex || (it.time + '|' + it.team);
+    var withdrawn = it.withdrawn || (it.school === 'Withdrawn' && it.team === 'Withdrawn');
+    var cls = 'row' + (it.done ? ' done' : '') + (withdrawn ? ' withdrawn' : '') + (openCards[key] ? ' open' : '');
+    var right = '';
+    if (filter === 'mine' && !it.done && !withdrawn && compIsToday() && !isStale(p)) {
+      var at = todayAt(it.time);
+      if (at !== null) {
+        var m = Math.round((at + late - Date.now()) / 60000);
+        if (m <= 0) right = '<div class="r soon">Due soon</div>';
+        else right = '<div class="r' + (m <= 30 ? ' soon' : '') + '">about ' + (m < 60 ? m + ' min' : Math.floor(m / 60) + ' hr ' + (m % 60) + ' min') + '</div>';
+      }
+    }
+    if (!right) right = '<div class="r"></div>';
+    var star = filter !== 'mine' && mySchool && it.school === mySchool ? '<span class="star">' + ic('star', 12) + ' </span>' : '';
+    var det = [];
+    if (!withdrawn) {
+      if (it.routineType) det.push('<b class="di">' + esc(sectionLabel(it.routineType)) + '</b>');
+      if (it.category) det.push('<span class="di">' + esc(it.category) + '</span>');
+      if (it.ageGroup) det.push('<span class="di">' + esc(it.ageGroup) + '</span>');
+    }
+    var res = withdrawn ? null : resultsFor(it);
+    // A small grey arrow on the right shows the routine can be opened
+    if (det.length) right = right.replace(/<\/div>$/, '<span class="more">' + ic('caret-down', 16) + '</span></div>');
+    return '<div class="' + cls + '" data-key="' + esc(key) + '"' + (det.length ? ' data-det="1"' : '') + '>' +
+      '<div class="tm"><div class="t">' + timeHtml(it.time) + '</div>' + (it.routineNo ? '<div class="n">No. ' + esc(it.routineNo) + '</div>' : '') + '</div>' +
+      '<div class="info"><div class="s">' + star + esc(it.school) + '</div><div class="m">' + esc(it.team) + '</div></div>' + right +
+      awardPills(it) + (det.length ? '<div class="det"><div class="det-line">' + det.join(', ') + '</div>' +
+        (res ? '<div class="det-res' + (res && res.done ? ' given' : '') + '">' + (res && res.done ? ic('check-circle', 15) : ic('trophy', 15)) + (res.done ? 'Results given out' : 'Results scheduled for <b>' + timeHtml(res.time).replace(/<\/?small>/g, '') + '</b>') + '</div>' : '') +
+        '</div>' : '') + '</div>';
+  }
+
+  function lineRow(it, p, kind, icon) {
+    return '<div class="line ' + kind + (it.done ? ' done' : '') + '">' +
+      '<span class="lt">' + timeHtml(it.time) + '</span>' + icon + '<span class="lx">' + esc(lineName(it)) + '</span></div>' + danceOffHtml(it);
+  }
+
+  function renderList(p) {
+    var list = document.getElementById('orderList');
+    if (picking) { list.innerHTML = pickerHtml(); return; }
+    var term = searchTerm();
+    var twoRoom = isTwoRoom();
+    var allRooms = twoRoom && !!term;
+    var grouping = !term && filter === 'all';
+    var late = lateBy(p);
+    var html = '', count = 0, lastRoomHead = null, lastSess = null;
+    var showDivider = !term && (filter === 'all' || filter === 'mine') && p.prev && p.next;
+
+    var lines = allData.filter(function(it) { return isLine(it) && (allRooms || inRoom(it)); });
+    var sessions = (!term && (filter === 'all' || filter === 'mine')) ? sessionsFor(lines) : [];
+    var prevIdx = p.prev ? lines.indexOf(p.prev) : -1;
+
+    if (filter === 'mine' && !term) {
+      html += '<div class="note"><span><span class="star">' + ic('star', 14) + '</span> ' + esc(mySchool) + '</span><button onclick="openSchoolPicker()">Change school</button></div>';
+    }
+
+    for (var i = 0; i < lines.length; i++) {
+      var it = lines[i];
+      var routine = isRoutine(it);
+      if (term) {
+        var hay = (it.school + ' ' + it.team + (it.routineNo ? ' no. ' + it.routineNo + ' no.' + it.routineNo + ' ' + it.routineNo : '')).toLowerCase();
+        if (hay.indexOf(term) === -1 && !(it.routineNo && term.replace(/^no\.?\s*/, '') === String(it.routineNo))) continue;
+      } else if (filter === 'mine') { if (!routine || it.school !== mySchool) continue; }
+      else if (filter === 'awards') { if (it.rowType !== 'award') continue; }
+      else if (filter === 'breaks') { if (it.rowType !== 'break') continue; }
+
+      // A thin gold line under the last ticked line: everything above it is
+      // confirmed finished, everything below is the running order
+      if (showDivider && prevIdx >= 0 && i > prevIdx) {
+        var when = updateTime();
+        html += '<div class="upd' + (isStale(p) ? ' stale' : '') + '" aria-label="Last update' + (when ? ' ' + when : '') + '"></div>';
+        showDivider = false;
+      }
+      if (allRooms && rowRoom(it) !== lastRoomHead) { lastRoomHead = rowRoom(it); html += '<div class="room-heading">' + esc(lastRoomHead) + '</div>'; }
+      if (sessions.length && it._sess && it._sess !== lastSess && it._sess.name) {
+        lastSess = it._sess;
+        var v = mins(it._sess.first.time);
+        html += '<div class="sec">' + esc(it._sess.name) + (v !== null ? '<span>from ' + timeHtml(it._sess.first.time).replace(/<\/?small>/g, '') + '</span>' : '') + '</div>';
+      }
+      count++;
+
+      if (routine) { html += routineRow(it, p, late); continue; }
+      if (it.rowType === 'award' && grouping) {
+        // Fold a run of award lines into one row you can open
+        var j = i; while (j + 1 < lines.length && lines[j + 1].rowType === 'award') j++;
+        if (j > i) {
+          var group = lines.slice(i, j + 1);
+          var gkey = 'g' + (it.rowIndex || i);
+          var gdone = group.every(function(g) { return g.done; });
+          var sessName = it._sess && it._sess.name ? it._sess.name + ' awards' : 'Awards';
+          html += '<div class="grp' + (gdone ? ' done' : '') + (openGroups[gkey] ? ' open' : '') + '" data-gkey="' + gkey + '">' +
+            '<div class="grp-head"><span class="lt">' + timeHtml(it.time) + '</span><div class="x"><div class="a">' + ic('trophy', 19) + esc(sessName) + '</div>' +
+            '<div class="b">' + group.length + ' award sections, until ' + timeHtml(group[group.length - 1].time).replace(/<\/?small>/g, '') + '</div></div><span class="chev">' + ic('caret-down', 18) + '</span></div>' +
+            '<div class="grp-body">' + group.map(function(g) {
+              return '<div class="line aw' + (g.done ? ' done' : '') + '"><span class="lt"></span><span class="lx">' + timeHtml(g.time).replace(/<\/?small>/g, '') + '&nbsp;&nbsp;' + esc(lineName(g)) + '</span></div>';
+            }).join('') + '</div>' +
+            group.map(danceOffHtml).join('') + '</div>';
+          i = j; count += group.length - 1;
+          continue;
+        }
+      }
+      if (it.rowType === 'award') html += lineRow(it, p, 'aw', ic('trophy', 19));
+      else if (it.rowType === 'danceoff') html += lineRow(it, p, 'wc', ic('lightning', 19));
+      else html += lineRow(it, p, 'brk', breakIcon(lineName(it)));
+    }
+
+    if (!count) {
+      var di = dayInfo(), later = di && di.first ? '<br>Dancing on ' + di.next + '? Check back on ' + di.day + ' evening.' : '';
+      html += term ? '<div class="empty"><div class="i">' + ic('magnifying-glass', 30) + '</div><p>' + (di && di.first ? 'Not on ' + di.day + '\'s running order' : 'No results for &ldquo;' + esc(term) + '&rdquo;') + later + '</p></div>'
+        : filter === 'mine' ? '<div class="empty"><p>No routines for ' + esc(mySchool) + ' on ' + (di ? di.day + '\'s' : 'this') + ' running order.' + later + '</p></div>'
+        : '<div class="empty"><p>The running order will appear here soon.</p></div>';
+    }
+    if (count && filter === 'all' && !term) html += '<div class="fin">' + ic('star', 16) + 'That\'s everything. Thanks for cheering them on!</div>';
+    list.innerHTML = html;
+  }
+
+  // Tap a routine for its details, or an awards group to open it
+  document.getElementById('orderList').addEventListener('click', function(e) {
+    var g = e.target.closest('.grp-head');
+    if (g) { var box = g.parentNode, k = box.getAttribute('data-gkey'); openGroups[k] = !openGroups[k]; box.classList.toggle('open', openGroups[k]); return; }
+    var r = e.target.closest('.row[data-det]');
+    if (r) {
+      var key = r.getAttribute('data-key'), opening = !openCards[key];
+      // One routine open at a time
+      Object.keys(openCards).forEach(function(k) { openCards[k] = false; });
+      document.querySelectorAll('#orderList .row.open').forEach(function(el) { el.classList.remove('open'); });
+      openCards[key] = opening; r.classList.toggle('open', opening);
+    }
+  });
+
+  function setTopHeight() {
+    var mini = document.getElementById('annMini');
+    var extra = mini && mini.classList.contains('show') ? mini.offsetHeight : 0;
+    document.documentElement.style.setProperty('--top-h', (document.getElementById('top').offsetHeight + extra) + 'px');
+  }
+
+  function renderAll() {
+    var y = window.scrollY;
+    var p = progress(isTwoRoom() ? function(it) { return rowRoom(it) === currentRoom; } : null);
+    renderDay(); renderChips(); renderRooms(); renderNow(p); renderList(p); setTopHeight();
+    document.getElementById('live').classList.toggle('waiting', isStale(p));
+    if (firstRender && allData.length) firstRender = false;
+    window.scrollTo(0, y);
+  }
+
+  // Tap the card to jump to where the day has got to (the gold line)
+  function jumpToUpdate() {
+    var el = document.querySelector('#orderList .upd');
+    if (!el) return;
+    var prevSib = el.previousElementSibling && el.previousElementSibling.previousElementSibling || el;
+    window.scrollTo({ top: Math.max(0, prevSib.getBoundingClientRect().top + window.scrollY - document.getElementById('top').offsetHeight - 50), behavior: 'smooth' });
+  }
+
+  function setLive(ok) {
+    document.getElementById('live').className = 'live' + (ok ? '' : ' off');
+    document.getElementById('liveText').textContent = ok ? 'Live' : 'Offline';
+  }
+
+  async function fetchData() {
+    try {
+      var res = await fetch(scriptURL + '?t=' + Date.now());
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      var data = await res.json();
+      if (Array.isArray(data)) { allData = data; rooms = []; renderAnnouncement(null); }
+      else {
+        allData = data.rows || [];
+        rooms = Array.isArray(data.rooms) ? data.rooms : [];
+        compName = data.compName || '';
+        lastTickAt = Number(data.lastTickAt || 0);
+        renderAnnouncement(data.announcement || null);
+      }
+      var sig = allData.filter(function(it) { return it.done; }).length + '|' + allData.length;
+      if (lastDoneSig !== null && sig !== lastDoneSig) seenChangeAt = Date.now();
+      lastDoneSig = sig;
+      rooms.forEach(function(r) {
+        var rs = allData.filter(function(it) { return it.done && rowRoom(it) === r.name; }).length;
+        if (roomSig[r.name] !== undefined && roomSig[r.name] !== rs) roomSeenAt[r.name] = Date.now();
+        if (roomSig[r.name] === undefined) roomSeenAt[r.name] = Date.now();
+        roomSig[r.name] = rs;
+      });
+      failures = 0; setLive(true);
+      renderAll();
+    } catch (err) {
+      failures++;
+      if (failures >= 2) setLive(false);
+      if (failures >= 2 && !allData.length) {
+        document.getElementById('orderList').innerHTML = '<div class="empty"><div class="i">' + ic('arrows-clockwise', 30) + '</div><p><strong>Lots of people are looking right now</strong><br>Reconnecting automatically...</p></div>';
+      }
+      setTimeout(fetchData, 3000);
+    }
+  }
+
+  fetchData();
+  setInterval(fetchData, 8000);
+  window.addEventListener('resize', setTopHeight);
+</script>
+</body>
+</html>
