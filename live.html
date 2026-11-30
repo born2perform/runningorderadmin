@@ -398,6 +398,7 @@
     </div>
     <div class="live" id="live"><i></i><span id="liveText">Live</span></div>
     <a class="info-btn" id="infoBtn" href="website.html" target="_blank" rel="noopener" aria-label="Comp info" title="Comp info"></a>
+    <script>if (/[?&]inapp=1/.test(location.search)) document.getElementById('infoBtn').style.display='none';</script>
   </div>
   <div class="chips" id="chips"></div>
   <div class="rooms" id="roomBar"></div>
