@@ -33,6 +33,7 @@
     .live { display: flex; align-items: center; gap: 6px; font-size: 0.8rem; font-weight: 600; color: var(--green); flex-shrink: 0; }
     .live i { width: 8px; height: 8px; border-radius: 50%; background: #22a55a; box-shadow: 0 0 0 4px rgba(34,165,90,0.18); animation: pulse 2s infinite; }
     .live.off { color: var(--t3); }
+    .info-btn { flex-shrink: 0; width: 36px; height: 36px; border-radius: 50%; background: var(--surface); color: var(--t1); display: flex; align-items: center; justify-content: center; text-decoration: none; }
     .live.off i { background: #bbb; box-shadow: none; animation: none; }
     @keyframes pulse { 50% { box-shadow: 0 0 0 6px rgba(34,165,90,0.05); } }
 
@@ -396,6 +397,7 @@
       <button class="search-clear" onclick="clearSearch()" aria-label="Clear"><svg class="ph" width="14" height="14" viewBox="0 0 256 256" fill="currentColor" aria-hidden="true"><path d="M205.66,194.34a8,8,0,0,1-11.32,11.32L128,139.31,61.66,205.66a8,8,0,0,1-11.32-11.32L116.69,128,50.34,61.66A8,8,0,0,1,61.66,50.34L128,116.69l66.34-66.35a8,8,0,0,1,11.32,11.32L139.31,128Z"/></svg></button>
     </div>
     <div class="live" id="live"><i></i><span id="liveText">Live</span></div>
+    <a class="info-btn" id="infoBtn" href="website.html" target="_blank" rel="noopener" aria-label="Comp info" title="Comp info"></a>
   </div>
   <div class="chips" id="chips"></div>
   <div class="rooms" id="roomBar"></div>
@@ -536,13 +538,13 @@
   }
 
   // ── Chips ────────────────────────────────────────
+  document.getElementById('infoBtn').innerHTML = ic('info', 19);
   function renderChips() {
     var c = [['all', 'All'], ['mine', '<span class="star">' + ic('star', 15) + '</span>' + (mySchool ? esc(mySchool) : 'My school')],
              ['awards', ic('trophy', 15) + 'Awards'], ['breaks', ic('coffee', 15) + 'Breaks']];
     document.getElementById('chips').innerHTML = c.map(function(x) {
       return '<button class="chip' + (filter === x[0] && !searchTerm() ? ' on' : '') + '" onclick="setFilter(\'' + x[0] + '\')">' + x[1] + '</button>';
-    }).join('') +
-      '<a class="chip" href="website.html" target="_blank" rel="noopener" style="text-decoration:none;color:inherit">' + ic('info', 15) + 'Comp info</a>';
+    }).join('');
   }
   function setFilter(f) {
     if (f === 'mine' && (!mySchool || filter === 'mine')) { openSchoolPicker(); return; }
