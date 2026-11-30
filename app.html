@@ -198,7 +198,7 @@ function syncComp(){
   var name = w && w.compName;
   if (name && name !== lastComp) {
     lastComp = name;
-    var place = name.split(/\s+[-\u2013]\s+/)[0].replace(/\s+\d+$/, '').trim();
+    var place = name.split(/\s+[-\u2013]\s+/)[0].replace(/\s+\d+$/, '').replace(/^[^A-Za-z0-9]+/, '').trim();
     document.getElementById('place').textContent = place;
     var di = w.dayInfo && w.dayInfo();
     document.getElementById('dayline').textContent = di ? di.label : '';
