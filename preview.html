@@ -129,25 +129,15 @@ var I = {
   crown:'<svg viewBox="0 0 256 256" fill="currentColor"><path d="M248,80a28,28,0,1,0-51.12,15.77l-26.79,33L146,73.4a28,28,0,1,0-36.06,0L85.91,128.74l-26.79-33a28,28,0,1,0-26.6,12L47,194.63A16,16,0,0,0,62.78,208H193.22A16,16,0,0,0,209,194.63l14.47-86.85A28,28,0,0,0,248,80ZM128,40a12,12,0,1,1-12,12A12,12,0,0,1,128,40ZM24,80A12,12,0,1,1,36,92,12,12,0,0,1,24,80ZM193.22,192H62.78L48.86,108.52,81.79,149A8,8,0,0,0,88,152a7.83,7.83,0,0,0,1.08-.07,8,8,0,0,0,6.26-4.74l29.3-67.4a27,27,0,0,0,6.72,0l29.3,67.4a8,8,0,0,0,6.26,4.74A7.83,7.83,0,0,0,168,152a8,8,0,0,0,6.21-3L207.14,108.5ZM220,92a12,12,0,1,1,12-12A12,12,0,0,1,220,92Z"/></svg>'
 };
 var AWARDS = [
-  {sec:'Placings'},
-  {ic:'trophy', t:'1st, 2nd and 3rd', p:'Trophies for the top three in every style and age group, for teams and spotlights. Results are given out in the awards sessions.'},
-  {ic:'crown', gf:true, t:'Grand Final places', p:'A team placing 1st to 3rd, or winning a Wild Card or Top Notch Novice, wins its school a place at the Grand Final in Gloucester.'},
-  {sec:'On the spot awards'},
-  {ic:'star', t:'Wild Card', p:'For Experienced teams with real wow factor. Every Wild Card team dances again in the dance off at the end of the session.', prize:['1st: £100 and a trophy','2nd: trophy','3rd: trophy']},
-  {ic:'star', t:'Top Notch Novice', p:'For stand-out Novice teams. As many as deserve one.'},
-  {ic:'diamond', t:'Diamond Dance Award', p:'For teams with crystal-clear technique, precision and control for their age and ability.', who:'Teams only'},
-  {ic:'medal', t:"Judges' Choice", p:'For a dancer who caught a judge\'s eye. Winners get a medal and a card.'},
-  {sec:'End of day awards'},
-  {eod:[
-    ['Brave Award','Grace under pressure, like carrying on after a slip or a restart'],
-    ['Entrance & Exit','Great choreography for getting on and off stage'],
-    ['Class Act','The most professional school'],
-    ['Beyond Boundaries','A Contemporary routine that dares to be different'],
-    ['Imagination Award','Imagination, artistic vision and creativity'],
-    ['Choreography Cup','Outstanding choreography'],
-    ['Sportsmanship','The school that champions and cheers on other teams'],
-    ['Born2Perform Spirit Award','Kindness, encouragement, teamwork and a love of performing']
-  ]}
+  {sec:'The main awards'},
+  {ic:'star', t:'Wild Card', p:'For Experienced teams with real wow factor. Wild Card teams dance again in the dance off at the end of the session.', prize:['1st: £100 and a trophy','2nd: trophy','3rd: trophy']},
+  {ic:'star', t:'Top Notch Novice', p:'For stand-out Novice teams.'},
+  {ic:'diamond', t:'Diamond Dance Award', p:'For teams with crystal-clear technique, precision and control for their age and ability.'},
+  {ic:'medal', t:"Judges' Choice", p:"For a dancer who caught a judge's eye. Winners get a medal and a card."},
+  {sec:'Also today'},
+  {ic:'trophy', t:'1st, 2nd and 3rd', p:'Trophies for the top three in every style and age group, for teams and spotlights.'},
+  {ic:'crown', gf:true, t:'Grand Final places', p:'A team placing 1st to 3rd, or winning a Wild Card or Top Notch Novice, wins its school a place at the Grand Final.'},
+  {ic:'heart', t:'Special awards', p:"The judges may also give special awards at the end of the day, for things like bravery, sportsmanship and creativity. These are at the judges' discretion."}
 ];
 
 // ---- Render ----
