@@ -148,7 +148,7 @@ main{max-width:1180px}
 .tabs.more-r{-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 44px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 44px),transparent)}
 .tabs.more-l.more-r{-webkit-mask-image:linear-gradient(90deg,transparent,#000 28px,#000 calc(100% - 44px),transparent);mask-image:linear-gradient(90deg,transparent,#000 28px,#000 calc(100% - 44px),transparent)}
 .tabs.more-l:not(.more-r){-webkit-mask-image:linear-gradient(90deg,transparent,#000 28px);mask-image:linear-gradient(90deg,transparent,#000 28px)}
-.sync{display:inline-flex;align-items:center;gap:5px;border:0;border-radius:999px;padding:3px 10px;font:600 13px inherit;cursor:pointer;background:rgba(255,255,255,.14);color:#fff}
+.sync,.who .out{position:relative}.sync::after,.who .out::after{content:'';position:absolute;top:-11px;bottom:-11px;left:-4px;right:-4px}.sync{display:inline-flex;align-items:center;gap:5px;border:0;border-radius:999px;padding:3px 10px;font:600 13px inherit;cursor:pointer;background:rgba(255,255,255,.14);color:#fff}
 .sync.good{background:rgba(34,160,97,.28)}.sync.warn{background:rgba(232,162,0,.3)}.sync.bad{background:rgba(220,60,50,.4)}
 .tabs button .n{background:var(--red);color:#fff;border-radius:999px;padding:0 7px;margin-left:5px;font-size:12px}
 .srow{background:#fff;border-radius:16px;box-shadow:var(--shadow);margin-bottom:8px}
@@ -159,7 +159,7 @@ main{max-width:1180px}
 .dot.done{background:#22a061}.dot.missing,.dot.redo{background:var(--red)}.dot.decision,.dot.check,.dot.pending{background:#9fa2b4;color:#fff;display:inline-flex;align-items:center;justify-content:center;font:800 10px/1 Inter,Arial,sans-serif}.dot.decision::after,.dot.check::after,.dot.pending::after{content:'?'}.dot.optional{background:#cfd0dc;outline:1px dashed #8a8ca0}
 .sbody{border-top:1px solid var(--line);padding:6px 14px 14px}
 .rt{width:100%;font-size:14px}
-.rt td{vertical-align:middle}
+.rt td{vertical-align:middle;overflow-wrap:anywhere}
 .rt .acts{white-space:nowrap;text-align:right}
 .ed{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:6px 10px;background:var(--tint);border-radius:12px;padding:10px;margin:6px 0}
 .ed label{margin:0 0 2px}
@@ -649,6 +649,8 @@ async function sendTrack(base, prefix, routineId, file, secs, note, onProgress) 
 /* ===== B2P music admin (Beth) ===== Sign in by emailed code; the session token lives in this tab only. */
 const $ = s => document.querySelector(s);
 const MON = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+const chSent = v => String(v).split(',').filter(Boolean).map(t => { const m = /^(test )?[\d-]+:(\d+)$/.exec(t); return m ? (m[2] === '0' ? 'on the deadline' : m[2] + ' days before') + (m[1] ? ' (test)' : '') : t; }).join(', ');
+const ndt = v => { if (!v) return ''; const d = new Date(v); return isNaN(d) ? nd(v) : nd(d.toLocaleDateString('en-CA', { timeZone: 'Europe/London' })) + ' at ' + d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/London' }); };
 const nd = v => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(v || '')); return m ? (+m[3]) + ' ' + MON[+m[2] - 1] + ' ' + m[1] : String(v || ''); };
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const ic = n => `<svg class="ic"><use href="#i-${n}"/></svg>`;
@@ -668,8 +670,9 @@ Net.call = async function (...a) {
 };
 async function callBtn(...a) {
   const b = lastBtn && Date.now() - lastAt < 600 && document.body.contains(lastBtn) ? lastBtn : null; lastBtn = null;
-  if (b) { b.classList.add('busy'); b.setAttribute('aria-busy', 'true'); }
-  try { return await rawCall.apply(this, a); } finally { if (b) { b.classList.remove('busy'); b.removeAttribute('aria-busy'); } }
+  if (b && b._calling) return new Promise(() => {});   // a second press (Enter, double tap) while it works: ignored
+  if (b) { b._calling = true; b.classList.add('busy'); b.setAttribute('aria-busy', 'true'); }
+  try { return await rawCall.apply(this, a); } finally { if (b) { b._calling = false; b.classList.remove('busy'); b.removeAttribute('aria-busy'); } }
 }
 function toast(t) { const el = $('#toast'); el.innerHTML = t; el.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => el.hidden = true, 5000); }
 async function api(action, data) {
@@ -714,7 +717,11 @@ function signIn(step, email) {
       $('#main').innerHTML = '<div class="card" style="max-width:420px;margin:0 auto;text-align:center"><h3>Signed in</h3><p class="note">Opening the music tracker&hellip;</p><div class="spin" aria-hidden="true"></div></div>';
       start();
     }
-    else { const em = $('#em').value.trim(); const r = await Net.call({ action: 'staff.requestCode', email: em }); if (!r.ok) return toast(esc(r.error)); signIn(2, em); }
+    else {
+      if (signIn.asking) return; signIn.asking = true;   // Enter pressed twice must not send two codes
+      const go = $('#go'); go.classList.add('busy'); go.setAttribute('aria-busy', 'true');
+      const em = $('#em').value.trim(); const r = await Net.call({ action: 'staff.requestCode', email: em }); signIn.asking = false;
+      if (!r.ok) { go.classList.remove('busy'); go.removeAttribute('aria-busy'); return toast(esc(r.error)); } signIn(2, em); }
   };
 }
 
@@ -782,7 +789,7 @@ function tracker() {
   if (A.edit && A.edit.add) h += addBox();
   const hit = r => r.title.toLowerCase().includes(f) || (/^\d/.test(f) && String(r.ro_number).toLowerCase() === f);
   const list = o.schools.filter(s => !f || s.name.toLowerCase().includes(f) || s.routines.some(hit));
-  if (!list.length) h += '<div class="empty">No schools yet. Put the entries on the Import tab of the sheet, then press Import entries.</div>';
+  if (!list.length) h += f ? `<div class="empty">Nothing matches "${esc(A.filter)}".</div>` : '<div class="empty">No schools yet. Put the entries on the Import tab of the sheet, then press Import entries.</div>';
   h += list.map(s => {
     const open = A.open[s.school_id] || (f && s.routines.some(hit));
     const dots = s.routines.filter(r => r.state !== 'withdrawn').map(r => `<span class="dot ${r.approved === 'pending' ? 'pending' : r.state}" title="${esc(r.title)}: ${esc((STATE[r.state] || [])[1] || r.state)}"></span>`).join('');
@@ -801,12 +808,12 @@ function schoolBody(s) {
     return `<tr><td>${r.ro_number ? '<b>' + esc(r.ro_number) + '</b>' : ''}</td><td><b>${esc(r.title)}</b><br><span class="note">${r.kind === 'team' ? 'Team' : 'Spotlight'}${r.choice === 'second' ? ' (2nd choice)' : ''} &middot; ${esc(r.category)} ${esc(r.age_group)}${r.room ? ' &middot; ' + esc(r.room) : ''}${r.source !== 'entry form' ? ' &middot; added by ' + esc(r.source) : ''}</span>
       ${r.school_note ? '<br><span class="note">School says: ' + esc(r.school_note) + '</span>' : ''}${r.notes ? '<br><span class="note">Note: ' + esc(r.notes) + '</span>' : ''}</td>
       <td>${chip(r)}${r.export_stale ? ' <span class="chip warn">Changed since export</span>' : ''}<br><span class="note">${r.duration ? fmt(r.duration) : ''}${r.uploaded_at ? ' &middot; ' + esc(nd(r.uploaded_at)) + (r.uploaded_by !== 'school' ? ' by B2P' : '') : ''}</span>
-      ${busy ? `<div class="bar"><i style="width:${Math.round(busy.f * 100)}%"></i></div><span class="note">${esc(busy.text)}</span>` : ''}</td>
+      ${busy ? `<div class="bar" id="bar-${r.routine_id}"><i style="width:${Math.round(busy.f * 100)}%"></i></div><span class="note" id="bt-${r.routine_id}">${esc(busy.text)}</span>` : ''}</td>
       <td class="acts">${r.state === 'decision' || r.state === 'check' ? acceptButtons(r, true) : ''}${r.judging === 'stop' ? '<span class="chip warn">Judges stop at the limit</span> ' : r.judging === 'fade' ? '<span class="chip warn">Fade at the limit</span> ' : ''}
-      <label class="btn small" style="margin:0" tabindex="0" role="button" aria-label="Upload a track for ${esc(r.title)}" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();this.querySelector('input').click()}">${ic('up')} Upload<input type="file" hidden accept=".mp3,.m4a,.wav" onchange="staffUpload('${r.routine_id}',this)"></label>
+      ${busy ? '' : `<label class="btn small" style="margin:0" tabindex="0" role="button" aria-label="Upload a track for ${esc(r.title)}" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();this.querySelector('input').click()}">${ic('up')} Upload<input type="file" hidden accept=".mp3,.m4a,.wav" onchange="staffUpload('${r.routine_id}',this)"></label>`}
       <button class="btn small" onclick="A.edit={id:'${r.routine_id}'};render()">${ic('edit')} Edit</button></td></tr>${editing ? `<tr><td colspan="4">${editBox(r)}</td></tr>` : ''}`;
   }).join('');
-  return `<div class="sbody"><p class="note">${esc(s.contact_name)} &middot; ${esc(s.email || 'no email address')}${s.chasers ? ' &middot; ' + esc(s.chasers) : ''}${s.chasers_sent ? ' &middot; chasers sent: ' + esc(s.chasers_sent) + ' days before' : ''}</p>
+  return `<div class="sbody"><p class="note">${esc(s.contact_name)} &middot; ${esc(s.email || 'no email address')}${s.chasers ? ' &middot; ' + esc(s.chasers) : ''}${s.chasers_sent ? ' &middot; chasers sent: ' + esc(chSent(s.chasers_sent)) : ''}</p>
     <table class="rt"><thead><tr><th>No.</th><th>Routine</th><th>Music</th><th></th></tr></thead><tbody>${rows}</tbody></table>
     <div class="row" style="margin-top:8px"><button class="btn small" onclick="addForm('${s.school_id}')">${ic('plus')} Add routine</button><button class="btn small" onclick="copyLink('${s.school_id}')">${ic('link')} Copy their link</button>
     <button class="btn small" onclick="hold('${s.school_id}', ${s.chasers ? 1 : 0})">${s.chasers ? 'Turn chasers back on' : 'Hold chasers'}</button><button class="btn small link" onclick="copyLink('${s.school_id}',1)">New link (old one stops)</button></div></div>`;
@@ -857,17 +864,20 @@ function acceptButtons(r, small) {
 async function decide(id, d, judging) {
   const note = d === 'rejected' ? prompt('Why? This goes to the school in the email asking for a new track.') : '';
   if (d === 'rejected' && !note) return;
-  const r = await api('decide', { routine_id: id, decision: d, note, judging: judging || '' }); if (!r.ok) return toast(esc(r.error));
+  const seen = A.ov.schools.flatMap(s => s.routines).find(x => x.routine_id === id);
+  const r = await api('decide', { routine_id: id, decision: d, note, judging: judging || '', file_id: seen ? seen.file_id : '' }); if (!r.ok) { if (r.code === 'stale') refresh(); return toast(esc(r.error)); }
   toast(d === 'rejected' ? 'Turned down. The school has been emailed.' : judging === 'stop' ? 'Accepted. It is on the judges\' list (stop scoring at the limit) and the music team list.' : judging === 'fade' ? 'Accepted. The music team list says fade it out at the limit.' : judging ? 'Accepted. It is on the music team list.' : 'Accepted'); refresh();
 }
 async function staffUpload(id, input) {
-  const file = input.files[0]; input.value = ''; if (!file) return;
-  const c = await Track.check(file, 80 * 1048576); if (!c.ok) return toast(esc(c.error));
+  const file = input.files[0]; input.value = ''; if (!file || A.busy[id]) return;
+  A.busy[id] = { f: 0, text: 'Checking the track' }; render();
+  const c = await Track.check(file, 80 * 1048576); if (!c.ok) { delete A.busy[id]; render(); return toast(esc(c.error)); }
   const r = A.ov.schools.flatMap(s => s.routines).find(x => x.routine_id === id), l = A.ov.comp.limits, max = r.kind === 'team' ? l.team : l.spotlight;
   let note = '';
-  if (c.secs && Math.round(c.secs) > max + l.leeway) { note = prompt(`This track is ${fmt(c.secs)}, over the ${fmt(max)} limit. Note why (for example: school emailed it, agreed by Jeff):`); if (!note || note.length < 15) return toast('Upload cancelled: a note of at least 15 letters is needed for an over-length track'); }
+  if (c.secs && Math.round(c.secs) > max + l.leeway) { note = prompt(`This track is ${fmt(c.secs)}, over the ${fmt(max)} limit. Note why (for example: school emailed it, agreed by Jeff):`); if (!note || note.length < 15) { delete A.busy[id]; render(); return toast('Upload cancelled: a note of at least 15 letters is needed for an over-length track'); } }
   A.busy[id] = { f: 0, text: 'Starting' }; render();
-  try { await sendTrack({ t: A.t }, 'staff.', id, file, c.secs, note, (f, text) => { A.busy[id] = { f, text }; render(); }); toast('Uploaded'); }
+  // progress only touches that row's bar, so typing elsewhere on the page is never wiped
+  try { await sendTrack({ t: A.t }, 'staff.', id, file, c.secs, note, (f, text) => { A.busy[id] = { f, text }; const b = document.getElementById('bar-' + id), t = document.getElementById('bt-' + id); if (b) b.firstElementChild.style.width = Math.round(f * 100) + '%'; if (t) t.textContent = text; }); toast('Uploaded'); }
   catch (e) { toast(esc(e.error || 'Upload failed')); }
   delete A.busy[id]; refresh();
 }
@@ -938,7 +948,7 @@ function ro() {
   const rs = o.schools.flatMap(s => s.routines.map(r => Object.assign({ school: s.name }, r))).filter(r => r.state !== 'withdrawn');
   let h = `<div class="card"><h3>Import Tim's running order</h3><p class="note">Choose his "Plain Text Running Order" Excel file. Import each room separately. Importing again (a new version) is fine: numbers update, and ticked mismatches stay ticked if they are still the same.</p>
     <div class="row"><select id="room" style="width:auto">${rooms.map(r => `<option>${esc(r)}</option>`).join('')}</select><label class="btn gold" style="margin:0" tabindex="0" role="button" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();this.querySelector('input').click()}">Choose the file<input type="file" hidden accept=".xlsx,.xls,.csv" onchange="readRO(this)"></label></div>
-    <p class="note">${o.running_order ? o.running_order + ' routines in the running order. Last imported ' + esc((o.comp.ro_imported_at || '').slice(0, 16).replace('T', ' ')) : 'Not imported yet.'}</p></div>`;
+    <p class="note">${o.running_order ? o.running_order + ' routines in the running order. Last imported ' + esc(ndt(o.comp.ro_imported_at)) : 'Not imported yet.'}</p></div>`;
   if (!o.running_order) return h;
   const open = mm.filter(m => !m.resolved), done = mm.filter(m => m.resolved);
   h += `<h2>${open.length ? open.length + ' mismatch' + (open.length > 1 ? 'es' : '') + ' to sort' : 'Everything matches'}</h2><p class="sub">Export to Dropbox and the "running order is out" email stay blocked until every one is ticked.</p>`;

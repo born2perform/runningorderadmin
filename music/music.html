@@ -708,7 +708,7 @@ function card(r, multiRoom) {
   else if (r.state === 'decision' || r.state === 'check') more = `<div class="more">${decisionBox(r)}</div>`;
   else if (r.state === 'redo') more = `<div class="more"><div class="alertbox bad"><b class="big">Please send a new track</b>${esc(r.decision_note)}</div></div>`;
   else if (S.err && S.err[id]) more = `<div class="more"><div class="alertbox bad" role="alert">${esc(S.err[id])}</div></div>`;
-  else if (r.unfinished) more = `<div class="more"><div class="alertbox bad" role="alert"><b class="big">Your last upload did not finish</b>So we have not got that track. Please choose the file again and keep this page open until it says Received.</div></div>`;
+  else if (r.unfinished) more = `<div class="more"><div class="alertbox bad" role="alert"><b class="big">Your last upload did not finish</b>${r.file_name ? 'We still have your earlier track, so nothing is lost. If you want the new one used, please choose it again' : 'So we have not got that track. Please choose the file again'} and keep this page open until it says Received.</div></div>`;
   const btn = busy || p || S.queue.some(q => q.r.routine_id === id) ? '' :
     `<label class="btn ${has ? '' : 'gold'}" style="margin:0" tabindex="0" role="button" aria-label="${has ? 'Replace the track for' : 'Upload music for'} ${esc(r.title)}" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();this.querySelector('input').click()}">${ic('up')} ${has ? 'Replace' : 'Upload music'}<input type="file" accept=".mp3,.m4a,.wav,audio/mpeg,audio/mp4,audio/x-m4a,audio/wav,audio/x-wav" hidden onchange="pick('${id}', this)"></label>`;
   return `<div class="rc${r.state === 'done' ? ' isdone' : ''}" data-id="${id}"><div class="kic">${ic(r.state === 'done' ? 'check' : r.kind === 'team' ? 'team' : 'spot')}</div>
@@ -731,9 +731,10 @@ function decisionBox(r) {
 async function sendNote(id, b) {
   const note = document.getElementById('why_' + id).value.trim();
   if (note.length < 15) { toast('Please tell us a little more'); return; }
-  b.disabled = true;
+  if (b.disabled) return;
+  b.disabled = true; const was = b.innerHTML; b.innerHTML = '<span class="bspin" aria-hidden="true"></span> Sending&hellip;'; b.setAttribute('aria-busy', 'true');
   const res = await Net.call({ action: 'school.note', k: K, routine_id: id, note });
-  b.disabled = false;
+  b.disabled = false; b.innerHTML = was; b.removeAttribute('aria-busy');
   if (!res.ok) { toast(esc(res.error)); return; }
   const i = S.data.routines.findIndex(x => x.routine_id === id);
   S.data.routines[i] = res.routine; render(); toast('Thanks. B2P will look at it and let you know.');
@@ -769,10 +770,13 @@ async function sendMissing(b) {
 async function pick(id, input) {
   const file = input.files && input.files[0]; input.value = '';
   if (!file) return;
+  S.checking = S.checking || {};
+  if (S.checking[id] || S.queue.some(q => q.r.routine_id === id) || S.busy[id]) return;   // picked twice quickly: send it once
   const r = S.data.routines.find(x => x.routine_id === id);
   S.err = S.err || {}; delete S.err[id];
+  S.checking[id] = true;
   toast('Checking ' + esc(file.name) + '&hellip;');
-  const c = await Track.check(file, S.data.max_bytes);
+  let c; try { c = await Track.check(file, S.data.max_bytes); } finally { delete S.checking[id]; }
   $('#toast').hidden = true;
   if (!c.ok) { S.err[id] = c.error; render(); return; }
   const l = S.data.comp.limits, max = r.kind === 'team' ? l.team : l.spotlight;
@@ -780,14 +784,14 @@ async function pick(id, input) {
   enqueue(r, file, c.secs, '');
 }
 function sendOver(id) {
-  const p = S.pending[id];
+  const p = S.pending[id]; if (!p) return;
   if (!p.note || p.note.trim().length < 15) { toast('Please tell us a little more about why it is over the limit'); return; }
   delete S.pending[id]; enqueue(S.data.routines.find(x => x.routine_id === id), p.file, p.secs, p.note.trim());
 }
 function cancelOver(id) { delete S.pending[id]; render(); }
 
 /* One upload at a time: kinder to slow Wi-Fi, and each finishes sooner. */
-function enqueue(r, file, secs, note) { S.queue.push({ r, file, secs, note }); render(); pump(); }
+function enqueue(r, file, secs, note) { if (S.queue.some(q => q.r.routine_id === r.routine_id)) return; S.queue.push({ r, file, secs, note }); render(); pump(); }
 const PHONE = '<svg viewBox="0 0 24 24"><rect x="6" y="2" width="12" height="20" rx="2.5"/><path d="M10 18h4"/></svg>';
 const TW = '<svg viewBox="0 0 24 24"><path d="M12 0l2.6 9.4L24 12l-9.4 2.6L12 24l-2.6-9.4L0 12l9.4-2.6z"/></svg>';
 const TICK = '<svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';

@@ -148,7 +148,7 @@ main{max-width:1180px}
 .tabs.more-r{-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 44px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 44px),transparent)}
 .tabs.more-l.more-r{-webkit-mask-image:linear-gradient(90deg,transparent,#000 28px,#000 calc(100% - 44px),transparent);mask-image:linear-gradient(90deg,transparent,#000 28px,#000 calc(100% - 44px),transparent)}
 .tabs.more-l:not(.more-r){-webkit-mask-image:linear-gradient(90deg,transparent,#000 28px);mask-image:linear-gradient(90deg,transparent,#000 28px)}
-.sync{display:inline-flex;align-items:center;gap:5px;border:0;border-radius:999px;padding:3px 10px;font:600 13px inherit;cursor:pointer;background:rgba(255,255,255,.14);color:#fff}
+.sync,.who .out{position:relative}.sync::after,.who .out::after{content:'';position:absolute;top:-11px;bottom:-11px;left:-4px;right:-4px}.sync{display:inline-flex;align-items:center;gap:5px;border:0;border-radius:999px;padding:3px 10px;font:600 13px inherit;cursor:pointer;background:rgba(255,255,255,.14);color:#fff}
 .sync.good{background:rgba(34,160,97,.28)}.sync.warn{background:rgba(232,162,0,.3)}.sync.bad{background:rgba(220,60,50,.4)}
 .tabs button .n{background:var(--red);color:#fff;border-radius:999px;padding:0 7px;margin-left:5px;font-size:12px}
 .srow{background:#fff;border-radius:16px;box-shadow:var(--shadow);margin-bottom:8px}
@@ -159,7 +159,7 @@ main{max-width:1180px}
 .dot.done{background:#22a061}.dot.missing,.dot.redo{background:var(--red)}.dot.decision,.dot.check,.dot.pending{background:#9fa2b4;color:#fff;display:inline-flex;align-items:center;justify-content:center;font:800 10px/1 Inter,Arial,sans-serif}.dot.decision::after,.dot.check::after,.dot.pending::after{content:'?'}.dot.optional{background:#cfd0dc;outline:1px dashed #8a8ca0}
 .sbody{border-top:1px solid var(--line);padding:6px 14px 14px}
 .rt{width:100%;font-size:14px}
-.rt td{vertical-align:middle}
+.rt td{vertical-align:middle;overflow-wrap:anywhere}
 .rt .acts{white-space:nowrap;text-align:right}
 .ed{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:6px 10px;background:var(--tint);border-radius:12px;padding:10px;margin:6px 0}
 .ed label{margin:0 0 2px}
@@ -448,7 +448,9 @@ function makeGoogleMocks(store, hooks) {
       setProperty: function (k, v) { store.props[k] = v; } }; } },
     LockService: { getScriptLock: function () { return { waitLock: function () {}, releaseLock: function () {} }; } },
     MailApp: { sendEmail: function (m) { store.mail.push(m); if (hooks.onEmail) hooks.onEmail(m); } },
-    Utilities: { getUuid: uuid, formatDate: function (d) { return d.toISOString().slice(0, 10); },
+    Utilities: { getUuid: uuid, formatDate: function (d, tz, pat) {
+      var o = {}; new Intl.DateTimeFormat('en-GB', { timeZone: tz || 'UTC', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' }).formatToParts(d).forEach(function (p) { o[p.type] = p.value; });
+      return String(pat || 'yyyy-MM-dd').replace('yyyy', o.year).replace('MM', o.month).replace('dd', o.day).replace('HH', o.hour).replace('mm', o.minute).replace('ss', o.second); },
       DigestAlgorithm: { SHA_256: 'SHA_256' }, computeDigest: function (alg, str) { return sha256(String(str)); } },
     Session: { getScriptTimeZone: function () { return 'Europe/London'; }, getActiveUser: function () { return { getEmail: function () { return ''; } }; } },
     ContentService: { MimeType: { JSON: 'json' }, createTextOutput: function (s) { return { body: s, setMimeType: function () { return this; } }; } }
@@ -588,7 +590,13 @@ function makeMusicMocks(store, hooks, makeGoogleMocks) {
   U.computeHmacSha256Signature = function (value, key) { return U.computeDigest('SHA_256', key + '\u0000' + value); }; // stand-in, not real HMAC
   U.newBlob = function (data, mime, name) { var b = typeof data === 'string' ? textBytes(data) : data; return { getBytes: function () { return b; }, getName: function () { return name; } }; };
   U.sleep = function () {};
-  U.formatDate = function (d) { return new Date(d.getTime() + (hooks.tzOffsetMs || 0)).toISOString().slice(0, 10); };
+  U.formatDate = function (d, tz, pat) {
+    var x = new Date(d.getTime()).toISOString(), off = hooks.tzOffsetMs;
+    if (off === undefined && tz === 'Europe/London') { // real London time (BST in summer)
+      var o = {}; new Intl.DateTimeFormat('en-GB', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' }).formatToParts(d).forEach(function (p) { o[p.type] = p.value; });
+      x = o.year + '-' + o.month + '-' + o.day + 'T' + o.hour + ':' + o.minute + ':' + o.second;
+    } else x = new Date(d.getTime() + (off || 0)).toISOString();
+    return String(pat || 'yyyy-MM-dd').replace('yyyy', x.slice(0, 4)).replace('MM', x.slice(5, 7)).replace('dd', x.slice(8, 10)).replace('HH', x.slice(11, 13)).replace('mm', x.slice(14, 16)).replace('ss', x.slice(17, 19)); };
   var P = G.PropertiesService.getScriptProperties();
   var props = { getProperty: P.getProperty, setProperty: P.setProperty, deleteProperty: function (k) { delete store.props[k]; } };
   G.PropertiesService = { getScriptProperties: function () { return props; } };
@@ -631,7 +639,7 @@ var CFG = {
   TYPES: { mp3: 'audio/mpeg', m4a: 'audio/mp4', wav: 'audio/wav' },
   CHASE_DAYS: [7, 3, 1, 0], // chasers this many days before the music deadline (0 = on the day). Staff alert the day after.
   UPLOAD_TTL: 21600,
-  CODE_TTL: 600, MAX_TRIES: 5, MAX_CODES: 3, STAFF_SESSION_HOURS: 12, REMEMBER_DAYS: 30,
+  CODE_TTL: 600, MAX_TRIES: 5, MAX_CODES: 3, MAX_BAD_DAY: 50, STAFF_SESSION_HOURS: 12, REMEMBER_DAYS: 30,
   TEXT_MAX: 120, NOTE_MAX: 1000, NOTE_MIN: 15,
   MAX_VERSIONS: 15,        // tracks per routine from a school link (staff are not limited)
   MAX_STARTS_DAY: 60,      // uploads started per school link per day
@@ -646,7 +654,7 @@ var CFG = {
 
 var SHEETS = {
   Comps: ['comp_id', 'name', 'date', 'venue', 'rooms', 'music_deadline', 'team_max_secs', 'spot_max_secs', 'leeway_secs', 'status',
-    'request_sent_at', 'ro_imported_at', 'ro_out_sent_at', 'staff_alert_sent_at', 'drive_folder_id', 'export_status', 'exported_at', 'notes'],
+    'request_sent_at', 'ro_imported_at', 'ro_out_sent_at', 'staff_alert_sent_at', 'drive_folder_id', 'export_status', 'exported_at', 'export_sig', 'notes'],
   Schools: ['school_id', 'name', 'ro_name', 'contact_name', 'email', 'cc_email', 'active', 'notes'],
   // One personal link per school per competition. Only a random part is kept here; the link itself is worked out with a
   // secret held in the script properties, so a copy of this sheet cannot be used to open a school's page.
@@ -710,7 +718,7 @@ function route(req) {
       case 'staff.overview': return overview(str(req.comp_id));
       case 'staff.addRoutine': return addRoutine(who, req);
       case 'staff.editRoutine': return editRoutine(who, str(req.routine_id), req.patch || {});
-      case 'staff.decide': return decide(who, str(req.routine_id), str(req.decision), req.note, str(req.judging || ''));
+      case 'staff.decide': return decide(who, str(req.routine_id), str(req.decision), req.note, str(req.judging || ''), str(req.file_id || ''));
       case 'staff.overReport': return overReport(str(req.comp_id));
       case 'staff.trackPiece': return trackPiece(str(req.routine_id), num(req.offset, 0));
       case 'staff.playCheck': return playCheck(who, str(req.routine_id), str(req.file_id), req.ok === true, num(req.secs, null), req.error);
@@ -788,9 +796,9 @@ function linkFor(k) {
 function resendLink(raw) {
   var email = str(raw).toLowerCase(), same = { sent: true };
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw userError('Please type the email address we use for your school.');
-  var c = CacheService.getScriptCache(), key = 'relink:' + email, n = Number(c.get(key) || 0);
+  var c = CacheService.getScriptCache(), key = 'relink:' + todayISO() + ':' + email, n = Number(c.get(key) || 0);
   if (n >= 3) { log(email, '', '', '', 'link resend held back (3 a day)', '', '', ''); return same; }
-  c.put(key, String(n + 1), 21600);
+  c.put(key, String(n + 1), 86400);
   var schools = Db.read('Schools').filter(function (sc) { return isTrue(sc.active, true) && [sc.email, sc.cc_email].some(function (e) { return str(e).toLowerCase() === email; }); });
   var sent = 0;
   schools.forEach(function (sc) {
@@ -832,9 +840,22 @@ function staffLink(who, compId, schoolId, reset) {
 function compById(id) { return Db.read('Comps').filter(function (c) { return c.comp_id === id; })[0] || null; }
 function schoolById(id) { return Db.read('Schools').filter(function (s) { return s.school_id === id; })[0] || null; }
 function limits(comp) {
-  return { team: num(comp.team_max_secs, CFG.TEAM_MAX), spotlight: num(comp.spot_max_secs, CFG.SPOT_MAX), leeway: num(comp.leeway_secs, CFG.LEEWAY) };
+  return { team: secsOf(comp.team_max_secs, CFG.TEAM_MAX), spotlight: secsOf(comp.spot_max_secs, CFG.SPOT_MAX), leeway: secsOf(comp.leeway_secs, CFG.LEEWAY) };
 }
-function publicComp(c) {
+/* A time limit typed in the sheet: 210, "3:30", or a Sheets time value (a Date) all work. */
+function secsOf(v, dflt) {
+  if (v instanceof Date && !isNaN(v)) { // Sheets reads "3:30" as 3 hours 30 minutes, so read it as minutes:seconds
+    var h = v.getHours(), mi = v.getMinutes(), se = v.getSeconds();
+    var t = h ? h * 60 + mi : mi * 60 + se;
+    return t > 0 ? t : dflt;
+  }
+  var m = /^\s*(\d+):(\d{1,2})\s*$/.exec(str(v));
+  if (m) return Number(m[1]) * 60 + Number(m[2]);
+  return num(v, dflt);
+}
+function publicComp(c, staff) {
+  var o = { comp_id: c.comp_id, name: c.name, date: isoDate(c.date), venue: c.venue, rooms: roomsOf(c), music_deadline: isoDate(c.music_deadline), limits: limits(c), status: c.status };
+  if (!staff) return o;   // a school never sees how other schools are getting on (review 1 Dec 2026)
   return { comp_id: c.comp_id, name: c.name, date: isoDate(c.date), venue: c.venue, rooms: roomsOf(c), music_deadline: isoDate(c.music_deadline),
     limits: limits(c), status: c.status, request_sent_at: isoTime(c.request_sent_at), ro_imported_at: isoTime(c.ro_imported_at),
     ro_out_sent_at: isoTime(c.ro_out_sent_at), export_status: c.export_status || '', exported_at: isoTime(c.exported_at) };
@@ -859,9 +880,14 @@ function isMissing(r) { var s = musicState(r); return isNeeded(r) && (s === 'mis
 function routinesFor(compId, schoolId) {
   return Db.read('Routines').filter(function (r) { return r.comp_id === compId && (!schoolId || r.school_id === schoolId); });
 }
+/* Running order numbers in order: 12, 12a, 12b, 13. Blank goes last. */
+function roOrder(v, d) { var m = /^0*(\d+)([a-z]?)$/i.exec(str(v)); return m ? Number(m[1]) * 27 + (m[2] ? m[2].toLowerCase().charCodeAt(0) - 96 : 0) : d; }
+function normRo(v) { return str(v).toLowerCase().replace(/^0+(?=\d)/, ''); }
+/* Now, in UK time, the way people read it: 1 Dec 2026 at 14:05 */
+function ukStamp(d) { d = d || nowDate(); return folderDate(Utilities.formatDate(d, 'Europe/London', 'yyyy-MM-dd')) + ' at ' + Utilities.formatDate(d, 'Europe/London', 'HH:mm'); }
 function sortRoutines(list) {
   return list.sort(function (a, b) {
-    var na = num(a.ro_number, 1e6), nb = num(b.ro_number, 1e6);
+    var na = roOrder(a.ro_number, 1e9), nb = roOrder(b.ro_number, 1e9);
     if (na !== nb) return na - nb;
     if (a.kind !== b.kind) return a.kind === 'team' ? -1 : 1;
     return str(a.title).localeCompare(str(b.title));
@@ -883,7 +909,7 @@ function publicRoutine(r, staff) {
 /* A school started sending a track for this routine and never finished (closed the page, locked the phone...). */
 function unfinishedFor(r) {
   var ups = unfinishedFor.cache || (unfinishedFor.cache = Db.read('Uploads'));
-  var last = ups.filter(function (u) { return u.routine_id === r.routine_id; }).sort(function (a, b) { return str(a.started_at) < str(b.started_at) ? -1 : 1; }).pop();
+  var last = ups.filter(function (u) { return u.routine_id === r.routine_id && (u.by || 'school') === 'school'; }).sort(function (a, b) { return str(a.started_at) < str(b.started_at) ? -1 : 1; }).pop();
   if (!last || (last.status !== 'started' && last.status !== 'unfinished')) return false;
   if (r.uploaded_at && isoTime(r.uploaded_at) > isoTime(last.started_at)) return false;
   return nowDate().getTime() - new Date(isoTime(last.started_at)).getTime() > CFG.UNFINISHED_MINS * 60000;
@@ -915,7 +941,7 @@ function startUpload(L, who, req) {
     c.put(key, String(n + 1), 86400);
   }
   var comp = L ? L.comp : compById(r.comp_id), school = L ? L.school : schoolById(r.school_id);
-  var name = clip(req.name, 200), ext = str(name.split('.').pop()).toLowerCase(), bytes = Math.floor(Number(req.bytes));
+  var ext = str(str(req.name).split('.').pop()).toLowerCase().slice(0, 8), name = clip(req.name, 200), bytes = Math.floor(Number(req.bytes));
   if (!CFG.TYPES[ext]) throw userError('Please choose an MP3, M4A or WAV file.', 'type');
   if (!(bytes >= CFG.MIN_BYTES)) throw userError('This file is too small to be a music track. Please check it is the right file.', 'type');
   if (bytes > CFG.MAX_BYTES) throw userError('This file is bigger than ' + Math.round(CFG.MAX_BYTES / 1048576) + ' MB. Please save it as an MP3, or email info@ and we will help.', 'size');
@@ -1003,7 +1029,10 @@ function putChunk(L, who, req) {
     if (!data.length || offset + data.length > up.bytes || (!last && data.length % CFG.CHUNK_UNIT)) throw userError('Part of the file did not arrive properly. Please choose the file again.', 'restart');
     if (offset === 0) {
       var kind = Audio_.sniff(data);
-      if (!kind) throw userError('This does not look like a music file we can use. Please export it again as MP3, M4A or WAV.', 'type');
+      if (!kind) {
+        Db.update('Uploads', function (x) { return x.upload_id === up.upload_id; }, { status: 'refused: not audio', finished_at: nowIso() });
+        throw userError('This does not look like a music file we can use. Please export it again as MP3, M4A or WAV.', 'type');
+      }
       if (kind !== up.ext) up.real_ext = kind;
       up.file_secs = Audio_.duration(data, up.bytes, kind); up.sniffed = true;
     }
@@ -1020,6 +1049,7 @@ function finishUpload(up, fileId) {
   if (!up.sniffed && !up.done) {   // sent straight to Drive: check its first bytes now, the way a piece through here is checked
     var head = null;
     try { head = Store.readRange(fileId, 0, Math.min(up.bytes, CFG.HEAD_BYTES) - 1); } catch (e) { log('system', up.comp_id, up.school_id, up.routine_id, 'could not read new track', '', fileId, String(e.message)); }
+    if (!head) throw userError('Nearly there: checking your track. Trying again.', 'retry');
     if (head) {
       var kind = Audio_.sniff(head);
       if (!kind) {
@@ -1074,6 +1104,7 @@ function schoolNote(L, req) {
   var r = withLock(function () {
     var r = Db.read('Routines').filter(function (x) { return x.routine_id === str(req.routine_id) && x.school_id === L.school.school_id && x.comp_id === L.comp.comp_id; })[0];
     if (!r || !r.file_id) throw userError('Please reload the page.', 'reload');
+    if (r.length_check !== 'over' && r.length_check !== 'unknown') throw userError('This track is within the time limit, so there is nothing to explain.', 'reload');
     Db.update('Routines', function (x) { return x.routine_id === r.routine_id; }, { school_note: note, updated_at: nowIso() });
     log('school', r.comp_id, r.school_id, r.routine_id, 'school explained length', 'school_note', r.school_note || '', note);
     r.school_note = note; return r;
@@ -1100,13 +1131,15 @@ function staffRequestCode(raw) {
   if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) throw userError('Please enter a valid email address');
   var day = todayISO(), hour = nowIso().slice(0, 13);
   var nd = Number(cache.get('rld:' + day + email) || 0), nh = Number(cache.get('rlh:' + hour) || 0);
-  if (nd >= 10 || Number(cache.get('bad:' + day + email) || 0) >= 15) throw userError('Too many tries today. Please ask Jeff or try again tomorrow.');
-  if (nh >= 60) throw userError('The sign-in is busy. Please try again in an hour.');
+  var isStaff = Db.read('Staff').some(function (s) { return normEmail(s.email) === email && isTrue(s.active, true); });
+  // Staff can't be locked out by someone else asking for codes in their name; the 10-minute limit still stops inbox flooding.
+  if (nd >= (isStaff ? 40 : 10) || Number(cache.get('bad:' + day + email) || 0) >= CFG.MAX_BAD_DAY) throw userError('Too many tries today. Please ask Jeff or try again tomorrow.');
+  if (!isStaff && nh >= 60) throw userError('The sign-in is busy. Please try again in an hour.');
   var n = Number(cache.get('rl:' + email) || 0);
   if (n >= CFG.MAX_CODES) throw userError('Too many codes asked for. Please wait 10 minutes.');
   cache.put('rl:' + email, String(n + 1), CFG.CODE_TTL);
   cache.put('rld:' + day + email, String(nd + 1), 86400);
-  cache.put('rlh:' + hour, String(nh + 1), 3600);
+  if (!isStaff) cache.put('rlh:' + hour, String(nh + 1), 3600);
   var staff = Db.read('Staff').filter(function (s) { return normEmail(s.email) === email && isTrue(s.active, true); })[0];
   var code = newCode();
   cache.put('code:' + email, JSON.stringify({ code: code, ok: !!staff, tries: 0 }), CFG.CODE_TTL);
@@ -1127,11 +1160,12 @@ function staffVerifyCode(raw, rawCode, remember) {
   var held = cache.get(key);
   // The same right code sent twice (a phone that fills it in and a press of Sign in): the second gets the same answer, not an error
   var again = code && cache.get('used:' + email + ':' + code);
-  if (!held && again && cache.get('staff:' + again)) return { t: again, email: email };
-  if (!held) throw userError('That code has run out. Please ask for a new one.');
-  held = JSON.parse(held);
+  if (!held && again && cache.get('staff:' + again)) { cache.remove('used:' + email + ':' + code); return { t: again, email: email }; }   // once only
   var badKey = 'bad:' + todayISO() + email, bad = Number(cache.get(badKey) || 0);
-  if (bad >= 15) { cache.remove(key); throw userError('Too many wrong codes today. Please try again tomorrow.'); }
+  if (!held) { cache.put(badKey, String(bad + 1), 86400); throw userError('That code has run out. Please ask for a new one.'); }
+  held = JSON.parse(held);
+  // Wrong codes kill the code being guessed (5 tries). The day's lock needs 50 wrong codes, so a prank can't lock staff out but guessing stays hopeless.
+  if (bad >= CFG.MAX_BAD_DAY) { cache.remove(key); throw userError('Too many wrong codes today. Please try again tomorrow.'); }
   if (held.code !== code || !held.ok) {
     held.tries++; cache.put(badKey, String(bad + 1), 86400);
     if (held.tries >= CFG.MAX_TRIES) cache.remove(key); else cache.put(key, JSON.stringify(held), CFG.CODE_TTL);
@@ -1141,7 +1175,7 @@ function staffVerifyCode(raw, rawCode, remember) {
   var t = (Utilities.getUuid() + Utilities.getUuid()).replace(/-/g, '');
   var until = nowDate().getTime() + (remember ? CFG.REMEMBER_DAYS * 864e5 : CFG.STAFF_SESSION_HOURS * 36e5);
   cache.put('staff:' + t, JSON.stringify({ e: email, x: until }), 21600);
-  if (remember) Db.append('Sessions', [{ hash: tokHash(t), email: email, created_at: nowIso(), expires_at: new Date(until).toISOString(), last_used_at: nowIso() }]);
+  Db.append('Sessions', [{ hash: tokHash(t), email: email, created_at: nowIso(), expires_at: new Date(until).toISOString(), last_used_at: nowIso() }]);
   cache.put('used:' + email + ':' + code, t, 120);
   return { t: t, email: email, remember: !!remember };
 }
@@ -1180,7 +1214,7 @@ function overview(compId) {
   }).sort(function (a, b) { return (b.missing - a.missing) || str(a.name).localeCompare(str(b.name)); });
   var reqs = Db.read('Requests').filter(function (q) { return q.comp_id === compId && q.status === 'pending'; });
   var mms = Db.read('Mismatches').filter(function (m) { return m.comp_id === compId; });
-  return { comp: publicComp(comp), schools: list,
+  return { comp: publicComp(comp, true), schools: list,
     all_schools: schools.filter(function (s) { return isTrue(s.active, true); }).map(function (s) { return { school_id: s.school_id, name: s.name }; }),
     requests: reqs.map(function (q) { return { req_id: q.req_id, school_id: q.school_id, routine_id: q.routine_id, kind: q.kind, title: q.title, category: q.category, age_group: q.age_group, note: q.note, created_at: isoTime(q.created_at) }; }),
     mismatches: mms.map(function (m) { return { mm_id: m.mm_id, kind: m.kind, routine_id: m.routine_id, room: m.room, ro_number: str(m.ro_number), school: m.school,
@@ -1215,6 +1249,16 @@ function newRoutine(compId, schoolId, f, source, who) {
 }
 
 /* Any field of a routine can be changed, live, with a trace (comp-day rule). */
+/* A routine's limit changed (team <-> spotlight): its track is checked again, and B2P told if it is now over. */
+function recheckLength(r) {
+  if (!r.file_id) return null;
+  var secs = num(r.duration_secs, null); if (secs === null) return null;
+  var comp = compById(r.comp_id), over = isOver(comp, r, secs), was = r.length_check;
+  var p = { length_check: over ? 'over' : 'ok', over_by: over ? Math.round(secs - limitFor(comp, r)) : '' };
+  if (was === p.length_check && str(r.over_by) === str(p.over_by)) return null;
+  if (over || was === 'over') { p.decision = ''; p.decision_note = ''; p.judging = ''; p.decided_by = ''; p.decided_at = ''; }
+  return p;
+}
 function editRoutine(who, id, patch) {
   return withLock(function () {
     var r = Db.read('Routines').filter(function (x) { return x.routine_id === id; })[0];
@@ -1228,6 +1272,7 @@ function editRoutine(who, id, patch) {
       if (k === 'approved' && ['yes', 'pending', 'no'].indexOf(v) < 0) throw userError('Unknown approval');
       if (k === 'school_id' && !schoolById(v)) throw userError('Unknown school');
       if (k === 'judging' && v && !JUDGING[v]) throw userError('Unknown judging choice');
+      if (k === 'ro_number') v = normRo(v);
       if (k === 'ro_number' && v && !/^\d{1,4}[a-z]?$/i.test(v)) throw userError('A running order number is a number, like 47 or 47a.');
       if (k === 'room' && v && roomsOf(compById(r.comp_id)).indexOf(v) < 0) throw userError('Choose one of this competition\'s rooms: ' + roomsOf(compById(r.comp_id)).join(', '));
       if (str(r[k]) !== v) clean[k] = v;
@@ -1240,8 +1285,11 @@ function editRoutine(who, id, patch) {
       clean.file_name = r.file_name = driveName(r, schoolById(r.school_id), r.ext);
       Store.rename(r.file_id, r.file_name);
     }
+    var lc = clean.kind !== undefined ? recheckLength(r) : null;
+    if (lc) { Object.keys(lc).forEach(function (k) { r[k] = lc[k]; clean[k] = lc[k]; }); }
     Db.update('Routines', function (x) { return x.routine_id === id; }, clean);
-    Object.keys(clean).forEach(function (k) { if (k !== 'updated_at' && k !== 'file_name' && k !== 'ro_key') log(who, r.comp_id, r.school_id, id, 'routine changed', k, old[k], clean[k]); });
+    Object.keys(clean).forEach(function (k) { if (k !== 'updated_at' && k !== 'file_name' && k !== 'ro_key' && !(lc && k in lc && k !== 'length_check')) log(who, r.comp_id, r.school_id, id, 'routine changed', k, old[k] === undefined ? '' : old[k], clean[k]); });
+    if (lc && lc.length_check === 'over') { var cp = compById(r.comp_id), sc = schoolById(r.school_id); clearComplete(r.comp_id, r.school_id); try { alertStaff('over', cp, sc, [r], 'Changed to ' + r.kind + ', so the limit changed.'); } catch (e) {} }
     if (clean.school_id) ensureLink(r.comp_id, r.school_id);
     return { routine: publicRoutine(r, true) };
   });
@@ -1251,7 +1299,7 @@ function editRoutine(who, id, patch) {
 /* judging (over-length tracks only, Jeff 23 Nov 2026): 'full' = played and judged to the end; 'stop' = played in full but the judges stop scoring at the limit;
  * 'fade' = the music team fades the track out at exactly the limit. */
 var JUDGING = { full: 'Judged in full', stop: 'Judges stop scoring at the limit', fade: 'Faded at the limit' };
-function decide(who, id, decision, note, judging) {
+function decide(who, id, decision, note, judging, fileId) {
   if (['accepted', 'rejected', ''].indexOf(decision) < 0) throw userError('Unknown decision');
   if (judging && !JUDGING[judging]) throw userError('Unknown judging choice');
   note = clip(note, CFG.NOTE_MAX);
@@ -1259,10 +1307,12 @@ function decide(who, id, decision, note, judging) {
   var r = withLock(function () {
     var r = Db.read('Routines').filter(function (x) { return x.routine_id === id; })[0];
     if (!r || !r.file_id) throw userError('There is no track to decide on.');
+    if (fileId && fileId !== r.file_id) throw userError('The school has sent a new track since you looked. Please reload and listen to the new one.', 'stale');
+    if (r.status === 'withdrawn' || r.status === 'dropped' || r.approved === 'no') throw userError('This routine is no longer in the competition. Restore it first if it is back in.');
     if (decision === 'accepted' && r.length_check === 'over' && !judging) throw userError('Choose how the judges score it: in full, or stop at the limit.');
     var p = { decision: decision, decision_note: note, judging: decision === 'accepted' && r.length_check === 'over' ? judging : '', decided_by: who, decided_at: nowIso(), updated_at: nowIso() };
     Db.update('Routines', function (x) { return x.routine_id === id; }, p);
-    log(who, r.comp_id, r.school_id, id, 'track ' + (decision || 'decision cleared'), 'decision', r.decision, decision + (p.judging ? ' (' + JUDGING[p.judging] + ')' : '') + (note ? ' - ' + note : ''));
+    log(who, r.comp_id, r.school_id, id, 'track ' + (decision || 'decision cleared'), 'decision', (r.decision || '') + (r.judging ? ' (' + JUDGING[r.judging] + ')' : ''), decision + (p.judging ? ' (' + JUDGING[p.judging] + ')' : '') + (note ? ' - ' + note : ''));
     Object.keys(p).forEach(function (k) { r[k] = p[k]; });
     return r;
   });
@@ -1282,6 +1332,9 @@ function somethingMissing(L, req) {
   var out = withLock(function () {
     var open = Db.read('Requests').filter(function (q) { return q.comp_id === L.comp.comp_id && q.school_id === L.school.school_id && q.status === 'pending'; });
     if (open.length >= 20) throw userError('You have lots of requests waiting. Please email info@ and we will sort them out together.');
+    var kindNow = /spot|solo|duet|trio/i.test(str(req.kind)) ? 'spotlight' : 'team';
+    var dup = open.filter(function (q) { return lightName(q.title) === lightName(title) && q.kind === kindNow; })[0];
+    if (dup) { var dr = Db.read('Routines').filter(function (x) { return x.routine_id === dup.routine_id; })[0]; if (dr) return { r: dr, q: dup, dup: true }; }
     var r = newRoutine(L.comp.comp_id, L.school.school_id, { kind: req.kind, title: title, category: req.category, age_group: req.age_group, approved: 'pending' }, 'school', 'school');
     var q = { req_id: 'Q' + randomCode(10), comp_id: L.comp.comp_id, school_id: L.school.school_id, routine_id: r.routine_id, kind: r.kind, title: title,
       category: r.category, age_group: r.age_group, note: clip(req.note, CFG.NOTE_MAX), created_at: nowIso(), status: 'pending' };
@@ -1289,7 +1342,7 @@ function somethingMissing(L, req) {
     log('school', L.comp.comp_id, L.school.school_id, r.routine_id, 'something missing', '', '', r.kind + ': ' + title + (q.note ? ' - ' + q.note : ''));
     return { r: r, q: q };
   });
-  alertStaff('missing', L.comp, L.school, [out.r], out.q.note);
+  if (!out.dup) alertStaff('missing', L.comp, L.school, [out.r], out.q.note);
   return { routine: publicRoutine(out.r, false) };
 }
 
@@ -1309,16 +1362,18 @@ function decideRequest(who, reqId, decision, note, target, details) {
     if (decision === 'same') {
       to = all.filter(function (x) { return x.routine_id === target && x.comp_id === q.comp_id && x.school_id === q.school_id && x.routine_id !== q.routine_id; })[0];
       if (!to) throw userError('Choose which of the school\'s routines it is.');
+      if (to.status === 'withdrawn' || to.status === 'dropped' || to.approved === 'no') throw userError(to.title + ' has been taken out of the competition. Restore it first, or choose another.');
     }
     var p = { status: decision, decided_by: who, decided_at: nowIso(), decision_note: note + (to ? (note ? ' ' : '') + '(same as ' + to.title + ')' : '') };
     Db.update('Requests', function (x) { return x.req_id === reqId; }, p);
     var t = nowIso(), moved = false;
     if (decision === 'approved') {   // B2P's corrected details (name, team/spotlight, style, age group) replace what the school typed
-      var ap = { approved: 'yes', updated_at: t }, d = details || {};
+      var ap = {}, d = details || {};
       if (clip(d.title).length >= 2) ap.title = clip(d.title);
       if (d.kind) ap.kind = d.kind === 'spotlight' ? 'spotlight' : 'team';
       ['category', 'age_group'].forEach(function (k) { if (d[k] !== undefined) ap[k] = clip(d[k]); });
-      Db.update('Routines', function (x) { return x.routine_id === q.routine_id; }, ap);
+      Db.update('Routines', function (x) { return x.routine_id === q.routine_id; }, { approved: 'yes', updated_at: t });
+      q.edits = ap;   // applied after the lock below, through editRoutine (renames the track, re-checks the length, logs each change)
       if (ap.title && ap.title !== q.title) q.added_as = ap.title;
     }
     else Db.update('Routines', function (x) { return x.routine_id === q.routine_id; }, { approved: 'no', status: 'withdrawn', updated_at: t });
@@ -1334,6 +1389,7 @@ function decideRequest(who, reqId, decision, note, target, details) {
     return { q: q, to: to, moved: moved };
   });
   var comp = compById(out.q.comp_id), school = schoolById(out.q.school_id);
+  if (out.q.edits && Object.keys(out.q.edits).length) editRoutine(who, out.q.routine_id, out.q.edits);
   if (out.moved) {
     try { Store.rename(out.moved.newId, driveName(out.moved.r, school, out.moved.r.ext)); } catch (e) {}
     if (out.moved.oldId) Store.retire(out.moved.oldId, comp, out.moved.oldName);
@@ -1371,6 +1427,8 @@ function importRoutines(who) {
       var kind = /spot|solo|duet|trio/i.test(str(row.kind)) ? 'spotlight' : 'team';
       var have = routines.concat(addR).filter(function (r) { return r.comp_id === comp.comp_id && r.school_id === s.school_id && r.kind === kind && normName(r.title) === normName(row.title) && lightName(r.age_group) === lightName(row.age_group) && lightName(r.category) === lightName(row.category); })[0];
       if (have) { row.result = 'already there ' + have.routine_id; done++; return; }
+      var near = kind === 'team' && !/^add anyway/i.test(str(row.result)) && routines.concat(addR).filter(function (r) { return r.comp_id === comp.comp_id && r.school_id === s.school_id && r.kind === kind && normName(r.title) === normName(row.title) && lightName(r.age_group) === lightName(row.age_group) && r.status !== 'withdrawn'; })[0];
+      if (near) { row.result = 'problem: ' + near.title + ' (' + near.age_group + ') is already there as ' + (near.category || 'no style') + '. If its style changed, change it on the staff page. If it really is a second routine, type add anyway here and import again.'; problems++; return; }
       try {
         var r = newRoutine(comp.comp_id, s.school_id, row, 'entry form', who);
         addR.push(r); row.result = 'added ' + r.routine_id; done++;
@@ -1412,7 +1470,7 @@ function importRunningOrder(who, compId, room, rows) {
   if (!Array.isArray(rows) || !rows.length) throw userError('No routines found in that file');
   var t = nowIso(), skipped = [], seen = {}, dup = [];
   var clean = rows.map(function (x) {
-    return { comp_id: compId, room: room, ro_number: str(x.ro_number).toLowerCase(), time: clip(x.time, 10), type: clip(x.type, 30), category: clip(x.category), age: clip(x.age),
+    return { comp_id: compId, room: room, ro_number: normRo(x.ro_number), time: clip(x.time, 10), type: clip(x.type, 30), category: clip(x.category), age: clip(x.age),
       school: clip(x.school), title: clip(x.title), imported_at: t };
   }).filter(function (x) {
     if (!x.type) return false;                                    // warm up, awards, lunch
@@ -1627,8 +1685,9 @@ function maybeComplete(comp, school) {
   var rs = routinesFor(comp.comp_id, school.school_id);
   if (!isComplete(rs)) return;
   var link = Db.read('Links').filter(function (l) { return l.comp_id === comp.comp_id && l.school_id === school.school_id && !l.revoked_at; })[0];
-  if (!link || link.complete_sent_at || !link.request_sent_at) return;
-  try { sendMail('complete', comp, school, Mails.complete(comp, school, rs.filter(isNeeded), link)); Db.update('Links', function (l) { return l.link_id === link.link_id; }, { complete_sent_at: nowIso() }); }
+  var live = sendMode() === 'live';
+  if (!link || !link.request_sent_at || (link.complete_sent_at && (!live || !/^test/.test(str(link.complete_sent_at))))) return;
+  try { sendMail('complete', comp, school, Mails.complete(comp, school, rs.filter(isNeeded), link)); Db.update('Links', function (l) { return l.link_id === link.link_id; }, { complete_sent_at: (live ? '' : 'test ') + nowIso() }); }
   catch (e) { log('system', comp.comp_id, school.school_id, '', 'complete email failed', '', '', String(e.userMessage || e.message)); }
 }
 function clearComplete(compId, schoolId) { Db.update('Links', function (l) { return l.comp_id === compId && l.school_id === schoolId && l.complete_sent_at; }, { complete_sent_at: '' }); }
@@ -1736,10 +1795,11 @@ function dailyMusic() {
     var due = CFG.CHASE_DAYS.filter(function (r) { return r >= d && d >= 0; }), round = due.length ? Math.min.apply(null, due) : null;
     if (CFG.CHASE_DAYS.indexOf(d - 1) >= 0 && d - 1 !== round) {
       var next = batchFor(comp.comp_id, 'chaser').filter(chaseable);
-      if (next.length) sendMail('staff preview', comp, null, Mails.staffPreview(comp, next, d - 1));
+      var pk = 'preview:' + comp.comp_id + ':' + today, pc = CacheService.getScriptCache();
+      if (next.length && !pc.get(pk)) { pc.put(pk, '1', 82800); sendMail('staff preview', comp, null, Mails.staffPreview(comp, next, d - 1)); }
     }
     if (round !== null) {
-      var tag = dl + ':' + round;
+      var tag = (sendMode() === 'live' ? '' : 'test ') + dl + ':' + round;   // a round tried in test mode still goes once live
       batchFor(comp.comp_id, 'chaser').filter(chaseable).forEach(function (x) {
         var sent = str(x.link && x.link.chasers_sent).split(',').filter(String);
         if (sent.indexOf(tag) >= 0) return;
@@ -1763,7 +1823,7 @@ var DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'S
 var MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 /* Folder names: 31 Jan 2027, never 2027-01-31. */
 function folderDate(v) { var iso = isoDate(v); if (!iso) return ''; var p = iso.split('-'); return Number(p[2]) + ' ' + MONTHS[Number(p[1]) - 1].slice(0, 3) + ' ' + p[0]; }
-function niceDate(iso) { if (!iso) return ''; var d = new Date(iso + 'T12:00:00Z'); return DAYS[d.getUTCDay()] + ' ' + d.getUTCDate() + ' ' + MONTHS[d.getUTCMonth()]; }
+function niceDate(iso) { if (!iso) return ''; var d = new Date(iso + 'T12:00:00Z'); return DAYS[d.getUTCDay()] + ' ' + d.getUTCDate() + ' ' + MONTHS[d.getUTCMonth()].slice(0, 3) + ' ' + d.getUTCFullYear(); }
 
 /* The email wording. Based on the Ebbw Vale YAMM email (30 Oct 2026), which worked far better than the Solihull BCC one. */
 var Mails = (function () {
@@ -1774,7 +1834,7 @@ var Mails = (function () {
   }
   function button(url, label) {
     return '<p style="margin:18px 0"><a href="' + esc(url) + '" style="background:' + GOLD + ';color:#1a1a24;font-weight:bold;text-decoration:none;padding:12px 22px;border-radius:10px;display:inline-block">' + esc(label) + '</a></p>' +
-      '<p style="font-size:13px;color:#5d6070">This link is just for ' + '%SCHOOL%' + '. Please don\'t share it outside your school.</p>';
+      '<p style="font-size:13px;color:#5d6070">This link is just for ' + '\u0001SCHOOL\u0001' + '. Please don\'t share it outside your school.</p>';
   }
   function limitsBlock(comp) {
     var l = limits(comp);
@@ -1793,7 +1853,7 @@ var Mails = (function () {
   function list(rs, withState) { return '<ul>' + rs.map(function (r) { return row(r, withState); }).join('') + '</ul>'; }
   function text(html) { return html.replace(/<li>/g, '\n - ').replace(/<\/(p|h3|ul)>/g, '\n\n').replace(/<br>/g, '\n').replace(/<a [^>]*href="([^"]+)"[^>]*>([^<]*)<\/a>/g, '$2: $1').replace(/<[^>]+>/g, '').replace(/&ndash;/g, '-').replace(/&middot;/g, '.').replace(/&#39;|&apos;/g, "'").replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&').replace(/\n{3,}/g, '\n\n').trim(); }
   function finish(subject, html, school, detail) {
-    html = wrap(html).split('%SCHOOL%').join(esc(school ? school.name : ''));
+    html = wrap(html).split('\u0001SCHOOL\u0001').join(esc(school ? school.name : ''));
     return { subject: subject, html: html, text: text(html), detail: detail || '' };
   }
   function hi(school) { return '<p>Hi ' + esc(firstName(school.contact_name) || 'there') + ',</p>'; }
@@ -1839,7 +1899,8 @@ var Mails = (function () {
     unfinished: function (comp, school, rs, link) {
       setMany(comp);
       return finish('Your music did not finish uploading: ' + rs.map(function (r) { return r.title; }).join(', '),
-        hi(school) + '<p>You started sending music for ' + compLine(comp) + ', but it stopped before it finished, so we have <b>not</b> got it yet:</p>' + list(rs, false) +
+        hi(school) + (rs.filter(function (r) { return !r.file_id; }).length ? '<p>You started sending music for ' + compLine(comp) + ', but it stopped before it finished, so we have <b>not</b> got it yet:</p>' + list(rs.filter(function (r) { return !r.file_id; }), false) : '') +
+        (rs.filter(function (r) { return r.file_id; }).length ? '<p>You started sending a <b>new version</b> of ' + (rs.length > 1 ? 'these tracks' : 'this track') + ' for ' + compLine(comp) + ', but it stopped before it finished. We still have your earlier track, so nothing is lost:</p>' + list(rs.filter(function (r) { return r.file_id; }), false) + '<p>If you want the new version used, please send it again.</p>' : '') +
         '<p>This usually happens when the page is closed or the phone locks while it is still sending. Please open your music page and choose the track again.</p>' +
         '<p><b>Keep the page open until it says Received.</b> Big files can take a few minutes.</p>' + button(pageUrl(link), 'Upload your music'), school, rs.map(function (r) { return r.title; }).join('; '));
     },
@@ -1891,7 +1952,7 @@ var Mails = (function () {
     exportSummary: function (comp, x) {
       var admin = staffPageUrl(comp.comp_id, 'export'), li = function (a) { return '<ul>' + a.map(function (v) { return '<li>' + esc(v) + '</li>'; }).join('') + '</ul>'; };
       var body = '<p style="font-size:18px"><b>' + esc(comp.name) + ' is in 2 days. This is what the music team will have.</b></p>' +
-        '<p>' + Object.keys(x.byRoom).map(function (r) { return '<b>' + esc(r) + ':</b> ' + x.byRoom[r].ready + ' of ' + x.byRoom[r].total + ' tracks ready'; }).join('<br>') + '<br>Last sent to Dropbox and Drive: ' + (x.exported_at ? esc(niceDate(x.exported_at.slice(0, 10))) + ' ' + esc(x.exported_at.slice(11, 16)) : '<b>never</b>') + '</p>' +
+        '<p>' + Object.keys(x.byRoom).map(function (r) { return '<b>' + esc(r) + ':</b> ' + x.byRoom[r].ready + ' of ' + x.byRoom[r].total + ' tracks ready'; }).join('<br>') + '<br>Last sent to Dropbox and Drive: ' + (x.exported_at ? esc(niceDate(Utilities.formatDate(new Date(x.exported_at), 'Europe/London', 'yyyy-MM-dd'))) + ' ' + esc(Utilities.formatDate(new Date(x.exported_at), 'Europe/London', 'HH:mm')) : '<b>never</b>') + '</p>' +
         (x.missing.length ? '<p style="color:#b3261e"><b>Still no music (' + x.missing.length + '):</b></p>' + li(x.missing) : '<p style="color:#1e7a46"><b>Every routine has music.</b></p>') +
         (x.held.length ? '<p style="color:#8a5a00"><b>Held back (' + x.held.length + '):</b></p>' + li(x.held) : '') +
         (x.over.length ? '<p><b>Over the limit but allowed (' + x.over.length + '):</b></p>' + li(x.over) : '') +
@@ -1971,10 +2032,19 @@ function exportRun(compId, budget) {
     // Tracks that should no longer be there (withdrawn, renumbered off, turned down, held back) move to _Removed
     plan.gone.forEach(function (r) {
       var p = {};
-      if (r.exported_path) { if (useDbx || Dbx.ready()) { try { Dbx.move(r.exported_path, exportRoot(comp) + '/_Removed/' + r.exported_path.split('/').pop()); } catch (e) {} } p.exported_path = ''; p.exported_file_id = ''; }
+      if (r.exported_path && (useDbx || Dbx.ready())) {
+        try { Dbx.move(r.exported_path, exportRoot(comp) + '/_Removed/' + r.exported_path.split('/').pop(), true); p.exported_path = ''; p.exported_file_id = ''; }
+        catch (e) { if (/not_found/.test(String(e.message))) { p.exported_path = ''; p.exported_file_id = ''; } else warn.push(r.exported_path.split('/').pop() + ' could not be taken out of Dropbox: ' + (e.userMessage || e.message)); }
+      }
       if (r.drive_export_id) { try { DriveApp.getFileById(r.drive_export_id).moveTo(Store.sub(Store.sub(Store.compFolder(comp), 'Export for music'), '_Removed')); } catch (e) {} p.drive_export_id = ''; p.drive_export_src = ''; p.drive_export_key = ''; }
       Db.update('Routines', function (x) { return x.routine_id === r.routine_id; }, p);
       log('system', compId, r.school_id, r.routine_id, 'export: taken out of the music folder', '', r.exported_path || r.drive_export_key, '_Removed');
+    });
+    if (useDbx && !dbxFull) plan.go.forEach(function (r) {   // tracks changing name step aside first, so two swapping numbers never land on each other
+      var path = exportFolder(comp, room(r)) + '/' + fileName(r, schoolOf(r), r.ext);
+      if (r.exported_file_id !== r.file_id || !r.exported_path || r.exported_path === path || /\.moving$/.test(r.exported_path)) return;
+      var tmp = r.exported_path + '.moving';
+      try { Dbx.move(r.exported_path, tmp); r.exported_path = tmp; Db.update('Routines', function (x) { return x.routine_id === r.routine_id; }, { exported_path: tmp }); } catch (e) {}
     });
     for (var i = 0; i < plan.go.length; i++) {
       var r = plan.go[i], name = fileName(r, schoolOf(r), r.ext), path = exportFolder(comp, room(r)) + '/' + name, key = room(r) + '/' + name;
@@ -2028,11 +2098,12 @@ function exportRun(compId, budget) {
         Store.reportText(comp, 'Judges - over-length routines', jd);
       } catch (e) { warn.push('over-length lists: ' + e.message); }
       var noMusic = routinesFor(compId).filter(function (r) { return isNeeded(r) && (!r.file_id || !r.ro_number); }).length;
-      status = (warn.length ? 'finished with ' + warn.length + ' problem(s)' : 'done') + ' ' + nowIso() + ': ' + done + ' tracks to ' + (useDbx && !dbxFull ? 'Dropbox and Drive' : 'Drive only') + (dbxFull ? ' (DROPBOX FULL)' : '') +
+      status = (warn.length ? 'finished with ' + warn.length + ' problem(s)' : 'done') + ' ' + ukStamp() + ': ' + done + ' tracks to ' + (useDbx && !dbxFull ? 'Dropbox and Drive' : 'Drive only') + (dbxFull ? ' (DROPBOX FULL)' : '') +
         (plan.held.length ? '. HELD BACK ' + plan.held.length + ' (not yet accepted): ' + plan.held.map(function (r) { return (r.ro_number ? r.ro_number + '. ' : '') + r.title; }).join(', ') : '') +
         (noMusic ? '. ' + noMusic + ' still without music or a number' : '');
       var other = warn.filter(function (w) { return !/^Dropbox is full/.test(w); });
       if (other.length) { try { sendMail('staff problem', comp, null, Mails.staffText(comp, 'Music export for ' + comp.name + ' had ' + other.length + ' problem(s)', 'The export finished but these did not go: ' + other.slice(0, 10).join('; ') + (other.length > 10 ? ' (and ' + (other.length - 10) + ' more)' : '') + '. Press Export again on the staff page to retry; only the missing tracks are sent.')); } catch (e) {} }
+      if (!warn.length) Db.update('Comps', function (c) { return c.comp_id === compId; }, { export_sig: exportSig(compId) });
       props().deleteProperty('EXPORT_' + compId);
       if (!Db.read('Comps').some(function (c) { return props().getProperty('EXPORT_' + c.comp_id); })) dropExportTriggers();
     }
@@ -2053,7 +2124,7 @@ function overReport(compId) {
   if (!comp) throw userError('No such competition');
   var schools = Db.read('Schools');
   var rows = sortRoutines(routinesFor(compId).filter(function (r) { return isNeeded(r) && r.file_id && r.length_check === 'over' && r.decision === 'accepted'; }))
-    .sort(function (a, b) { return str(a.room).localeCompare(str(b.room)) || num(a.ro_number, 9999) - num(b.ro_number, 9999); })
+    .sort(function (a, b) { return str(a.room).localeCompare(str(b.room)) || roOrder(a.ro_number, 1e9) - roOrder(b.ro_number, 1e9); })
     .map(function (r) {
       var s = schools.filter(function (x) { return x.school_id === r.school_id; })[0];
       return { routine_id: r.routine_id, ro_number: r.ro_number || '', room: r.room || '', school: s ? s.name : '', title: r.title, kind: r.kind, category: r.category || '', age_group: r.age_group || '',
@@ -2072,7 +2143,7 @@ function overCsv(rep, who) {
   }).join('\n') + '\n';
 }
 function playlist(comp, room, rs, schools) {
-  rs = rs.slice().sort(function (a, b) { return num(a.ro_number, 0) - num(b.ro_number, 0); });
+  rs = rs.slice().sort(function (a, b) { return roOrder(a.ro_number, 1e9) - roOrder(b.ro_number, 1e9); });
   var name = '000 Playlist - ' + safeName(room);
   var names = rs.map(function (r) { return fileName(r, schools.filter(function (s) { return s.school_id === r.school_id; })[0], r.ext); });
   var m3u = '#EXTM3U\n' + rs.map(function (r, i) { return '#EXTINF:' + Math.round(num(r.duration_secs, -1)) + ',' + names[i].replace(/\.\w+$/, '') + '\n' + names[i]; }).join('\n') + '\n';
@@ -2130,7 +2201,7 @@ var Store = {
   rename: function (id, name) { DriveApp.getFileById(id).setName(name); },
   /* A replaced track is never deleted: it moves to the Replaced folder with the date on it. */
   retire: function (id, comp, oldName) {
-    try { var f = DriveApp.getFileById(id); f.setName('(replaced ' + nowIso().slice(0, 16).replace('T', ' ') + ') ' + (oldName || f.getName())); f.moveTo(DriveApp.getFolderById(Store.folder(comp, 'Replaced'))); }
+    try { var f = DriveApp.getFileById(id); f.setName('(replaced ' + ukStamp() + ') ' + (oldName || f.getName())); f.moveTo(DriveApp.getFolderById(Store.folder(comp, 'Replaced'))); }
     catch (e) { log('system', comp.comp_id, '', '', 'could not move old track', '', id, String(e.message)); }
   },
   exportFolder: function (comp, room) { return Store.sub(Store.sub(Store.compFolder(comp), 'Export for music'), safeName(room || roomsOf(comp)[0])); },
@@ -2205,7 +2276,7 @@ var Dbx = {
     } catch (e) { return null; }
   },
   putText: function (path, text) { Dbx.call('https://content.dropboxapi.com/2/files/upload', { path: path, mode: 'overwrite', mute: true }, Utilities.newBlob(text).getBytes()); },
-  move: function (from, to) { Dbx.call('https://api.dropboxapi.com/2/files/move_v2', null, null, { from_path: from, to_path: to, autorename: false }); },
+  move: function (from, to, auto) { Dbx.call('https://api.dropboxapi.com/2/files/move_v2', null, null, { from_path: from, to_path: to, autorename: !!auto }); },
   remove: function (path) { try { Dbx.call('https://api.dropboxapi.com/2/files/delete_v2', null, null, { path: path }); } catch (e) {} }
 };
 
@@ -2414,9 +2485,20 @@ function exportBlockers(comp) {
 }
 /* Anything new to send: a track not yet copied, or one that should come out. */
 function exportHasChanges(compId) {
-  var plan = exportPlan(compId), dbx = Dbx.ready();
+  var plan = exportPlan(compId), dbx = Dbx.ready(), comp = plan.comp, schools = Db.read('Schools');
   if (plan.gone.length) return true;
-  return plan.go.some(function (r) { return r.drive_export_src !== r.file_id || !r.drive_export_id || (dbx && r.exported_file_id !== r.file_id); });
+  if (str(comp.export_sig) !== exportSig(compId)) return true;   // numbers, rooms, names or judging changed since the last full export
+  return plan.go.some(function (r) {
+    var rm = r.room || roomsOf(comp)[0], name = fileName(r, schools.filter(function (s) { return s.school_id === r.school_id; })[0], r.ext);
+    return r.drive_export_src !== r.file_id || !r.drive_export_id || r.drive_export_key !== rm + '/' + name || (dbx && (r.exported_file_id !== r.file_id || r.exported_path !== exportFolder(comp, rm) + '/' + name));
+  });
+}
+/* Everything the music team's files depend on. If it changes, the next export (or the nightly one) sends again. */
+function exportSig(compId) {
+  var plan = exportPlan(compId), schools = Db.read('Schools');
+  var s = plan.go.map(function (r) { var sc = schools.filter(function (x) { return x.school_id === r.school_id; })[0]; return [r.routine_id, r.ro_number, r.room, r.title, sc ? sc.name : '', r.kind, r.file_id, r.length_check, r.decision, r.judging, r.duration_secs].join('|'); }).join('\n') +
+    '\n#held:' + plan.held.map(function (r) { return r.routine_id; }).join(',');
+  return Utilities.base64EncodeWebSafe(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, s)).slice(0, 22);
 }
 /* 2am every night: once the running order is in and ticked off, send whatever has changed. Nobody has to remember the button. */
 function nightlyExport() {
@@ -2472,6 +2554,9 @@ function unfinishedUploads() {
     var r = routines.filter(function (x) { return x.routine_id === k; })[0];
     if (!r || r.status === 'withdrawn' || r.status === 'dropped' || r.approved === 'no') return;
     if (r.uploaded_at && isoTime(r.uploaded_at) > isoTime(u.started_at)) return;
+    if (u.session) { // the whole file may have reached Drive even though the page closed before saying so
+      try { var q = Store.query(u.session, num(u.bytes, 0)); if (q.done) { finishUpload(heldUpload(null, u.by, u.upload_id), q.fileId); return; } } catch (e) { log('system', u.comp_id, u.school_id, k, 'could not check unfinished upload', '', '', String(e.message || e)); }
+    }
     var key = u.comp_id + '|' + u.school_id; (hit[key] = hit[key] || []).push({ u: u, r: r });
   });
   Object.keys(hit).forEach(function (key) {
@@ -2860,6 +2945,8 @@ async function sendTrack(base, prefix, routineId, file, secs, note, onProgress) 
 /* ===== B2P music admin (Beth) ===== Sign in by emailed code; the session token lives in this tab only. */
 const $ = s => document.querySelector(s);
 const MON = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+const chSent = v => String(v).split(',').filter(Boolean).map(t => { const m = /^(test )?[\d-]+:(\d+)$/.exec(t); return m ? (m[2] === '0' ? 'on the deadline' : m[2] + ' days before') + (m[1] ? ' (test)' : '') : t; }).join(', ');
+const ndt = v => { if (!v) return ''; const d = new Date(v); return isNaN(d) ? nd(v) : nd(d.toLocaleDateString('en-CA', { timeZone: 'Europe/London' })) + ' at ' + d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/London' }); };
 const nd = v => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(v || '')); return m ? (+m[3]) + ' ' + MON[+m[2] - 1] + ' ' + m[1] : String(v || ''); };
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const ic = n => `<svg class="ic"><use href="#i-${n}"/></svg>`;
@@ -2879,8 +2966,9 @@ Net.call = async function (...a) {
 };
 async function callBtn(...a) {
   const b = lastBtn && Date.now() - lastAt < 600 && document.body.contains(lastBtn) ? lastBtn : null; lastBtn = null;
-  if (b) { b.classList.add('busy'); b.setAttribute('aria-busy', 'true'); }
-  try { return await rawCall.apply(this, a); } finally { if (b) { b.classList.remove('busy'); b.removeAttribute('aria-busy'); } }
+  if (b && b._calling) return new Promise(() => {});   // a second press (Enter, double tap) while it works: ignored
+  if (b) { b._calling = true; b.classList.add('busy'); b.setAttribute('aria-busy', 'true'); }
+  try { return await rawCall.apply(this, a); } finally { if (b) { b._calling = false; b.classList.remove('busy'); b.removeAttribute('aria-busy'); } }
 }
 function toast(t) { const el = $('#toast'); el.innerHTML = t; el.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => el.hidden = true, 5000); }
 async function api(action, data) {
@@ -2925,7 +3013,11 @@ function signIn(step, email) {
       $('#main').innerHTML = '<div class="card" style="max-width:420px;margin:0 auto;text-align:center"><h3>Signed in</h3><p class="note">Opening the music tracker&hellip;</p><div class="spin" aria-hidden="true"></div></div>';
       start();
     }
-    else { const em = $('#em').value.trim(); const r = await Net.call({ action: 'staff.requestCode', email: em }); if (!r.ok) return toast(esc(r.error)); signIn(2, em); }
+    else {
+      if (signIn.asking) return; signIn.asking = true;   // Enter pressed twice must not send two codes
+      const go = $('#go'); go.classList.add('busy'); go.setAttribute('aria-busy', 'true');
+      const em = $('#em').value.trim(); const r = await Net.call({ action: 'staff.requestCode', email: em }); signIn.asking = false;
+      if (!r.ok) { go.classList.remove('busy'); go.removeAttribute('aria-busy'); return toast(esc(r.error)); } signIn(2, em); }
   };
 }
 
@@ -2993,7 +3085,7 @@ function tracker() {
   if (A.edit && A.edit.add) h += addBox();
   const hit = r => r.title.toLowerCase().includes(f) || (/^\d/.test(f) && String(r.ro_number).toLowerCase() === f);
   const list = o.schools.filter(s => !f || s.name.toLowerCase().includes(f) || s.routines.some(hit));
-  if (!list.length) h += '<div class="empty">No schools yet. Put the entries on the Import tab of the sheet, then press Import entries.</div>';
+  if (!list.length) h += f ? `<div class="empty">Nothing matches "${esc(A.filter)}".</div>` : '<div class="empty">No schools yet. Put the entries on the Import tab of the sheet, then press Import entries.</div>';
   h += list.map(s => {
     const open = A.open[s.school_id] || (f && s.routines.some(hit));
     const dots = s.routines.filter(r => r.state !== 'withdrawn').map(r => `<span class="dot ${r.approved === 'pending' ? 'pending' : r.state}" title="${esc(r.title)}: ${esc((STATE[r.state] || [])[1] || r.state)}"></span>`).join('');
@@ -3012,12 +3104,12 @@ function schoolBody(s) {
     return `<tr><td>${r.ro_number ? '<b>' + esc(r.ro_number) + '</b>' : ''}</td><td><b>${esc(r.title)}</b><br><span class="note">${r.kind === 'team' ? 'Team' : 'Spotlight'}${r.choice === 'second' ? ' (2nd choice)' : ''} &middot; ${esc(r.category)} ${esc(r.age_group)}${r.room ? ' &middot; ' + esc(r.room) : ''}${r.source !== 'entry form' ? ' &middot; added by ' + esc(r.source) : ''}</span>
       ${r.school_note ? '<br><span class="note">School says: ' + esc(r.school_note) + '</span>' : ''}${r.notes ? '<br><span class="note">Note: ' + esc(r.notes) + '</span>' : ''}</td>
       <td>${chip(r)}${r.export_stale ? ' <span class="chip warn">Changed since export</span>' : ''}<br><span class="note">${r.duration ? fmt(r.duration) : ''}${r.uploaded_at ? ' &middot; ' + esc(nd(r.uploaded_at)) + (r.uploaded_by !== 'school' ? ' by B2P' : '') : ''}</span>
-      ${busy ? `<div class="bar"><i style="width:${Math.round(busy.f * 100)}%"></i></div><span class="note">${esc(busy.text)}</span>` : ''}</td>
+      ${busy ? `<div class="bar" id="bar-${r.routine_id}"><i style="width:${Math.round(busy.f * 100)}%"></i></div><span class="note" id="bt-${r.routine_id}">${esc(busy.text)}</span>` : ''}</td>
       <td class="acts">${r.state === 'decision' || r.state === 'check' ? acceptButtons(r, true) : ''}${r.judging === 'stop' ? '<span class="chip warn">Judges stop at the limit</span> ' : r.judging === 'fade' ? '<span class="chip warn">Fade at the limit</span> ' : ''}
-      <label class="btn small" style="margin:0" tabindex="0" role="button" aria-label="Upload a track for ${esc(r.title)}" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();this.querySelector('input').click()}">${ic('up')} Upload<input type="file" hidden accept=".mp3,.m4a,.wav" onchange="staffUpload('${r.routine_id}',this)"></label>
+      ${busy ? '' : `<label class="btn small" style="margin:0" tabindex="0" role="button" aria-label="Upload a track for ${esc(r.title)}" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();this.querySelector('input').click()}">${ic('up')} Upload<input type="file" hidden accept=".mp3,.m4a,.wav" onchange="staffUpload('${r.routine_id}',this)"></label>`}
       <button class="btn small" onclick="A.edit={id:'${r.routine_id}'};render()">${ic('edit')} Edit</button></td></tr>${editing ? `<tr><td colspan="4">${editBox(r)}</td></tr>` : ''}`;
   }).join('');
-  return `<div class="sbody"><p class="note">${esc(s.contact_name)} &middot; ${esc(s.email || 'no email address')}${s.chasers ? ' &middot; ' + esc(s.chasers) : ''}${s.chasers_sent ? ' &middot; chasers sent: ' + esc(s.chasers_sent) + ' days before' : ''}</p>
+  return `<div class="sbody"><p class="note">${esc(s.contact_name)} &middot; ${esc(s.email || 'no email address')}${s.chasers ? ' &middot; ' + esc(s.chasers) : ''}${s.chasers_sent ? ' &middot; chasers sent: ' + esc(chSent(s.chasers_sent)) : ''}</p>
     <table class="rt"><thead><tr><th>No.</th><th>Routine</th><th>Music</th><th></th></tr></thead><tbody>${rows}</tbody></table>
     <div class="row" style="margin-top:8px"><button class="btn small" onclick="addForm('${s.school_id}')">${ic('plus')} Add routine</button><button class="btn small" onclick="copyLink('${s.school_id}')">${ic('link')} Copy their link</button>
     <button class="btn small" onclick="hold('${s.school_id}', ${s.chasers ? 1 : 0})">${s.chasers ? 'Turn chasers back on' : 'Hold chasers'}</button><button class="btn small link" onclick="copyLink('${s.school_id}',1)">New link (old one stops)</button></div></div>`;
@@ -3068,17 +3160,20 @@ function acceptButtons(r, small) {
 async function decide(id, d, judging) {
   const note = d === 'rejected' ? prompt('Why? This goes to the school in the email asking for a new track.') : '';
   if (d === 'rejected' && !note) return;
-  const r = await api('decide', { routine_id: id, decision: d, note, judging: judging || '' }); if (!r.ok) return toast(esc(r.error));
+  const seen = A.ov.schools.flatMap(s => s.routines).find(x => x.routine_id === id);
+  const r = await api('decide', { routine_id: id, decision: d, note, judging: judging || '', file_id: seen ? seen.file_id : '' }); if (!r.ok) { if (r.code === 'stale') refresh(); return toast(esc(r.error)); }
   toast(d === 'rejected' ? 'Turned down. The school has been emailed.' : judging === 'stop' ? 'Accepted. It is on the judges\' list (stop scoring at the limit) and the music team list.' : judging === 'fade' ? 'Accepted. The music team list says fade it out at the limit.' : judging ? 'Accepted. It is on the music team list.' : 'Accepted'); refresh();
 }
 async function staffUpload(id, input) {
-  const file = input.files[0]; input.value = ''; if (!file) return;
-  const c = await Track.check(file, 80 * 1048576); if (!c.ok) return toast(esc(c.error));
+  const file = input.files[0]; input.value = ''; if (!file || A.busy[id]) return;
+  A.busy[id] = { f: 0, text: 'Checking the track' }; render();
+  const c = await Track.check(file, 80 * 1048576); if (!c.ok) { delete A.busy[id]; render(); return toast(esc(c.error)); }
   const r = A.ov.schools.flatMap(s => s.routines).find(x => x.routine_id === id), l = A.ov.comp.limits, max = r.kind === 'team' ? l.team : l.spotlight;
   let note = '';
-  if (c.secs && Math.round(c.secs) > max + l.leeway) { note = prompt(`This track is ${fmt(c.secs)}, over the ${fmt(max)} limit. Note why (for example: school emailed it, agreed by Jeff):`); if (!note || note.length < 15) return toast('Upload cancelled: a note of at least 15 letters is needed for an over-length track'); }
+  if (c.secs && Math.round(c.secs) > max + l.leeway) { note = prompt(`This track is ${fmt(c.secs)}, over the ${fmt(max)} limit. Note why (for example: school emailed it, agreed by Jeff):`); if (!note || note.length < 15) { delete A.busy[id]; render(); return toast('Upload cancelled: a note of at least 15 letters is needed for an over-length track'); } }
   A.busy[id] = { f: 0, text: 'Starting' }; render();
-  try { await sendTrack({ t: A.t }, 'staff.', id, file, c.secs, note, (f, text) => { A.busy[id] = { f, text }; render(); }); toast('Uploaded'); }
+  // progress only touches that row's bar, so typing elsewhere on the page is never wiped
+  try { await sendTrack({ t: A.t }, 'staff.', id, file, c.secs, note, (f, text) => { A.busy[id] = { f, text }; const b = document.getElementById('bar-' + id), t = document.getElementById('bt-' + id); if (b) b.firstElementChild.style.width = Math.round(f * 100) + '%'; if (t) t.textContent = text; }); toast('Uploaded'); }
   catch (e) { toast(esc(e.error || 'Upload failed')); }
   delete A.busy[id]; refresh();
 }
@@ -3149,7 +3244,7 @@ function ro() {
   const rs = o.schools.flatMap(s => s.routines.map(r => Object.assign({ school: s.name }, r))).filter(r => r.state !== 'withdrawn');
   let h = `<div class="card"><h3>Import Tim's running order</h3><p class="note">Choose his "Plain Text Running Order" Excel file. Import each room separately. Importing again (a new version) is fine: numbers update, and ticked mismatches stay ticked if they are still the same.</p>
     <div class="row"><select id="room" style="width:auto">${rooms.map(r => `<option>${esc(r)}</option>`).join('')}</select><label class="btn gold" style="margin:0" tabindex="0" role="button" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();this.querySelector('input').click()}">Choose the file<input type="file" hidden accept=".xlsx,.xls,.csv" onchange="readRO(this)"></label></div>
-    <p class="note">${o.running_order ? o.running_order + ' routines in the running order. Last imported ' + esc((o.comp.ro_imported_at || '').slice(0, 16).replace('T', ' ')) : 'Not imported yet.'}</p></div>`;
+    <p class="note">${o.running_order ? o.running_order + ' routines in the running order. Last imported ' + esc(ndt(o.comp.ro_imported_at)) : 'Not imported yet.'}</p></div>`;
   if (!o.running_order) return h;
   const open = mm.filter(m => !m.resolved), done = mm.filter(m => m.resolved);
   h += `<h2>${open.length ? open.length + ' mismatch' + (open.length > 1 ? 'es' : '') + ' to sort' : 'Everything matches'}</h2><p class="sub">Export to Dropbox and the "running order is out" email stay blocked until every one is ticked.</p>`;
