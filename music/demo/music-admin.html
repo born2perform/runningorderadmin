@@ -2310,6 +2310,8 @@ async function sendTrack(base, prefix, routineId, file, secs, note, onProgress) 
 
 /* ===== B2P music admin (Beth) ===== Sign in by emailed code; the session token lives in this tab only. */
 const $ = s => document.querySelector(s);
+const MON = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+const nd = v => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(v || '')); return m ? (+m[3]) + ' ' + MON[+m[2] - 1] + ' ' + m[1] : String(v || ''); };
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const ic = n => `<svg class="ic"><use href="#i-${n}"/></svg>`;
 const A = { t: null, comps: [], comp: null, ov: null, tab: 'tracker', open: {}, edit: null, busy: {}, filter: '' };
@@ -2340,7 +2342,7 @@ async function start() {
   const r = await api('comps'); if (!r.ok) return;
   A.comps = r.comps;
   if (!A.comp || !A.comps.some(c => c.comp_id === A.comp)) A.comp = (A.comps.filter(c => c.status !== 'closed').sort((a, b) => a.date < b.date ? -1 : 1)[0] || A.comps[0] || {}).comp_id;
-  $('#who').innerHTML = `<select id="compSel" style="width:auto;padding:6px 10px;font-size:14px">${A.comps.map(c => `<option value="${esc(c.comp_id)}"${c.comp_id === A.comp ? ' selected' : ''}>${esc(c.name)} ${esc(c.date)}</option>`).join('')}</select><button class="btn ghost small" onclick="api('signOut');sessionStorage.clear();location.reload()">Sign out</button>`;
+  $('#who').innerHTML = `<select id="compSel" style="width:auto;padding:6px 10px;font-size:14px">${A.comps.map(c => `<option value="${esc(c.comp_id)}"${c.comp_id === A.comp ? ' selected' : ''}>${esc(c.name)} ${esc(nd(c.date))}</option>`).join('')}</select><button class="btn ghost small" onclick="api('signOut');sessionStorage.clear();location.reload()">Sign out</button>`;
   $('#compSel').onchange = e => { A.comp = e.target.value; try { sessionStorage.setItem('b2p-music-comp', A.comp); } catch (x) {} refresh(); };
   refresh();
 }
@@ -2357,7 +2359,7 @@ function counts() {
 }
 function render() {
   const o = A.ov, c = o.comp, n = counts();
-  $('#band').innerHTML = `<p class="kicker">Music admin</p><h1>${esc(c.name)}</h1><div class="when"><span>Deadline ${esc(c.music_deadline || 'not set')}</span><span>Request ${c.request_sent_at ? 'sent ' + esc(c.request_sent_at.slice(0, 10)) : 'not sent yet'}</span><span>Emails: <span class="mode ${o.send_mode}">${o.send_mode === 'live' ? 'LIVE' : 'TEST (to TEST_TO only)'}</span></span></div>`;
+  $('#band').innerHTML = `<p class="kicker">Music admin</p><h1>${esc(c.name)}</h1><div class="when"><span>Deadline ${c.music_deadline ? '<b>' + esc(nd(c.music_deadline)) + '</b>' : 'not set'}</span><span>Request ${c.request_sent_at ? 'sent ' + esc(nd(c.request_sent_at)) : 'not sent yet'}</span><span>Emails: <span class="mode ${o.send_mode}">${o.send_mode === 'live' ? 'LIVE: going to schools' : 'Test mode: emails come to us, not schools'}</span></span></div>`;
   const need = n.decide + n.requests;
   let h = `<div class="stats">
     <button class="stat" onclick="tab('tracker')"><b>${n.complete}/${n.schools}</b>schools complete</button>
@@ -2384,7 +2386,7 @@ function tracker() {
     const open = A.open[s.school_id] || (f && s.routines.some(hit));
     const dots = s.routines.filter(r => r.state !== 'withdrawn').map(r => `<span class="dot ${r.approved === 'pending' ? 'pending' : r.state}" title="${esc(r.title)}: ${esc((STATE[r.state] || [])[1] || r.state)}"></span>`).join('');
     const tag = s.needed && !s.missing ? '<span class="chip ok">' + ic('check') + ' Complete</span>' : s.missing ? `<span class="chip bad">${s.missing} missing</span>` : '';
-    return `<div class="srow"><div class="shead" onclick="A.open['${s.school_id}']=!A.open['${s.school_id}'];render()"><div><span class="nm">${esc(s.name)}</span> <span class="note">${s.done}/${s.needed}${s.last_opened_at ? ' &middot; page opened ' + esc(s.last_opened_at.slice(0, 10)) : s.has_link ? ' &middot; page not opened yet' : ''}</span>
+    return `<div class="srow"><div class="shead" onclick="A.open['${s.school_id}']=!A.open['${s.school_id}'];render()"><div><span class="nm">${esc(s.name)}</span> <span class="note">${s.done}/${s.needed}${s.last_opened_at ? ' &middot; page opened ' + esc(nd(s.last_opened_at)) : s.has_link ? ' &middot; page not opened yet' : ''}</span>
       ${s.chasers ? '<span class="chip warn">Chasers held</span>' : ''}<div class="dots">${dots}</div></div><div>${tag}</div></div>
       ${open ? schoolBody(s) : ''}</div>`;
   }).join('');
@@ -2396,7 +2398,7 @@ function schoolBody(s) {
     const editing = A.edit && A.edit.id === r.routine_id;
     return `<tr><td>${r.ro_number ? '<b>' + esc(r.ro_number) + '</b>' : ''}</td><td><b>${esc(r.title)}</b><br><span class="note">${r.kind === 'team' ? 'Team' : 'Spotlight'}${r.choice === 'second' ? ' (2nd choice)' : ''} &middot; ${esc(r.category)} ${esc(r.age_group)}${r.room ? ' &middot; ' + esc(r.room) : ''}${r.source !== 'entry form' ? ' &middot; added by ' + esc(r.source) : ''}</span>
       ${r.school_note ? '<br><span class="note">School says: ' + esc(r.school_note) + '</span>' : ''}${r.notes ? '<br><span class="note">Note: ' + esc(r.notes) + '</span>' : ''}</td>
-      <td>${chip(r)}${r.export_stale ? ' <span class="chip warn">Changed since export</span>' : ''}<br><span class="note">${r.duration ? fmt(r.duration) : ''}${r.uploaded_at ? ' &middot; ' + esc(r.uploaded_at.slice(0, 10)) + (r.uploaded_by !== 'school' ? ' by B2P' : '') : ''}</span>
+      <td>${chip(r)}${r.export_stale ? ' <span class="chip warn">Changed since export</span>' : ''}<br><span class="note">${r.duration ? fmt(r.duration) : ''}${r.uploaded_at ? ' &middot; ' + esc(nd(r.uploaded_at)) + (r.uploaded_by !== 'school' ? ' by B2P' : '') : ''}</span>
       ${busy ? `<div class="bar"><i style="width:${Math.round(busy.f * 100)}%"></i></div><span class="note">${esc(busy.text)}</span>` : ''}</td>
       <td class="acts">${r.state === 'decision' || r.state === 'check' ? acceptButtons(r, true) : ''}${r.judging === 'stop' ? '<span class="chip warn">Judges stop at the limit</span> ' : r.judging === 'fade' ? '<span class="chip warn">Fade at the limit</span> ' : ''}
       <label class="btn small" style="margin:0" tabindex="0" role="button" aria-label="Upload a track for ${esc(r.title)}" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();this.querySelector('input').click()}">${ic('up')} Upload<input type="file" hidden accept=".mp3,.m4a,.wav" onchange="staffUpload('${r.routine_id}',this)"></label>
@@ -2477,7 +2479,7 @@ function needs() {
     ${r.school_note ? `<div class="alertbox info"><b>The school says:</b> ${esc(r.school_note)}</div>` : ''}<p class="note">File: ${esc(r.file_name)} (in the Uploads folder on Drive)</p></div>
     <div class="row">${acceptButtons(r)}</div></div></div>`).join('') : '<div class="empty">Nothing to decide.</div>');
   h += '<h2>"Something missing?" from schools</h2>' + (o.requests.length ? o.requests.map(q => `<div class="card"><h3>${esc((o.all_schools.find(s => s.school_id === q.school_id) || {}).name)}: ${esc(q.title)}</h3>
-    <p class="note">${q.kind === 'team' ? 'Team' : 'Spotlight'} &middot; sent ${esc(q.created_at.slice(0, 10))}</p>${q.note ? `<div class="alertbox info">${esc(q.note)}</div>` : ''}
+    <p class="note">${q.kind === 'team' ? 'Team' : 'Spotlight'} &middot; sent ${esc(nd(q.created_at))}</p>${q.note ? `<div class="alertbox info">${esc(q.note)}</div>` : ''}
     <div class="row" style="margin-top:8px"><button class="btn primary" onclick="req('${q.req_id}','approved')">Approve: it is in the competition</button><button class="btn danger" onclick="req('${q.req_id}','rejected')">Not in the competition</button></div></div>`).join('') : '<div class="empty">No requests waiting.</div>');
   return h;
 }
@@ -2554,10 +2556,10 @@ async function loadOver() {
   const no = x => (multi && x.room ? esc(x.room) + ' ' : '') + esc(x.ro_number || '-');
   el.innerHTML = `${r.waiting ? `<div class="alertbox warn">${r.waiting} over-length track${r.waiting > 1 ? 's are' : ' is'} still waiting for your decision (Needs you tab). They are not on these lists yet.</div>` : ''}
     <div class="card" id="pJudges"><div class="row"><h3 style="flex:1">For the judges</h3><button class="btn small noprint" onclick="printList('pJudges')">Print</button></div>
-    <p class="note">${esc(r.comp.name)}, ${esc(r.comp.date)}. Routines danced over the time limit. Where it says stop, score only what is danced up to that time.</p>
+    <p class="note">${esc(r.comp.name)}, ${esc(nd(r.comp.date))}. Routines danced over the time limit. Where it says stop, score only what is danced up to that time.</p>
     ${rows.length ? `<div style="overflow-x:auto"><table><thead><tr><th>No.</th><th>School</th><th>Routine</th><th>Section</th><th>Judges</th></tr></thead><tbody>${rows.map(x => `<tr><td><b>${no(x)}</b></td><td>${esc(x.school)}</td><td>${esc(x.title)}</td><td>${x.kind === 'team' ? 'Team' : 'Spotlight'} ${esc(x.category)} ${esc(x.age_group)}</td><td>${x.judging === 'stop' ? '<b style="color:var(--red)">STOP SCORING AT ' + esc(x.limit) + '</b>' : x.judging === 'fade' ? 'Music fades at ' + esc(x.limit) : 'Judge in full (' + esc(x.length) + ')'}</td></tr>`).join('')}</tbody></table></div>` : '<p class="empty">No over-length routines authorised.</p>'}</div>
     <div class="card" id="pMusic"><div class="row"><h3 style="flex:1">For the music team</h3><button class="btn small noprint" onclick="printList('pMusic')">Print</button></div>
-    <p class="note">${esc(r.comp.name)}, ${esc(r.comp.date)}. These tracks are over the limit and B2P has authorised them. Play them in full unless it says fade.</p>
+    <p class="note">${esc(r.comp.name)}, ${esc(nd(r.comp.date))}. These tracks are over the limit and B2P has authorised them. Play them in full unless it says fade.</p>
     ${rows.length ? `<div style="overflow-x:auto"><table><thead><tr><th>No.</th><th>School</th><th>Routine</th><th>Length</th><th>Play</th><th>Authorised by</th></tr></thead><tbody>${rows.map(x => `<tr><td><b>${no(x)}</b></td><td>${esc(x.school)}</td><td>${esc(x.title)}</td><td>${esc(x.length)} (+${x.over_by}s)</td><td>${x.judging === 'fade' ? '<b style="color:var(--red)">FADE OUT AT ' + esc(x.limit) + '</b>' : 'In full'}</td><td>${esc(x.authorised_by.split('@')[0])}</td></tr>`).join('')}</tbody></table></div>` : '<p class="empty">No over-length tracks authorised.</p>'}</div>
     <p class="note">Both lists also go out with every export: the music team list into the Dropbox folder, and the judges list as a file in the competition's Drive folder. A change on the day (Edit, "Judging") shows here at once.</p>`;
 }
@@ -2566,7 +2568,7 @@ function printList(id) { document.body.dataset.print = id; window.print(); setTi
 /* ---- Emails ---- */
 function emails() {
   const o = A.ov;
-  return `<div class="card"><p>Emails are in <span class="mode ${o.send_mode}">${o.send_mode === 'live' ? 'LIVE' : 'TEST'}</span> mode. ${o.send_mode === 'live' ? 'They go to schools, from info@.' : 'Every email goes to the TEST_TO address only, with a line saying who it was for.'}</p>
+  return `<div class="card"><p>Emails are in <span class="mode ${o.send_mode}">${o.send_mode === 'live' ? 'LIVE' : 'TEST'}</span> mode. ${o.send_mode === 'live' ? 'They go to schools, from info@.' : 'Every email comes to our test address only, with a line saying which school it was for.'}</p>
     <div class="row"><button class="btn" onclick="preview('request')">Music request</button><button class="btn" onclick="preview('chaser')">Chaser now (missing only)</button><button class="btn" onclick="preview('ro_out')">Running order is out</button></div>
     <p class="note">Chasers also go by themselves at 7, 3 and 1 days before the deadline and on the day, only to schools still missing music. You get the list the day before. The day after the deadline you get everyone still missing.</p></div><div id="pv"></div>`;
 }
