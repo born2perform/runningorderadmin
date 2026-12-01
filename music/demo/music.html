@@ -676,7 +676,7 @@ function route(req) {
       case 'staff.overReport': return overReport(str(req.comp_id));
       case 'staff.trackPiece': return trackPiece(str(req.routine_id), num(req.offset, 0));
       case 'staff.playCheck': return playCheck(who, str(req.routine_id), str(req.file_id), req.ok === true, num(req.secs, null), req.error);
-      case 'staff.request': return decideRequest(who, str(req.req_id), str(req.decision), req.note, str(req.target || ''));
+      case 'staff.request': return decideRequest(who, str(req.req_id), str(req.decision), req.note, str(req.target || ''), req.details || null);
       case 'staff.start': return startUpload(null, who, req);
       case 'staff.chunk': return putChunk(null, who, req);
       case 'staff.status': return uploadStatus(null, who, req);
@@ -1260,7 +1260,7 @@ function somethingMissing(L, req) {
  *   same      it is already on the list under another name: any music sent with it moves to that routine
  *   rejected  it is not in the competition: the school is told why
  * The school gets a short email either way, so nobody is left wondering. */
-function decideRequest(who, reqId, decision, note, target) {
+function decideRequest(who, reqId, decision, note, target, details) {
   if (['approved', 'rejected', 'same'].indexOf(decision) < 0) throw userError('Unknown decision');
   note = clip(note, CFG.NOTE_MAX);
   if (decision === 'rejected' && note.length < 3) throw userError('Please say why, so the school knows.');
@@ -1275,7 +1275,14 @@ function decideRequest(who, reqId, decision, note, target) {
     var p = { status: decision, decided_by: who, decided_at: nowIso(), decision_note: note + (to ? (note ? ' ' : '') + '(same as ' + to.title + ')' : '') };
     Db.update('Requests', function (x) { return x.req_id === reqId; }, p);
     var t = nowIso(), moved = false;
-    if (decision === 'approved') Db.update('Routines', function (x) { return x.routine_id === q.routine_id; }, { approved: 'yes', updated_at: t });
+    if (decision === 'approved') {   // B2P's corrected details (name, team/spotlight, style, age group) replace what the school typed
+      var ap = { approved: 'yes', updated_at: t }, d = details || {};
+      if (clip(d.title).length >= 2) ap.title = clip(d.title);
+      if (d.kind) ap.kind = d.kind === 'spotlight' ? 'spotlight' : 'team';
+      ['category', 'age_group'].forEach(function (k) { if (d[k] !== undefined) ap[k] = clip(d[k]); });
+      Db.update('Routines', function (x) { return x.routine_id === q.routine_id; }, ap);
+      if (ap.title && ap.title !== q.title) q.added_as = ap.title;
+    }
     else Db.update('Routines', function (x) { return x.routine_id === q.routine_id; }, { approved: 'no', status: 'withdrawn', updated_at: t });
     if (to && mine && mine.file_id && (!to.file_id || isoTime(mine.uploaded_at) > isoTime(to.uploaded_at))) {   // its music is newer: it becomes that routine's track
       var keep = ['file_id', 'file_name', 'ext', 'bytes', 'duration_secs', 'length_check', 'over_by', 'school_note', 'uploaded_at', 'uploaded_by'], patch = { versions: num(to.versions, 0) + 1, updated_at: t,
@@ -1804,7 +1811,7 @@ var Mails = (function () {
     },
     missingAnswer: function (comp, school, q, decision, note, to) {
       var link = ensureLink(comp.comp_id, school.school_id), what = '<b>' + esc(q.title) + '</b> (' + (q.kind === 'team' ? 'team' : 'spotlight') + ')';
-      var body = decision === 'approved' ? '<p>Thanks for telling us about ' + what + ' for ' + compLine(comp) + '. We have checked it and added it to your list.</p>' + (q.routine_id ? '<p>If you have not sent its music yet, you can do it now.</p>' : '')
+      var body = decision === 'approved' ? '<p>Thanks for telling us about ' + what + ' for ' + compLine(comp) + '. We have checked it and added it to your list' + (q.added_as ? ' as <b>' + esc(q.added_as) + '</b>' : '') + '.</p>' + (note ? '<p><b>Note from B2P:</b> ' + esc(note) + '</p>' : '') + (q.routine_id ? '<p>If you have not sent its music yet, you can do it now.</p>' : '')
         : decision === 'same' ? '<p>Thanks for telling us about ' + what + ' for ' + compLine(comp) + '. We think this is the routine already on your list as <b>' + esc(to.title) + '</b>, so we have put them together' + '. Any music you sent with it is now with ' + esc(to.title) + '.</p>' + (note ? '<p><b>Note from B2P:</b> ' + esc(note) + '</p>' : '') + '<p>If that is not right, just reply to this email.</p>'
         : '<p>Thanks for telling us about ' + what + ' for ' + compLine(comp) + '. We have checked, and it is not in the competition.</p><p><b>Why:</b> ' + esc(note) + '</p><p>If you think that is wrong, just reply to this email.</p>';
       return finish(decision === 'approved' ? 'Added: ' + q.title : decision === 'same' ? 'Sorted: ' + q.title : 'About ' + q.title, hi(school) + body + button(pageUrl(link), 'Open your music page'), school, decision);

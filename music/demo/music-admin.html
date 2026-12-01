@@ -705,7 +705,7 @@ function route(req) {
       case 'staff.overReport': return overReport(str(req.comp_id));
       case 'staff.trackPiece': return trackPiece(str(req.routine_id), num(req.offset, 0));
       case 'staff.playCheck': return playCheck(who, str(req.routine_id), str(req.file_id), req.ok === true, num(req.secs, null), req.error);
-      case 'staff.request': return decideRequest(who, str(req.req_id), str(req.decision), req.note, str(req.target || ''));
+      case 'staff.request': return decideRequest(who, str(req.req_id), str(req.decision), req.note, str(req.target || ''), req.details || null);
       case 'staff.start': return startUpload(null, who, req);
       case 'staff.chunk': return putChunk(null, who, req);
       case 'staff.status': return uploadStatus(null, who, req);
@@ -1289,7 +1289,7 @@ function somethingMissing(L, req) {
  *   same      it is already on the list under another name: any music sent with it moves to that routine
  *   rejected  it is not in the competition: the school is told why
  * The school gets a short email either way, so nobody is left wondering. */
-function decideRequest(who, reqId, decision, note, target) {
+function decideRequest(who, reqId, decision, note, target, details) {
   if (['approved', 'rejected', 'same'].indexOf(decision) < 0) throw userError('Unknown decision');
   note = clip(note, CFG.NOTE_MAX);
   if (decision === 'rejected' && note.length < 3) throw userError('Please say why, so the school knows.');
@@ -1304,7 +1304,14 @@ function decideRequest(who, reqId, decision, note, target) {
     var p = { status: decision, decided_by: who, decided_at: nowIso(), decision_note: note + (to ? (note ? ' ' : '') + '(same as ' + to.title + ')' : '') };
     Db.update('Requests', function (x) { return x.req_id === reqId; }, p);
     var t = nowIso(), moved = false;
-    if (decision === 'approved') Db.update('Routines', function (x) { return x.routine_id === q.routine_id; }, { approved: 'yes', updated_at: t });
+    if (decision === 'approved') {   // B2P's corrected details (name, team/spotlight, style, age group) replace what the school typed
+      var ap = { approved: 'yes', updated_at: t }, d = details || {};
+      if (clip(d.title).length >= 2) ap.title = clip(d.title);
+      if (d.kind) ap.kind = d.kind === 'spotlight' ? 'spotlight' : 'team';
+      ['category', 'age_group'].forEach(function (k) { if (d[k] !== undefined) ap[k] = clip(d[k]); });
+      Db.update('Routines', function (x) { return x.routine_id === q.routine_id; }, ap);
+      if (ap.title && ap.title !== q.title) q.added_as = ap.title;
+    }
     else Db.update('Routines', function (x) { return x.routine_id === q.routine_id; }, { approved: 'no', status: 'withdrawn', updated_at: t });
     if (to && mine && mine.file_id && (!to.file_id || isoTime(mine.uploaded_at) > isoTime(to.uploaded_at))) {   // its music is newer: it becomes that routine's track
       var keep = ['file_id', 'file_name', 'ext', 'bytes', 'duration_secs', 'length_check', 'over_by', 'school_note', 'uploaded_at', 'uploaded_by'], patch = { versions: num(to.versions, 0) + 1, updated_at: t,
@@ -1833,7 +1840,7 @@ var Mails = (function () {
     },
     missingAnswer: function (comp, school, q, decision, note, to) {
       var link = ensureLink(comp.comp_id, school.school_id), what = '<b>' + esc(q.title) + '</b> (' + (q.kind === 'team' ? 'team' : 'spotlight') + ')';
-      var body = decision === 'approved' ? '<p>Thanks for telling us about ' + what + ' for ' + compLine(comp) + '. We have checked it and added it to your list.</p>' + (q.routine_id ? '<p>If you have not sent its music yet, you can do it now.</p>' : '')
+      var body = decision === 'approved' ? '<p>Thanks for telling us about ' + what + ' for ' + compLine(comp) + '. We have checked it and added it to your list' + (q.added_as ? ' as <b>' + esc(q.added_as) + '</b>' : '') + '.</p>' + (note ? '<p><b>Note from B2P:</b> ' + esc(note) + '</p>' : '') + (q.routine_id ? '<p>If you have not sent its music yet, you can do it now.</p>' : '')
         : decision === 'same' ? '<p>Thanks for telling us about ' + what + ' for ' + compLine(comp) + '. We think this is the routine already on your list as <b>' + esc(to.title) + '</b>, so we have put them together' + '. Any music you sent with it is now with ' + esc(to.title) + '.</p>' + (note ? '<p><b>Note from B2P:</b> ' + esc(note) + '</p>' : '') + '<p>If that is not right, just reply to this email.</p>'
         : '<p>Thanks for telling us about ' + what + ' for ' + compLine(comp) + '. We have checked, and it is not in the competition.</p><p><b>Why:</b> ' + esc(note) + '</p><p>If you think that is wrong, just reply to this email.</p>';
       return finish(decision === 'approved' ? 'Added: ' + q.title : decision === 'same' ? 'Sorted: ' + q.title : 'About ' + q.title, hi(school) + body + button(pageUrl(link), 'Open your music page'), school, decision);
@@ -2981,14 +2988,23 @@ function reqCard(q) {
   const st = A.rq[q.req_id] || {};
   const music = mine.file_name ? `<span class="chip ok">Music sent: ${esc(fmt(mine.duration))}</span>` : '<span class="chip muted">No music sent yet</span>';
   let act;
-  if (st.mode === 'no') act = `<label for="rqn_${q.req_id}">Why is it not in? The school is emailed this.</label><textarea id="rqn_${q.req_id}" maxlength="1000" placeholder="For example: this was not on your entry form, and entries have closed">${esc(st.note || '')}</textarea>
+  if (st.mode === 'add') {
+    const all = o.schools.flatMap(x => x.routines), opts = k => [...new Set(all.map(r => r[k]).filter(Boolean))].sort().map(v => `<option value="${esc(v)}">`).join('');
+    act = `<p class="note" style="margin:10px 0 4px">Check the details against their entry. This is what goes on their list.</p><div class="ed">
+      <div><label for="rqt_${q.req_id}">Name (dancer's name for a spotlight)</label><input id="rqt_${q.req_id}" value="${esc(q.title)}"></div>
+      <div><label for="rqk_${q.req_id}">Team or spotlight</label><select id="rqk_${q.req_id}"><option value="team"${q.kind === 'team' ? ' selected' : ''}>Team</option><option value="spotlight"${q.kind === 'spotlight' ? ' selected' : ''}>Spotlight</option></select></div>
+      <div><label for="rqc_${q.req_id}">Style</label><input id="rqc_${q.req_id}" list="rqcl" value="${esc(mine.category || '')}" placeholder="For example: Street"><datalist id="rqcl">${opts('category')}</datalist></div>
+      <div><label for="rqa_${q.req_id}">Age group</label><input id="rqa_${q.req_id}" list="rqal" value="${esc(mine.age_group || '')}" placeholder="For example: Junior (11 & Under)"><datalist id="rqal">${opts('age_group')}</datalist></div>
+      <div><label for="rqm_${q.req_id}">Note to the school (optional)</label><input id="rqm_${q.req_id}" placeholder="For example: added as agreed on the phone"></div></div>
+      <div class="row" style="margin-top:8px"><button class="btn primary" onclick="reqGo('${q.req_id}','approved')">Add to their list</button><button class="btn" onclick="reqMode('${q.req_id}')">Back</button></div>`;
+  } else if (st.mode === 'no') act = `<label for="rqn_${q.req_id}">Why is it not in? The school is emailed this.</label><textarea id="rqn_${q.req_id}" maxlength="1000" placeholder="For example: this was not on your entry form, and entries have closed">${esc(st.note || '')}</textarea>
       <div class="row" style="margin-top:8px"><button class="btn danger" onclick="reqGo('${q.req_id}','rejected')">Tell the school it is not in</button><button class="btn" onclick="reqMode('${q.req_id}')">Back</button></div>`;
   else if (st.mode === 'same') act = `<label for="rqs_${q.req_id}">Which routine already on their list is it?</label><select id="rqs_${q.req_id}">${others.map(r => `<option value="${r.routine_id}">${esc(r.title)}${r.file_name ? ' (has music)' : ''}</option>`).join('')}</select>
       <p class="note">${mine.file_name ? 'The music they sent with this request moves to that routine (the older track is kept in the Replaced folder).' : 'The request is closed and the school is told.'}</p>
       <div class="row" style="margin-top:8px"><button class="btn primary" onclick="reqGo('${q.req_id}','same')">Put them together</button><button class="btn" onclick="reqMode('${q.req_id}')">Back</button></div>`;
   else act = `<p class="note" style="margin:10px 0 6px">Check it against their entry, then:</p>
       <div class="choices">
-        <button class="btn primary" onclick="reqGo('${q.req_id}','approved')"><b>Add it</b><span>It is in the competition. It joins their list and is chased for music.</span></button>
+        <button class="btn primary" onclick="reqMode('${q.req_id}','add')"><b>Add it</b><span>It is in the competition. You check the name, style and age group, then it joins their list and is chased for music.</span></button>
         ${others.length ? `<button class="btn" onclick="reqMode('${q.req_id}','same')"><b>It is already on their list</b><span>Same routine under another name. We put the two together.</span></button>` : ''}
         <button class="btn" onclick="reqMode('${q.req_id}','no')"><b>It is not in the competition</b><span>You give the reason and the school is emailed.</span></button>
       </div>
@@ -3000,12 +3016,15 @@ function reqCard(q) {
     ${others.length ? `<details><summary>Their ${q.kind === 'team' ? 'teams' : 'spotlights'} already on the list (${others.length})</summary><ul class="mini">${others.map(r => `<li>${esc(r.title)}${r.category ? ' &middot; ' + esc(r.category) : ''}${r.age_group ? ' &middot; ' + esc(r.age_group) : ''}</li>`).join('')}</ul></details>` : `<p class="note">They have no other ${q.kind === 'team' ? 'teams' : 'spotlights'} on the list.</p>`}
     ${act}</div>`;
 }
-function reqMode(id, mode) { const n = document.getElementById('rqn_' + id); A.rq[id] = { mode, note: n ? n.value : (A.rq[id] || {}).note }; render(); const f = document.getElementById(mode === 'no' ? 'rqn_' + id : 'rqs_' + id); if (f) f.focus(); }
+function reqMode(id, mode) { const n = document.getElementById('rqn_' + id); A.rq[id] = { mode, note: n ? n.value : (A.rq[id] || {}).note }; render(); const f = document.getElementById((mode === 'no' ? 'rqn_' : mode === 'add' ? 'rqt_' : 'rqs_') + id); if (f) f.focus(); }
 async function reqGo(id, d) {
   const note = d === 'rejected' ? (document.getElementById('rqn_' + id).value || '').trim() : '';
   if (d === 'rejected' && note.length < 3) return toast('Please say why, so the school knows.');
   const target = d === 'same' ? document.getElementById('rqs_' + id).value : '';
-  const r = await api('request', { req_id: id, decision: d, note, target }); if (!r.ok) return toast(esc(r.error));
+  const v = k => { const e = document.getElementById(k + '_' + id); return e ? e.value.trim() : ''; };
+  const details = d === 'approved' ? { title: v('rqt'), kind: v('rqk'), category: v('rqc'), age_group: v('rqa') } : null;
+  if (d === 'approved' && details.title.length < 2) return toast('Please give the routine a name.');
+  const r = await api('request', { req_id: id, decision: d, note: d === 'approved' ? v('rqm') : note, target, details }); if (!r.ok) return toast(esc(r.error));
   delete A.rq[id];
   toast(d === 'approved' ? 'Added. The school has been emailed.' : d === 'same' ? 'Put together. The school has been emailed.' : 'Done. The school has been emailed.'); refresh();
 }

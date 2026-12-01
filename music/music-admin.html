@@ -863,14 +863,23 @@ function reqCard(q) {
   const st = A.rq[q.req_id] || {};
   const music = mine.file_name ? `<span class="chip ok">Music sent: ${esc(fmt(mine.duration))}</span>` : '<span class="chip muted">No music sent yet</span>';
   let act;
-  if (st.mode === 'no') act = `<label for="rqn_${q.req_id}">Why is it not in? The school is emailed this.</label><textarea id="rqn_${q.req_id}" maxlength="1000" placeholder="For example: this was not on your entry form, and entries have closed">${esc(st.note || '')}</textarea>
+  if (st.mode === 'add') {
+    const all = o.schools.flatMap(x => x.routines), opts = k => [...new Set(all.map(r => r[k]).filter(Boolean))].sort().map(v => `<option value="${esc(v)}">`).join('');
+    act = `<p class="note" style="margin:10px 0 4px">Check the details against their entry. This is what goes on their list.</p><div class="ed">
+      <div><label for="rqt_${q.req_id}">Name (dancer's name for a spotlight)</label><input id="rqt_${q.req_id}" value="${esc(q.title)}"></div>
+      <div><label for="rqk_${q.req_id}">Team or spotlight</label><select id="rqk_${q.req_id}"><option value="team"${q.kind === 'team' ? ' selected' : ''}>Team</option><option value="spotlight"${q.kind === 'spotlight' ? ' selected' : ''}>Spotlight</option></select></div>
+      <div><label for="rqc_${q.req_id}">Style</label><input id="rqc_${q.req_id}" list="rqcl" value="${esc(mine.category || '')}" placeholder="For example: Street"><datalist id="rqcl">${opts('category')}</datalist></div>
+      <div><label for="rqa_${q.req_id}">Age group</label><input id="rqa_${q.req_id}" list="rqal" value="${esc(mine.age_group || '')}" placeholder="For example: Junior (11 & Under)"><datalist id="rqal">${opts('age_group')}</datalist></div>
+      <div><label for="rqm_${q.req_id}">Note to the school (optional)</label><input id="rqm_${q.req_id}" placeholder="For example: added as agreed on the phone"></div></div>
+      <div class="row" style="margin-top:8px"><button class="btn primary" onclick="reqGo('${q.req_id}','approved')">Add to their list</button><button class="btn" onclick="reqMode('${q.req_id}')">Back</button></div>`;
+  } else if (st.mode === 'no') act = `<label for="rqn_${q.req_id}">Why is it not in? The school is emailed this.</label><textarea id="rqn_${q.req_id}" maxlength="1000" placeholder="For example: this was not on your entry form, and entries have closed">${esc(st.note || '')}</textarea>
       <div class="row" style="margin-top:8px"><button class="btn danger" onclick="reqGo('${q.req_id}','rejected')">Tell the school it is not in</button><button class="btn" onclick="reqMode('${q.req_id}')">Back</button></div>`;
   else if (st.mode === 'same') act = `<label for="rqs_${q.req_id}">Which routine already on their list is it?</label><select id="rqs_${q.req_id}">${others.map(r => `<option value="${r.routine_id}">${esc(r.title)}${r.file_name ? ' (has music)' : ''}</option>`).join('')}</select>
       <p class="note">${mine.file_name ? 'The music they sent with this request moves to that routine (the older track is kept in the Replaced folder).' : 'The request is closed and the school is told.'}</p>
       <div class="row" style="margin-top:8px"><button class="btn primary" onclick="reqGo('${q.req_id}','same')">Put them together</button><button class="btn" onclick="reqMode('${q.req_id}')">Back</button></div>`;
   else act = `<p class="note" style="margin:10px 0 6px">Check it against their entry, then:</p>
       <div class="choices">
-        <button class="btn primary" onclick="reqGo('${q.req_id}','approved')"><b>Add it</b><span>It is in the competition. It joins their list and is chased for music.</span></button>
+        <button class="btn primary" onclick="reqMode('${q.req_id}','add')"><b>Add it</b><span>It is in the competition. You check the name, style and age group, then it joins their list and is chased for music.</span></button>
         ${others.length ? `<button class="btn" onclick="reqMode('${q.req_id}','same')"><b>It is already on their list</b><span>Same routine under another name. We put the two together.</span></button>` : ''}
         <button class="btn" onclick="reqMode('${q.req_id}','no')"><b>It is not in the competition</b><span>You give the reason and the school is emailed.</span></button>
       </div>
@@ -882,12 +891,15 @@ function reqCard(q) {
     ${others.length ? `<details><summary>Their ${q.kind === 'team' ? 'teams' : 'spotlights'} already on the list (${others.length})</summary><ul class="mini">${others.map(r => `<li>${esc(r.title)}${r.category ? ' &middot; ' + esc(r.category) : ''}${r.age_group ? ' &middot; ' + esc(r.age_group) : ''}</li>`).join('')}</ul></details>` : `<p class="note">They have no other ${q.kind === 'team' ? 'teams' : 'spotlights'} on the list.</p>`}
     ${act}</div>`;
 }
-function reqMode(id, mode) { const n = document.getElementById('rqn_' + id); A.rq[id] = { mode, note: n ? n.value : (A.rq[id] || {}).note }; render(); const f = document.getElementById(mode === 'no' ? 'rqn_' + id : 'rqs_' + id); if (f) f.focus(); }
+function reqMode(id, mode) { const n = document.getElementById('rqn_' + id); A.rq[id] = { mode, note: n ? n.value : (A.rq[id] || {}).note }; render(); const f = document.getElementById((mode === 'no' ? 'rqn_' : mode === 'add' ? 'rqt_' : 'rqs_') + id); if (f) f.focus(); }
 async function reqGo(id, d) {
   const note = d === 'rejected' ? (document.getElementById('rqn_' + id).value || '').trim() : '';
   if (d === 'rejected' && note.length < 3) return toast('Please say why, so the school knows.');
   const target = d === 'same' ? document.getElementById('rqs_' + id).value : '';
-  const r = await api('request', { req_id: id, decision: d, note, target }); if (!r.ok) return toast(esc(r.error));
+  const v = k => { const e = document.getElementById(k + '_' + id); return e ? e.value.trim() : ''; };
+  const details = d === 'approved' ? { title: v('rqt'), kind: v('rqk'), category: v('rqc'), age_group: v('rqa') } : null;
+  if (d === 'approved' && details.title.length < 2) return toast('Please give the routine a name.');
+  const r = await api('request', { req_id: id, decision: d, note: d === 'approved' ? v('rqm') : note, target, details }); if (!r.ok) return toast(esc(r.error));
   delete A.rq[id];
   toast(d === 'approved' ? 'Added. The school has been emailed.' : d === 'same' ? 'Put together. The school has been emailed.' : 'Done. The school has been emailed.'); refresh();
 }
