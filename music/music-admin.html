@@ -63,7 +63,7 @@ input:focus,select:focus,textarea:focus{outline:2px solid var(--gold);border-col
 .chip{display:inline-flex;align-items:center;gap:5px;font-size:12.5px;font-weight:700;border-radius:999px;padding:3px 10px;white-space:nowrap}
 .chip.ok{background:var(--greenbg);color:var(--green)}
 .chip.bad{background:var(--redbg);color:var(--red)}
-.chip.warn{background:var(--amberbg);color:var(--amber)}.chip.ask{background:#efeafc;color:#4b2fa3}
+.chip.warn{background:var(--amberbg);color:var(--amber)}.chip.ask{background:#eceef3;color:#3d4050}.qi{width:15px;height:15px;border-radius:50%;background:#7d8093;color:#fff;font:800 10px/1 Inter,Arial,sans-serif;display:inline-flex;align-items:center;justify-content:center}
 .chip.muted{background:var(--tint);color:var(--soft)}
 .chip.navy{background:#e9e8fb;color:var(--navy)}
 /* progress ring */
@@ -156,7 +156,7 @@ main{max-width:1180px}
 .shead .nm{font:700 16px var(--disp);color:var(--ink)}
 .dots{display:flex;gap:3px;flex-wrap:wrap;margin-top:4px}
 .dot{width:14px;height:14px;border-radius:4px;background:var(--line)}
-.dot.done{background:#22a061}.dot.missing,.dot.redo{background:var(--red)}.dot.decision,.dot.check{background:#6a4bc4}.dot.optional{background:#cfd0dc;outline:1px dashed #8a8ca0}.dot.pending{background:#6a4bc4}
+.dot.done{background:#22a061}.dot.missing,.dot.redo{background:var(--red)}.dot.decision,.dot.check,.dot.pending{background:#9fa2b4;color:#fff;display:inline-flex;align-items:center;justify-content:center;font:800 10px/1 Inter,Arial,sans-serif}.dot.decision::after,.dot.check::after,.dot.pending::after{content:'?'}.dot.optional{background:#cfd0dc;outline:1px dashed #8a8ca0}
 .sbody{border-top:1px solid var(--line);padding:6px 14px 14px}
 .rt{width:100%;font-size:14px}
 .rt td{vertical-align:middle}
@@ -787,7 +787,7 @@ function tracker() {
     const open = A.open[s.school_id] || (f && s.routines.some(hit));
     const dots = s.routines.filter(r => r.state !== 'withdrawn').map(r => `<span class="dot ${r.approved === 'pending' ? 'pending' : r.state}" title="${esc(r.title)}: ${esc((STATE[r.state] || [])[1] || r.state)}"></span>`).join('');
     const toCheck = s.routines.filter(r => r.state !== 'withdrawn' && (r.approved === 'pending' || r.state === 'decision' || r.state === 'check')).length;
-    const tag = s.missing ? `<span class="chip bad">${s.missing} missing</span>` : s.needed && toCheck ? `<span class="chip ask">${ic('alert')} All in: ${toCheck} to check</span>` : s.needed ? '<span class="chip ok">' + ic('check') + ' Complete</span>' : '';
+    const tag = s.missing ? `<span class="chip bad">${s.missing} missing</span>` : s.needed && toCheck ? `<span class="chip ask"><span class="qi">?</span> ${toCheck} to check</span>` : s.needed ? '<span class="chip ok">' + ic('check') + ' Complete</span>' : '';
     return `<div class="srow"><div class="shead" onclick="A.open['${s.school_id}']=!A.open['${s.school_id}'];render()"><div><span class="nm">${esc(s.name)}</span><span class="note sl">${s.done} of ${s.needed} in${s.last_opened_at ? '. Page opened ' + esc(nd(s.last_opened_at)) : s.has_link ? '. Page not opened yet' : ''}</span>
       ${s.chasers ? '<span class="chip warn">Chasers held</span>' : ''}<div class="dots">${dots}</div></div><div>${tag}</div></div>
       ${open ? schoolBody(s) : ''}</div>`;
