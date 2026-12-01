@@ -567,7 +567,11 @@ function makeMusicMocks(store, hooks, makeGoogleMocks) {
         if (/finish/.test(url)) { X.files[arg.commit.path] = { size: ss.size, bytes: ss.bytes }; delete X.sessions[arg.cursor.session_id]; }
         return Res(200, {});
       }
-      if (/move_v2/.test(url)) { if (!X.files[arg.from_path]) return Res(409, 'not_found'); X.files[arg.to_path] = X.files[arg.from_path]; delete X.files[arg.from_path]; return Res(200, {}); }
+      if (/move_v2/.test(url)) {   // like real Dropbox: a move onto an existing name fails unless autorename, which adds " (1)"
+        if (!X.files[arg.from_path]) return Res(409, { error_summary: 'from_lookup/not_found/' });
+        var to = arg.to_path;
+        if (X.files[to] && to !== arg.from_path) { if (!arg.autorename) return Res(409, { error_summary: 'to/conflict/file/' }); for (var n = 1; X.files[to.replace(/(\.\w+)?$/, ' (' + n + ')$1')]; n++); to = to.replace(/(\.\w+)?$/, ' (' + n + ')$1'); }
+        X.files[to] = X.files[arg.from_path]; if (to !== arg.from_path) delete X.files[arg.from_path]; return Res(200, { metadata: { path_display: to } }); }
       if (/delete_v2/.test(url)) { delete X.files[arg.path]; return Res(200, {}); }
     }
     return Res(404, 'mock: no handler for ' + url);
@@ -690,6 +694,7 @@ function handle(req) {
   catch (err) {
     if (err && err.userMessage) return { ok: false, error: err.userMessage, code: err.code || '' };
     console.error(err && err.stack || err);
+    try { log('system', str(req && req.comp_id), '', str(req && req.routine_id), 'server error', str(req && req.action), '', String(err && err.message || err).slice(0, 300)); } catch (e) {}   // for the daily check
     return { ok: false, error: 'Something went wrong. Please try again.', code: 'retry' };
   }
 }
@@ -1816,6 +1821,45 @@ function dailyMusic() {
       Db.update('Comps', function (c) { return c.comp_id === comp.comp_id; }, { staff_alert_sent_at: dl + ' ' + nowIso() });
     }
   });
+  try { healthCheck(); } catch (e) { console.error('health check failed ' + e); }
+}
+
+/* The daily check (Jeff, 1 Dec 2026): anything odd in the last 24 hours, emailed to staff, so a problem is seen the next morning and not on comp day.
+ * Quiet days send nothing, except a short "all OK" on Mondays so silence never means "is it working?". */
+function healthCheck() {
+  var today = todayISO(), p = props();
+  if (p.getProperty('HEALTH_SENT') === today) return;
+  var since = nowDate().getTime() - 864e5, recent = function (t) { var x = Date.parse(isoTime(t)); return x && x > since; };
+  var lines = [], logs = Db.read('Log').filter(function (l) { return recent(l.time); });
+  var group = function (rows, what) { var by = {}; rows.forEach(function (l) { var k = l.action + (l.field ? ' (' + l.field + ')' : ''); by[k] = (by[k] || 0) + 1; }); return Object.keys(by).map(function (k) { return by[k] + ' x ' + k; }).join('; '); };
+  var crashes = logs.filter(function (l) { return l.action === 'server error'; });
+  if (crashes.length) lines.push(['bad', crashes.length + ' unexpected error' + (crashes.length > 1 ? 's' : '') + ' (someone saw "Something went wrong")', group(crashes) + '. Latest: ' + crashes[crashes.length - 1].new]);
+  var failed = logs.filter(function (l) { return l.action !== 'server error' && /fail|could not|not sent|held back|refused|problem/i.test(l.action + ' ' + l.new); });
+  if (failed.length) lines.push(['bad', failed.length + ' thing' + (failed.length > 1 ? 's' : '') + ' did not work', group(failed)]);
+  var comps = Db.read('Comps').filter(function (c) { return !/closed|done/i.test(str(c.status)); });
+  comps.forEach(function (comp) {
+    var rs = routinesFor(comp.comp_id), old = function (t) { var x = Date.parse(isoTime(t)); return x && nowDate().getTime() - x > 2 * 864e5; };
+    var waiting = rs.filter(function (r) { var st = musicState(r); return isNeeded(r) && (st === 'decision' || st === 'check') && old(r.uploaded_at); });
+    if (waiting.length) lines.push(['warn', comp.name + ': ' + waiting.length + ' track' + (waiting.length > 1 ? 's have' : ' has') + ' waited over 2 days for your decision', waiting.slice(0, 8).map(function (r) { return r.title; }).join(', ')]);
+    var reqs = Db.read('Requests').filter(function (q) { return q.comp_id === comp.comp_id && q.status === 'pending' && old(q.created_at); });
+    if (reqs.length) lines.push(['warn', comp.name + ': ' + reqs.length + ' "Something missing?" waiting over 2 days', reqs.slice(0, 8).map(function (q) { return q.title; }).join(', ')]);
+    var noPlay = rs.filter(function (r) { return r.file_id && r.play_file === r.file_id && r.play_ok === 'no'; });
+    if (noPlay.length) lines.push(['bad', comp.name + ': ' + noPlay.length + ' track' + (noPlay.length > 1 ? 's' : '') + ' would not play right through', noPlay.slice(0, 8).map(function (r) { return r.title; }).join(', ')]);
+    if (/problem|FULL/.test(str(comp.export_status))) lines.push(['bad', comp.name + ': the last Dropbox export had a problem', str(comp.export_status).slice(0, 300)]);
+    var stuck = Db.read('Uploads').filter(function (u) { return u.comp_id === comp.comp_id && u.status === 'unfinished' && recent(u.started_at); });
+    if (stuck.length) lines.push(['info', comp.name + ': ' + stuck.length + ' upload' + (stuck.length > 1 ? 's' : '') + ' did not finish (the school was emailed to try again)', '']);
+  });
+  var monday = /^Monday/.test(niceDate(today));
+  if (!lines.filter(function (l) { return l[0] !== 'info'; }).length && !monday) { p.setProperty('HEALTH_SENT', today); return; }
+  var admin = comps.length ? staffPageUrl(comps[0].comp_id, '') : '';
+  var col = { bad: '#b3261e', warn: '#8a5a00', info: '#5d6070' };
+  var body = lines.length
+    ? '<p>Things from the last 24 hours to look at:</p><ul>' + lines.map(function (l) { return '<li style="margin-bottom:8px"><b style="color:' + col[l[0]] + '">' + esc(l[1]) + '</b>' + (l[2] ? '<br><span style="color:#5d6070;font-size:13px">' + esc(l[2]) + '</span>' : '') + '</li>'; }).join('') + '</ul>'
+    : '<p><b style="color:#1e7a46">All OK.</b> Nothing went wrong in the last 24 hours. (This short note comes on Mondays so you know the daily check is running.)</p>';
+  if (admin) body += '<p><a href="' + esc(admin) + '">Open the music admin page</a></p>';
+  var n = lines.filter(function (l) { return l[0] !== 'info'; }).length;
+  sendMail('staff health', null, null, { to: staffTo(), subject: '[B2P music] Daily check: ' + (n ? n + ' thing' + (n > 1 ? 's' : '') + ' to look at' : 'all OK'), html: '<div style="font:15px/1.5 Arial,sans-serif;color:#1a1a24;max-width:600px">' + body + '</div>', text: body.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ') });
+  p.setProperty('HEALTH_SENT', today);
 }
 function daysBetween(a, b) { return Math.round((Date.parse(b + 'T12:00:00Z') - Date.parse(a + 'T12:00:00Z')) / 864e5); }
 function todayISO() { return Utilities.formatDate(nowDate(), 'Europe/London', 'yyyy-MM-dd'); }
@@ -1982,6 +2026,8 @@ function exportStart(who, compId, forceDrive) {
   var open = openMismatches(compId);
   if (roomsWaiting(comp).length) throw userError('Import the running order for ' + roomsWaiting(comp).join(' and ') + ' first. Nothing has been exported.');
   if (open.length) throw userError('Tick all ' + open.length + ' running order mismatches first. Nothing has been exported.');
+  var clash = numberClashes(compId);
+  if (clash.length) throw userError('Two routines have the same running order number, so their music would land in one file: ' + clash.join('; ') + '. Give one of them another number (like 12a), then export. Nothing has been exported.');
   if (exportBusy(compId)) throw userError('An export for this competition is running right now. Please wait for it to finish.');
   props().setProperty('EXPORT_' + compId, JSON.stringify({ who: who, drive_only: !!forceDrive, started: nowIso() }));
   Db.update('Comps', function (c) { return c.comp_id === compId; }, { export_status: 'started ' + nowIso() });
@@ -2042,7 +2088,7 @@ function exportRun(compId, budget) {
     });
     if (useDbx && !dbxFull) plan.go.forEach(function (r) {   // tracks changing name step aside first, so two swapping numbers never land on each other
       var path = exportFolder(comp, room(r)) + '/' + fileName(r, schoolOf(r), r.ext);
-      if (r.exported_file_id !== r.file_id || !r.exported_path || r.exported_path === path || /\.moving$/.test(r.exported_path)) return;
+      if (!r.exported_path || r.exported_path === path || /\.moving$/.test(r.exported_path)) return;   // any track leaving its old name, new music or not (chaos test, 1 Dec 2026)
       var tmp = r.exported_path + '.moving';
       try { Dbx.move(r.exported_path, tmp); r.exported_path = tmp; Db.update('Routines', function (x) { return x.routine_id === r.routine_id; }, { exported_path: tmp }); } catch (e) {}
     });
@@ -2064,7 +2110,11 @@ function exportRun(compId, budget) {
         try {
           var moved = false;
           if (r.exported_file_id === r.file_id && r.exported_path) { try { Dbx.move(r.exported_path, path); moved = true; } catch (e) {} }
-          if (!moved) { Dbx.upload(path, r.file_id, num(r.bytes, 0)); if (r.exported_path && r.exported_path !== path) Dbx.remove(r.exported_path); }
+          if (!moved) {
+            Dbx.upload(path, r.file_id, num(r.bytes, 0));
+            var oldP = r.exported_path, taken = plan.go.some(function (x) { return x !== r && exportFolder(comp, room(x)) + '/' + fileName(x, schoolOf(x), x.ext) === oldP; });
+            if (oldP && oldP !== path && !taken) Dbx.remove(oldP);   // never remove a name another routine now uses
+          }
           p.exported_path = path; p.exported_file_id = r.file_id;
         } catch (e) {
           var em = String(e.userMessage || e.message);
@@ -2479,9 +2529,20 @@ function exportBlockers(comp) {
   var rs = routinesFor(id).filter(isNeeded);
   var dec = rs.filter(function (r) { var s = musicState(r); return s === 'decision' || s === 'check'; }).length;
   if (dec) b.push(dec + ' track' + (dec > 1 ? 's are' : ' is') + ' waiting for your decision, so ' + (dec > 1 ? 'they are' : 'it is') + ' held back (Needs you tab).');
+  var clash = numberClashes(id); if (clash.length) b.push('Two routines share a running order number: ' + clash.join('; ') + '.');
   var req = Db.read('Requests').filter(function (q) { return q.comp_id === id && q.status === 'pending'; }).length;
   if (req) b.push(req + ' "Something missing?" request' + (req > 1 ? 's are' : ' is') + ' waiting (Needs you tab).');
   return b;
+}
+/* Running order numbers used by two routines in the same room (found by the chaos test, 1 Dec 2026). */
+function numberClashes(compId) {
+  var seen = {}, out = [], comp = compById(compId);
+  routinesFor(compId).filter(function (r) { return isNeeded(r) && r.ro_number; }).forEach(function (r) {
+    var k = (r.room || roomsOf(comp)[0]) + '|' + normRo(r.ro_number);
+    (seen[k] = seen[k] || []).push(r);
+  });
+  Object.keys(seen).forEach(function (k) { if (seen[k].length > 1) out.push(seen[k][0].ro_number + ' (' + seen[k].map(function (r) { var s = schoolById(r.school_id); return (s ? s.name : '') + ' - ' + r.title; }).join(' and ') + ')'); });
+  return out;
 }
 /* Anything new to send: a track not yet copied, or one that should come out. */
 function exportHasChanges(compId) {
