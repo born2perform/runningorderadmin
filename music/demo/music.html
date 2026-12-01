@@ -1546,6 +1546,8 @@ function daysBetween(a, b) { return Math.round((Date.parse(b + 'T12:00:00Z') - D
 function todayISO() { return Utilities.formatDate(nowDate(), 'Europe/London', 'yyyy-MM-dd'); }
 var DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 var MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+/* Folder names: 31 Jan 2027, never 2027-01-31. */
+function folderDate(v) { var iso = isoDate(v); if (!iso) return ''; var p = iso.split('-'); return Number(p[2]) + ' ' + MONTHS[Number(p[1]) - 1].slice(0, 3) + ' ' + p[0]; }
 function niceDate(iso) { if (!iso) return ''; var d = new Date(iso + 'T12:00:00Z'); return DAYS[d.getUTCDay()] + ' ' + d.getUTCDate() + ' ' + MONTHS[d.getUTCMonth()]; }
 
 /* The email wording. Based on the Ebbw Vale YAMM email (30 Oct 2026), which worked far better than the Solihull BCC one. */
@@ -1785,7 +1787,7 @@ function exportRun(compId, budget) {
   } finally { props().deleteProperty('EXPORTBEAT_' + compId); }
 }
 function mb(b) { return b >= 1e9 ? (b / 1e9).toFixed(2) + ' GB' : Math.round(b / 1e6) + ' MB'; }
-function exportRoot(comp) { return (props().getProperty('DROPBOX_ROOT') || '/B2P Music').replace(/\/+$/, '') + '/' + safeName(comp.name + ' ' + isoDate(comp.date)); }
+function exportRoot(comp) { return (props().getProperty('DROPBOX_ROOT') || '/B2P Music').replace(/\/+$/, '') + '/' + safeName(comp.name + ' - ' + folderDate(comp.date)); }
 function exportFolder(comp, room) { return exportRoot(comp) + '/' + safeName(room || roomsOf(comp)[0]); }
 /* A cell a spreadsheet will not run as a formula. */
 function csvCell(v) { v = str(v); if (/^[=+\-@\t\r]/.test(v)) v = "'" + v; return '"' + v.replace(/"/g, '""') + '"'; }
@@ -1837,7 +1839,7 @@ var Store = {
   sub: function (parent, name) { var it = parent.getFoldersByName(name); return it.hasNext() ? it.next() : parent.createFolder(name); },
   compFolder: function (comp) {
     if (comp.drive_folder_id) { try { return DriveApp.getFolderById(comp.drive_folder_id); } catch (e) {} }
-    var f = Store.sub(Store.root(), safeName(comp.name + ' ' + isoDate(comp.date)));
+    var f = Store.sub(Store.root(), safeName(comp.name + ' - ' + folderDate(comp.date)));
     Db.update('Comps', function (c) { return c.comp_id === comp.comp_id; }, { drive_folder_id: f.getId() });
     comp.drive_folder_id = f.getId();
     return f;

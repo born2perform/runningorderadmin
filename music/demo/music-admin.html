@@ -183,6 +183,16 @@ main{max-width:1180px}
 .btn.busy::after,.out.busy::after{content:"";position:absolute;left:50%;top:50%;width:18px;height:18px;margin:-9px 0 0 -9px;border-radius:50%;border:2.5px solid currentColor;border-color:var(--navy) transparent var(--navy) transparent;animation:spin .7s linear infinite}
 .btn.primary.busy::after{border-color:#fff transparent #fff transparent}
 @keyframes spin{to{transform:rotate(360deg)}}
+/* anything waiting on the server: a gold bar runs along the top and a pill says what is happening */
+#wait{position:fixed;left:0;right:0;top:0;z-index:50;pointer-events:none;opacity:0;transition:opacity .2s}
+#wait.on{opacity:1}
+#wait .bar{height:3px;background:linear-gradient(90deg,transparent,var(--gold),transparent);background-size:40% 100%;background-repeat:no-repeat;animation:slide 1.1s ease-in-out infinite}
+#wait .pill{position:fixed;left:50%;bottom:calc(18px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--navy);color:#fff;border-radius:999px;padding:10px 18px 10px 14px;font:600 14px var(--disp);display:flex;align-items:center;gap:10px;box-shadow:0 8px 24px rgba(20,12,110,.3);white-space:nowrap}
+#wait .pill i{width:16px;height:16px;border-radius:50%;border:2.5px solid #fff;border-right-color:transparent;animation:spin .7s linear infinite}
+@keyframes slide{0%{background-position:-40% 0}100%{background-position:140% 0}}
+main.dim{pointer-events:none}
+main.dim>*:not(.stats),main.dim .stat{opacity:.4;transition:opacity .15s}
+@media (prefers-reduced-motion:reduce){#wait .bar{animation:none;background:var(--gold)}}
 .mode.test{background:var(--amberbg);color:var(--amber)}.mode.live{background:var(--redbg);color:var(--red)}
 .preview{overflow-wrap:anywhere;border:1px solid var(--line);border-radius:12px;padding:12px;max-height:420px;overflow:auto;background:#fff}
 @media print{body[data-print] .top,body[data-print] .stats,body[data-print] .tabs,body[data-print] #demoBar,body[data-print] .noprint,body[data-print] .alertbox,body[data-print] main>#ovl>.note{display:none!important}
@@ -199,6 +209,7 @@ body[data-print="pJudges"] #pMusic,body[data-print="pMusic"] #pJudges{display:no
   <div class="band" id="band"><p class="kicker">Music admin</p><h1>Music tracker</h1></div>
 </div>
 <main id="main"></main>
+<div id="wait" aria-live="polite"><div class="bar"></div><div class="pill"><i></i><span id="waitText">Loading</span></div></div>
 <div class="toast" id="toast" hidden role="status" aria-live="polite"></div>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
   <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></symbol>
@@ -1612,6 +1623,8 @@ function daysBetween(a, b) { return Math.round((Date.parse(b + 'T12:00:00Z') - D
 function todayISO() { return Utilities.formatDate(nowDate(), 'Europe/London', 'yyyy-MM-dd'); }
 var DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 var MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+/* Folder names: 31 Jan 2027, never 2027-01-31. */
+function folderDate(v) { var iso = isoDate(v); if (!iso) return ''; var p = iso.split('-'); return Number(p[2]) + ' ' + MONTHS[Number(p[1]) - 1].slice(0, 3) + ' ' + p[0]; }
 function niceDate(iso) { if (!iso) return ''; var d = new Date(iso + 'T12:00:00Z'); return DAYS[d.getUTCDay()] + ' ' + d.getUTCDate() + ' ' + MONTHS[d.getUTCMonth()]; }
 
 /* The email wording. Based on the Ebbw Vale YAMM email (30 Oct 2026), which worked far better than the Solihull BCC one. */
@@ -1851,7 +1864,7 @@ function exportRun(compId, budget) {
   } finally { props().deleteProperty('EXPORTBEAT_' + compId); }
 }
 function mb(b) { return b >= 1e9 ? (b / 1e9).toFixed(2) + ' GB' : Math.round(b / 1e6) + ' MB'; }
-function exportRoot(comp) { return (props().getProperty('DROPBOX_ROOT') || '/B2P Music').replace(/\/+$/, '') + '/' + safeName(comp.name + ' ' + isoDate(comp.date)); }
+function exportRoot(comp) { return (props().getProperty('DROPBOX_ROOT') || '/B2P Music').replace(/\/+$/, '') + '/' + safeName(comp.name + ' - ' + folderDate(comp.date)); }
 function exportFolder(comp, room) { return exportRoot(comp) + '/' + safeName(room || roomsOf(comp)[0]); }
 /* A cell a spreadsheet will not run as a formula. */
 function csvCell(v) { v = str(v); if (/^[=+\-@\t\r]/.test(v)) v = "'" + v; return '"' + v.replace(/"/g, '""') + '"'; }
@@ -1903,7 +1916,7 @@ var Store = {
   sub: function (parent, name) { var it = parent.getFoldersByName(name); return it.hasNext() ? it.next() : parent.createFolder(name); },
   compFolder: function (comp) {
     if (comp.drive_folder_id) { try { return DriveApp.getFolderById(comp.drive_folder_id); } catch (e) {} }
-    var f = Store.sub(Store.root(), safeName(comp.name + ' ' + isoDate(comp.date)));
+    var f = Store.sub(Store.root(), safeName(comp.name + ' - ' + folderDate(comp.date)));
     Db.update('Comps', function (c) { return c.comp_id === comp.comp_id; }, { drive_folder_id: f.getId() });
     comp.drive_folder_id = f.getId();
     return f;
@@ -2483,11 +2496,18 @@ try { A.t = sessionStorage.getItem('b2p-music-staff'); A.comp = sessionStorage.g
 let lastBtn = null, lastAt = 0;
 document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('button'); if (b) { lastBtn = b; lastAt = Date.now(); } }, true);
 const rawCall = Net.call;
+let pending = 0, waitT = 0, waitMsg = '';
+function waitShow(msg) { if (msg) waitMsg = msg; const w = document.getElementById('wait'); if (!w) return; document.getElementById('waitText').textContent = waitMsg || 'Working on it'; w.classList.add('on'); }
+function waitHide() { const w = document.getElementById('wait'); if (w) w.classList.remove('on'); waitMsg = ''; const m = document.getElementById('main'); if (m) m.classList.remove('dim'); }
 Net.call = async function (...a) {
+  pending++; clearTimeout(waitT); waitT = setTimeout(() => { if (pending) waitShow(); }, waitMsg ? 0 : 250);
+  try { return await callBtn.apply(this, a); } finally { if (--pending === 0) { clearTimeout(waitT); waitHide(); } }
+};
+async function callBtn(...a) {
   const b = lastBtn && Date.now() - lastAt < 600 && document.body.contains(lastBtn) ? lastBtn : null; lastBtn = null;
   if (b) { b.classList.add('busy'); b.setAttribute('aria-busy', 'true'); }
   try { return await rawCall.apply(this, a); } finally { if (b) { b.classList.remove('busy'); b.removeAttribute('aria-busy'); } }
-};
+}
 function toast(t) { const el = $('#toast'); el.innerHTML = t; el.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => el.hidden = true, 5000); }
 async function api(action, data) {
   const r = await Net.call(Object.assign({ action: 'staff.' + action, t: A.t }, data || {}));
@@ -2557,7 +2577,7 @@ function render() {
   $('#main').innerHTML = h;
 }
 function tab(t) { A.tab = t; render(); }
-function pickComp(v) { A.comp = v; try { sessionStorage.setItem('b2p-music-comp', A.comp); } catch (x) {} refresh(); }
+function pickComp(v) { const c = A.comps.find(x => x.comp_id === v); waitShow('Opening ' + (c ? c.name : 'competition')); $('#main').classList.add('dim'); A.comp = v; try { sessionStorage.setItem('b2p-music-comp', A.comp); } catch (x) {} refresh(); }
 
 /* ---- Tracker ---- */
 function tracker() {
