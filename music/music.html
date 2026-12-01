@@ -506,8 +506,15 @@ function toast(t) { const el = $('#toast'); el.innerHTML = t; el.hidden = false;
 async function load() {
   if (!K) return fatal('This page needs the personal link from your Born2Perform email. Please open the link in that email.');
   const r = await Net.call({ action: 'school.get', k: K });
+  if (!r.ok && r.code !== 'link' && r.code !== 'closed') return retryScreen(r.error);
   if (!r.ok) { if (r.code === 'link') { try { if (localStorage.getItem('b2p-music-k') === K) localStorage.removeItem('b2p-music-k'); } catch (e) {} } return fatal(r.error, r.code === 'closed'); }
   S.data = r; render();
+}
+/* A network hiccup or server error is not a bad link: say what happened and offer Try again, keep the link. */
+function retryScreen(msg) {
+  $('#band').innerHTML = '<p class="kicker">Music upload</p><h1>We could not load your page</h1>';
+  $('#main').innerHTML = `<div class="card"><p>${esc(msg || 'We could not reach Born2Perform just now.')}</p><p class="note">Check you have signal or Wi-Fi, then try again.</p><button class="btn primary" id="again" style="width:100%;margin-top:8px">Try again</button></div>`;
+  $('#again').onclick = () => { $('#again').disabled = true; $('#again').textContent = 'Loading…'; load(); };
 }
 function fatal(msg, closed) {
   $('#band').innerHTML = '<p class="kicker">Music upload</p><h1>' + (closed ? 'Music uploads have closed' : 'Let\'s get you back in') + '</h1>';
