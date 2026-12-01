@@ -673,10 +673,11 @@ function props() { return PropertiesService.getScriptProperties(); }
 var LOCK_DEPTH = 0;
 /* Every write to the sheets happens under the script lock (Db takes it itself), so two people at once never overwrite each other.
  * Re-entrant: a function already holding the lock can call others that take it. (Review 23 Nov 2026: unlocked whole-tab writes lost records.) */
+var LOCK_WAIT = 0; // a shorter wait for writes that do not matter much (e.g. 'page last opened')
 function withLock(fn) {
   if (LOCK_DEPTH > 0) { LOCK_DEPTH++; try { return fn(); } finally { LOCK_DEPTH--; } }
   var l = LockService.getScriptLock();
-  if (!l.tryLock(28000)) throw userError('B2P\'s system is busy for a moment. Trying again.', 'retry');
+  if (!l.tryLock(LOCK_WAIT || 28000)) throw userError('B2P\'s system is busy for a moment. Trying again.', 'retry');
   LOCK_DEPTH = 1;
   try { return fn(); } finally { LOCK_DEPTH = 0; l.releaseLock(); }
 }
@@ -818,7 +819,8 @@ function unfinishedFor(r) {
 function schoolPage(L) {
   unfinishedFor.cache = null;
   var rows = sortRoutines(routinesFor(L.comp.comp_id, L.school.school_id).filter(function (r) { return r.status !== 'withdrawn' || r.source === 'school'; }));
-  try { Db.update('Links', function (r) { return r.link_id === L.link.link_id; }, { last_opened_at: nowIso() }); } catch (e) {}
+  // 'Last opened' is only for the staff page, so never make a school wait for it.
+  LOCK_WAIT = 3000; try { Db.update('Links', function (r) { return r.link_id === L.link.link_id; }, { last_opened_at: nowIso() }); } catch (e) {} finally { LOCK_WAIT = 0; }
   var reqs = Db.read('Requests').filter(function (q) { return q.comp_id === L.comp.comp_id && q.school_id === L.school.school_id; });
   return { comp: publicComp(L.comp), school: { name: L.school.name, contact_name: firstName(L.school.contact_name) },
     routines: rows.map(function (r) { var o = publicRoutine(r, false); if (unfinishedFor(r)) o.unfinished = true; return o; }),
@@ -2537,7 +2539,11 @@ function toast(t) { const el = $('#toast'); el.innerHTML = t; el.hidden = false;
 
 async function load() {
   if (!K) return fatal('This page needs the personal link from your Born2Perform email. Please open the link in that email.');
-  const r = await Net.call({ action: 'school.get', k: K });
+  // Google can be slow to wake up: say so after a few seconds, wait up to 90 s, and try once more by itself.
+  const slow = setTimeout(() => { const m = $('#main'); if (m && !S.data) m.insertAdjacentHTML('afterbegin', '<p class="note" id="slowNote" style="text-align:center">Still loading. This can take a little while the first time.</p>'); }, 6000);
+  let r = await Net.call({ action: 'school.get', k: K }, 90000);
+  if (!r.ok && (r.code === 'net' || r.code === 'retry')) r = await Net.call({ action: 'school.get', k: K }, 90000);
+  clearTimeout(slow); const sn = $('#slowNote'); if (sn) sn.remove();
   if (!r.ok && r.code !== 'link' && r.code !== 'closed') return retryScreen(r.error);
   if (!r.ok) { if (r.code === 'link') { try { if (localStorage.getItem('b2p-music-k') === K) localStorage.removeItem('b2p-music-k'); } catch (e) {} } return fatal(r.error, r.code === 'closed'); }
   S.data = r; render();
