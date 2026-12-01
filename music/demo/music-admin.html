@@ -681,6 +681,7 @@ function route(req) {
       case 'school.note': return schoolNote(L, req);
     }
   }
+  if (a === 'link.resend') return resendLink(req.email);
   if (a === 'staff.requestCode') return staffRequestCode(req.email);
   if (a === 'staff.verifyCode') return staffVerifyCode(req.email, req.code);
   if (a.indexOf('staff.') === 0) {
@@ -760,6 +761,30 @@ function linkFor(k) {
   if (/closed/i.test(str(comp.status)) || (d && daysBetween(d, todayISO()) > CFG.LINK_DAYS_AFTER))
     throw userError('Music uploads for ' + comp.name + ' have closed. If you need anything, email info@born2performevents.co.uk.', 'closed');
   return { link: row, school: school, comp: comp };
+}
+
+/* "Email me my link": for a school whose page will not open (a phone reloaded it, or they lost the email).
+ * Only re-sends links that already exist, only to the school's own address on file, and always gives the same answer,
+ * so it never says whether an address is known. At most 3 a day per address. */
+function resendLink(raw) {
+  var email = str(raw).toLowerCase(), same = { sent: true };
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw userError('Please type the email address we use for your school.');
+  var c = CacheService.getScriptCache(), key = 'relink:' + email, n = Number(c.get(key) || 0);
+  if (n >= 3) { log(email, '', '', '', 'link resend held back (3 a day)', '', '', ''); return same; }
+  c.put(key, String(n + 1), 21600);
+  var schools = Db.read('Schools').filter(function (sc) { return isTrue(sc.active, true) && [sc.email, sc.cc_email].some(function (e) { return str(e).toLowerCase() === email; }); });
+  var sent = 0;
+  schools.forEach(function (sc) {
+    Db.read('Links').filter(function (l) { return l.school_id === sc.school_id && !l.revoked_at; }).forEach(function (l) {
+      var comp = compById(l.comp_id); if (!comp) return;
+      var d = isoDate(comp.date);
+      if (/closed/i.test(str(comp.status)) || (d && daysBetween(d, todayISO()) > CFG.LINK_DAYS_AFTER)) return;
+      try { if (sendMail('link resend', comp, sc, Object.assign(Mails.relink(comp, sc, l), { to: email }))) sent++; }
+      catch (e) { log('system', comp.comp_id, sc.school_id, '', 'link resend failed', '', '', String(e.userMessage || e.message)); }
+    });
+  });
+  log(email, '', '', '', 'link resend asked for', '', '', sent ? sent + ' sent' : 'none sent: no open music page for this address');
+  return same;
 }
 
 function ensureLink(compId, schoolId) {
@@ -1721,6 +1746,11 @@ var Mails = (function () {
         hi(school) + '<p>You started sending music for ' + compLine(comp) + ', but it stopped before it finished, so we have <b>not</b> got it yet:</p>' + list(rs, false) +
         '<p>This usually happens when the page is closed or the phone locks while it is still sending. Please open your music page and choose the track again.</p>' +
         '<p><b>Keep the page open until it says Received.</b> Big files can take a few minutes.</p>' + button(pageUrl(link), 'Upload your music'), school, rs.map(function (r) { return r.title; }).join('; '));
+    },
+    relink: function (comp, school, link) {
+      setMany(comp);
+      return finish('Your music upload link: ' + comp.name, hi(school) + '<p>Here is your music upload page for ' + compLine(comp) + ', as you asked.</p>' +
+        button(pageUrl(link), 'Open your music page') + '<p>If you did not ask for this, you can ignore it.</p>', school, 'link resent');
     },
     rejected: function (comp, school, r, note) {
       var link = ensureLink(comp.comp_id, school.school_id);

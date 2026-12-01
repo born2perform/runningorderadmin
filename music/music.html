@@ -489,13 +489,14 @@ async function sendTrack(base, prefix, routineId, file, secs, note, onProgress) 
 })();
 
 /* ===== B2P music: the school's page =====
- * The key is in the link (?k=...). It is kept in this tab only (sessionStorage) and taken out of the address bar,
- * so it is not left in the history on a shared computer. Nothing else is stored in the browser. */
+ * The key is in the link (?k=...). It stays in the address bar, so a phone that reloads the tab after a while
+ * (iPhones do this) still opens the page, and it is also remembered on this device as a backup.
+ * The key only opens this school's music page for one competition; it is the same link that is in their email. */
 const $ = s => document.querySelector(s);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const ic = n => `<svg class="ic"><use href="#i-${n}"/></svg>`;
 let K = new URLSearchParams(location.search).get('k');
-try { if (K) { sessionStorage.setItem('b2p-music-k', K); history.replaceState(null, '', location.pathname); } else K = sessionStorage.getItem('b2p-music-k'); } catch (e) {}
+try { if (K) localStorage.setItem('b2p-music-k', K); else { K = localStorage.getItem('b2p-music-k') || sessionStorage.getItem('b2p-music-k'); if (K) history.replaceState(null, '', location.pathname + '?k=' + encodeURIComponent(K)); } } catch (e) {}
 const S = { data: null, busy: {}, queue: [], pending: {}, open: {} };
 const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'], MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 const nice = iso => { if (!iso) return ''; const d = new Date(iso + 'T12:00:00Z'); return DAYS[d.getUTCDay()] + ' ' + d.getUTCDate() + ' ' + MONTHS[d.getUTCMonth()]; };
@@ -505,12 +506,25 @@ function toast(t) { const el = $('#toast'); el.innerHTML = t; el.hidden = false;
 async function load() {
   if (!K) return fatal('This page needs the personal link from your Born2Perform email. Please open the link in that email.');
   const r = await Net.call({ action: 'school.get', k: K });
-  if (!r.ok) return fatal(r.error);
+  if (!r.ok) { if (r.code === 'link') { try { if (localStorage.getItem('b2p-music-k') === K) localStorage.removeItem('b2p-music-k'); } catch (e) {} } return fatal(r.error, r.code === 'closed'); }
   S.data = r; render();
 }
-function fatal(msg) {
-  $('#band').innerHTML = '<p class="kicker">Music upload</p><h1>We could not open your music page</h1>';
-  $('#main').innerHTML = `<div class="card"><p>${esc(msg)}</p><p class="note">If it keeps happening, email <a href="mailto:info@born2performevents.co.uk">info@born2performevents.co.uk</a> and we will send you a new link.</p></div>`;
+function fatal(msg, closed) {
+  $('#band').innerHTML = '<p class="kicker">Music upload</p><h1>' + (closed ? 'Music uploads have closed' : 'Let\'s get you back in') + '</h1>';
+  if (closed) { $('#main').innerHTML = `<div class="card"><p>${esc(msg)}</p></div>`; return; }
+  $('#main').innerHTML = `<div class="card"><h3>Email me my link</h3><p class="note">${K ? 'That link is not working any more.' : 'This page opens from the personal link in your Born2Perform email.'} Type your school's email address and we will send the link again straight away.</p>
+    <label for="em">Your school's email address</label><input id="em" type="email" inputmode="email" autocomplete="email" autocapitalize="off" spellcheck="false">
+    <button class="btn primary" id="go" style="width:100%;margin-top:12px">Email me my link</button>
+    <p class="note" style="margin-top:16px">Or open the newest music email from Born2Perform and press the button in it. Stuck? Email <a href="mailto:info@born2performevents.co.uk">info@born2performevents.co.uk</a>.</p></div>`;
+  const go = $('#go'), em = $('#em');
+  em.addEventListener('keydown', e => { if (e.key === 'Enter') go.click(); });
+  go.onclick = async () => {
+    const v = em.value.trim(); if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v)) return toast('Please type your school\'s email address.');
+    go.disabled = true; go.textContent = 'Sending…';
+    const r = await Net.call({ action: 'link.resend', email: v });
+    if (!r.ok) { go.disabled = false; go.textContent = 'Email me my link'; return toast(esc(r.error)); }
+    $('#main').innerHTML = `<div class="card"><h3>Check your email</h3><p>If <b>${esc(v)}</b> is the address we have for your school, your link is on its way. It can take a minute, and may land in spam.</p><p class="note">Nothing yet? Try your other school email address, or email <a href="mailto:info@born2performevents.co.uk">info@born2performevents.co.uk</a>.</p></div>`;
+  };
 }
 
 const KIND = r => r.kind === 'team' ? 'Team' : 'Spotlight';

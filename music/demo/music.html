@@ -627,6 +627,7 @@ function route(req) {
       case 'school.note': return schoolNote(L, req);
     }
   }
+  if (a === 'link.resend') return resendLink(req.email);
   if (a === 'staff.requestCode') return staffRequestCode(req.email);
   if (a === 'staff.verifyCode') return staffVerifyCode(req.email, req.code);
   if (a.indexOf('staff.') === 0) {
@@ -706,6 +707,30 @@ function linkFor(k) {
   if (/closed/i.test(str(comp.status)) || (d && daysBetween(d, todayISO()) > CFG.LINK_DAYS_AFTER))
     throw userError('Music uploads for ' + comp.name + ' have closed. If you need anything, email info@born2performevents.co.uk.', 'closed');
   return { link: row, school: school, comp: comp };
+}
+
+/* "Email me my link": for a school whose page will not open (a phone reloaded it, or they lost the email).
+ * Only re-sends links that already exist, only to the school's own address on file, and always gives the same answer,
+ * so it never says whether an address is known. At most 3 a day per address. */
+function resendLink(raw) {
+  var email = str(raw).toLowerCase(), same = { sent: true };
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw userError('Please type the email address we use for your school.');
+  var c = CacheService.getScriptCache(), key = 'relink:' + email, n = Number(c.get(key) || 0);
+  if (n >= 3) { log(email, '', '', '', 'link resend held back (3 a day)', '', '', ''); return same; }
+  c.put(key, String(n + 1), 21600);
+  var schools = Db.read('Schools').filter(function (sc) { return isTrue(sc.active, true) && [sc.email, sc.cc_email].some(function (e) { return str(e).toLowerCase() === email; }); });
+  var sent = 0;
+  schools.forEach(function (sc) {
+    Db.read('Links').filter(function (l) { return l.school_id === sc.school_id && !l.revoked_at; }).forEach(function (l) {
+      var comp = compById(l.comp_id); if (!comp) return;
+      var d = isoDate(comp.date);
+      if (/closed/i.test(str(comp.status)) || (d && daysBetween(d, todayISO()) > CFG.LINK_DAYS_AFTER)) return;
+      try { if (sendMail('link resend', comp, sc, Object.assign(Mails.relink(comp, sc, l), { to: email }))) sent++; }
+      catch (e) { log('system', comp.comp_id, sc.school_id, '', 'link resend failed', '', '', String(e.userMessage || e.message)); }
+    });
+  });
+  log(email, '', '', '', 'link resend asked for', '', '', sent ? sent + ' sent' : 'none sent: no open music page for this address');
+  return same;
 }
 
 function ensureLink(compId, schoolId) {
@@ -1668,6 +1693,11 @@ var Mails = (function () {
         '<p>This usually happens when the page is closed or the phone locks while it is still sending. Please open your music page and choose the track again.</p>' +
         '<p><b>Keep the page open until it says Received.</b> Big files can take a few minutes.</p>' + button(pageUrl(link), 'Upload your music'), school, rs.map(function (r) { return r.title; }).join('; '));
     },
+    relink: function (comp, school, link) {
+      setMany(comp);
+      return finish('Your music upload link: ' + comp.name, hi(school) + '<p>Here is your music upload page for ' + compLine(comp) + ', as you asked.</p>' +
+        button(pageUrl(link), 'Open your music page') + '<p>If you did not ask for this, you can ignore it.</p>', school, 'link resent');
+    },
     rejected: function (comp, school, r, note) {
       var link = ensureLink(comp.comp_id, school.school_id);
       return finish('Please send a new track: ' + r.title, hi(school) + '<p>We have listened to your track for <b>' + esc(r.title) + '</b> (' + compLine(comp) + ') and need a new one, please.</p>' +
@@ -2491,13 +2521,14 @@ async function sendTrack(base, prefix, routineId, file, secs, note, onProgress) 
 })();
 
 /* ===== B2P music: the school's page =====
- * The key is in the link (?k=...). It is kept in this tab only (sessionStorage) and taken out of the address bar,
- * so it is not left in the history on a shared computer. Nothing else is stored in the browser. */
+ * The key is in the link (?k=...). It stays in the address bar, so a phone that reloads the tab after a while
+ * (iPhones do this) still opens the page, and it is also remembered on this device as a backup.
+ * The key only opens this school's music page for one competition; it is the same link that is in their email. */
 const $ = s => document.querySelector(s);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const ic = n => `<svg class="ic"><use href="#i-${n}"/></svg>`;
 let K = new URLSearchParams(location.search).get('k');
-try { if (K) { sessionStorage.setItem('b2p-music-k', K); history.replaceState(null, '', location.pathname); } else K = sessionStorage.getItem('b2p-music-k'); } catch (e) {}
+try { if (K) localStorage.setItem('b2p-music-k', K); else { K = localStorage.getItem('b2p-music-k') || sessionStorage.getItem('b2p-music-k'); if (K) history.replaceState(null, '', location.pathname + '?k=' + encodeURIComponent(K)); } } catch (e) {}
 const S = { data: null, busy: {}, queue: [], pending: {}, open: {} };
 const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'], MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 const nice = iso => { if (!iso) return ''; const d = new Date(iso + 'T12:00:00Z'); return DAYS[d.getUTCDay()] + ' ' + d.getUTCDate() + ' ' + MONTHS[d.getUTCMonth()]; };
@@ -2507,12 +2538,25 @@ function toast(t) { const el = $('#toast'); el.innerHTML = t; el.hidden = false;
 async function load() {
   if (!K) return fatal('This page needs the personal link from your Born2Perform email. Please open the link in that email.');
   const r = await Net.call({ action: 'school.get', k: K });
-  if (!r.ok) return fatal(r.error);
+  if (!r.ok) { if (r.code === 'link') { try { if (localStorage.getItem('b2p-music-k') === K) localStorage.removeItem('b2p-music-k'); } catch (e) {} } return fatal(r.error, r.code === 'closed'); }
   S.data = r; render();
 }
-function fatal(msg) {
-  $('#band').innerHTML = '<p class="kicker">Music upload</p><h1>We could not open your music page</h1>';
-  $('#main').innerHTML = `<div class="card"><p>${esc(msg)}</p><p class="note">If it keeps happening, email <a href="mailto:info@born2performevents.co.uk">info@born2performevents.co.uk</a> and we will send you a new link.</p></div>`;
+function fatal(msg, closed) {
+  $('#band').innerHTML = '<p class="kicker">Music upload</p><h1>' + (closed ? 'Music uploads have closed' : 'Let\'s get you back in') + '</h1>';
+  if (closed) { $('#main').innerHTML = `<div class="card"><p>${esc(msg)}</p></div>`; return; }
+  $('#main').innerHTML = `<div class="card"><h3>Email me my link</h3><p class="note">${K ? 'That link is not working any more.' : 'This page opens from the personal link in your Born2Perform email.'} Type your school's email address and we will send the link again straight away.</p>
+    <label for="em">Your school's email address</label><input id="em" type="email" inputmode="email" autocomplete="email" autocapitalize="off" spellcheck="false">
+    <button class="btn primary" id="go" style="width:100%;margin-top:12px">Email me my link</button>
+    <p class="note" style="margin-top:16px">Or open the newest music email from Born2Perform and press the button in it. Stuck? Email <a href="mailto:info@born2performevents.co.uk">info@born2performevents.co.uk</a>.</p></div>`;
+  const go = $('#go'), em = $('#em');
+  em.addEventListener('keydown', e => { if (e.key === 'Enter') go.click(); });
+  go.onclick = async () => {
+    const v = em.value.trim(); if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v)) return toast('Please type your school\'s email address.');
+    go.disabled = true; go.textContent = 'Sending…';
+    const r = await Net.call({ action: 'link.resend', email: v });
+    if (!r.ok) { go.disabled = false; go.textContent = 'Email me my link'; return toast(esc(r.error)); }
+    $('#main').innerHTML = `<div class="card"><h3>Check your email</h3><p>If <b>${esc(v)}</b> is the address we have for your school, your link is on its way. It can take a minute, and may land in spam.</p><p class="note">Nothing yet? Try your other school email address, or email <a href="mailto:info@born2performevents.co.uk">info@born2performevents.co.uk</a>.</p></div>`;
+  };
 }
 
 const KIND = r => r.kind === 'team' ? 'Team' : 'Spotlight';
