@@ -1078,6 +1078,9 @@ function staffRequestCode(raw) {
 function staffVerifyCode(raw, rawCode) {
   var email = normEmail(raw), code = str(rawCode).replace(/\D/g, ''), cache = CacheService.getScriptCache(), key = 'code:' + email;
   var held = cache.get(key);
+  // The same right code sent twice (a phone that fills it in and a press of Sign in): the second gets the same answer, not an error
+  var again = code && cache.get('used:' + email + ':' + code);
+  if (!held && again && cache.get('staff:' + again)) return { t: again, email: email };
   if (!held) throw userError('That code has run out. Please ask for a new one.');
   held = JSON.parse(held);
   var badKey = 'bad:' + todayISO() + email, bad = Number(cache.get(badKey) || 0);
@@ -1090,6 +1093,7 @@ function staffVerifyCode(raw, rawCode) {
   cache.remove(key);
   var t = (Utilities.getUuid() + Utilities.getUuid()).replace(/-/g, '');
   cache.put('staff:' + t, JSON.stringify({ e: email, x: nowDate().getTime() + CFG.STAFF_SESSION_HOURS * 36e5 }), 21600);
+  cache.put('used:' + email + ':' + code, t, 120);
   return { t: t, email: email };
 }
 function staffFor(t) {

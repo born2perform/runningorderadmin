@@ -690,6 +690,7 @@ function signIn(step, email) {
       const go = $('#go'); go.classList.add('busy'); go.setAttribute('aria-busy', 'true');
       const r = await Net.call({ action: 'staff.verifyCode', email, code: $('#code').value.replace(/\D/g, '') });
       signIn.going = false;
+      if (!r.ok && A.t) return;   // already signed in by an earlier try: never show an error for this one
       if (!r.ok) { go.classList.remove('busy'); go.removeAttribute('aria-busy'); return toast(esc(r.error)); }
       A.t = r.t; try { sessionStorage.setItem('b2p-music-staff', r.t); } catch (e) {}
       $('#toast').hidden = true;
