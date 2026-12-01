@@ -1688,6 +1688,7 @@ function dailyMusic() {
   try { ensureHourly(); } catch (e) {}
   Db.read('Comps').forEach(function (comp) {
     if (/closed|done/i.test(str(comp.status))) return;
+    try { exportAlerts(comp, today); } catch (e) { log('system', comp.comp_id, '', '', 'export alert failed', '', '', String(e.userMessage || e.message)); }
     var asked = Db.read('Links').some(function (l) { return l.comp_id === comp.comp_id && l.request_sent_at; });
     if (!asked) return;
     var dl = deadlineOf(comp);
@@ -1841,6 +1842,25 @@ var Mails = (function () {
     staffText: function (comp, subject, line) {
       var body = '<p style="font-size:18px;color:#b3261e"><b>' + esc(subject) + '</b></p><p>' + esc(line) + '</p>';
       return { to: staffTo(), subject: '[B2P music] ' + subject, html: body, text: text(body) };
+    },
+    exportBlocked: function (comp, b, days) {
+      var admin = staffPageUrl(comp.comp_id, 'export');
+      var body = '<p style="font-size:18px;color:#b3261e"><b>' + esc(comp.name) + ' is in ' + days + ' day' + (days > 1 ? 's' : '') + ': the music is not ready for the music team yet.</b></p><p>What is stopping it:</p><ul>' +
+        b.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul><p>Once these are sorted, the music goes to Dropbox by itself overnight (or press Export to send it now).</p>' +
+        (admin ? '<p style="margin:18px 0"><a href="' + esc(admin) + '" style="background:' + NAVY + ';color:#fff;font-weight:bold;text-decoration:none;padding:12px 22px;border-radius:10px;display:inline-block">Open the music admin page</a></p>' : '');
+      return { to: staffTo(), subject: '[B2P music] ' + comp.name + ' in ' + days + ' day' + (days > 1 ? 's' : '') + ': ' + b.length + ' thing' + (b.length > 1 ? 's' : '') + ' stopping the music export', html: body, text: text(body) };
+    },
+    exportSummary: function (comp, x) {
+      var admin = staffPageUrl(comp.comp_id, 'export'), li = function (a) { return '<ul>' + a.map(function (v) { return '<li>' + esc(v) + '</li>'; }).join('') + '</ul>'; };
+      var body = '<p style="font-size:18px"><b>' + esc(comp.name) + ' is in 2 days. This is what the music team will have.</b></p>' +
+        '<p>' + Object.keys(x.byRoom).map(function (r) { return '<b>' + esc(r) + ':</b> ' + x.byRoom[r].ready + ' of ' + x.byRoom[r].total + ' tracks ready'; }).join('<br>') + '<br>Last sent to Dropbox and Drive: ' + (x.exported_at ? esc(niceDate(x.exported_at.slice(0, 10))) + ' ' + esc(x.exported_at.slice(11, 16)) : '<b>never</b>') + '</p>' +
+        (x.missing.length ? '<p style="color:#b3261e"><b>Still no music (' + x.missing.length + '):</b></p>' + li(x.missing) : '<p style="color:#1e7a46"><b>Every routine has music.</b></p>') +
+        (x.held.length ? '<p style="color:#8a5a00"><b>Held back (' + x.held.length + '):</b></p>' + li(x.held) : '') +
+        (x.over.length ? '<p><b>Over the limit but allowed (' + x.over.length + '):</b></p>' + li(x.over) : '') +
+        (x.blockers.length ? '<p style="color:#b3261e"><b>Still to sort:</b></p>' + li(x.blockers) : '') +
+        '<p>Remember the backups for the day: music laptop offline, USB stick, and a second device.</p>' +
+        (admin ? '<p style="margin:18px 0"><a href="' + esc(admin) + '" style="background:' + NAVY + ';color:#fff;font-weight:bold;text-decoration:none;padding:12px 22px;border-radius:10px;display:inline-block">Open the music admin page</a></p>' : '');
+      return { to: staffTo(), subject: '[B2P music] ' + comp.name + ' in 2 days: music summary' + (x.missing.length ? ' (' + x.missing.length + ' still missing)' : ''), html: body, text: text(body) };
     },
     staffMissing: function (comp, b) {
       var body = '<p style="font-size:18px"><b>Music deadline passed for ' + esc(comp.name) + '.</b></p>' + (b.length ? '<p>Still missing:</p><ul>' + b.map(function (x) {
@@ -2329,9 +2349,75 @@ function installTriggers() {
   ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === 'dailyMusic' || t.getHandlerFunction() === 'unfinishedUploads') ScriptApp.deleteTrigger(t); });
   ScriptApp.newTrigger('dailyMusic').timeBased().everyDays(1).atHour(9).inTimezone('Europe/London').create();
   ScriptApp.newTrigger('unfinishedUploads').timeBased().everyHours(1).create();
+  ensureHourly();
 }
 function ensureHourly() {
-  if (!ScriptApp.getProjectTriggers().some(function (t) { return t.getHandlerFunction() === 'unfinishedUploads'; })) ScriptApp.newTrigger('unfinishedUploads').timeBased().everyHours(1).create();
+  var have = ScriptApp.getProjectTriggers().map(function (t) { return t.getHandlerFunction(); });
+  if (have.indexOf('unfinishedUploads') < 0) ScriptApp.newTrigger('unfinishedUploads').timeBased().everyHours(1).create();
+  if (have.indexOf('nightlyExport') < 0) ScriptApp.newTrigger('nightlyExport').timeBased().everyDays(1).atHour(2).inTimezone('Europe/London').create();
+}
+
+/* ===================== Export by itself, and saying what is stopping it ===================== */
+
+/* What stops the export (or would leave the music team short). [] = nothing. */
+function exportBlockers(comp) {
+  var b = [], id = comp.comp_id;
+  if (!comp.ro_imported_at) b.push('Tim\'s running order has not been imported yet (Running order tab).');
+  else {
+    var waiting = roomsWaiting(comp); if (waiting.length) b.push('The running order for ' + waiting.join(' and ') + ' has not been imported yet.');
+    var mm = openMismatches(id).length; if (mm) b.push(mm + ' running order mismatch' + (mm > 1 ? 'es are' : ' is') + ' not ticked off (Running order tab).');
+  }
+  var rs = routinesFor(id).filter(isNeeded);
+  var dec = rs.filter(function (r) { var s = musicState(r); return s === 'decision' || s === 'check'; }).length;
+  if (dec) b.push(dec + ' track' + (dec > 1 ? 's are' : ' is') + ' waiting for your decision, so ' + (dec > 1 ? 'they are' : 'it is') + ' held back (Needs you tab).');
+  var req = Db.read('Requests').filter(function (q) { return q.comp_id === id && q.status === 'pending'; }).length;
+  if (req) b.push(req + ' "Something missing?" request' + (req > 1 ? 's are' : ' is') + ' waiting (Needs you tab).');
+  return b;
+}
+/* Anything new to send: a track not yet copied, or one that should come out. */
+function exportHasChanges(compId) {
+  var plan = exportPlan(compId), dbx = Dbx.ready();
+  if (plan.gone.length) return true;
+  return plan.go.some(function (r) { return r.drive_export_src !== r.file_id || !r.drive_export_id || (dbx && r.exported_file_id !== r.file_id); });
+}
+/* 2am every night: once the running order is in and ticked off, send whatever has changed. Nobody has to remember the button. */
+function nightlyExport() {
+  var today = todayISO();
+  Db.read('Comps').forEach(function (comp) {
+    if (/closed|done/i.test(str(comp.status))) return;
+    var d = isoDate(comp.date); if (d && daysBetween(today, d) < -1) return;
+    if (!comp.ro_imported_at || roomsWaiting(comp).length || openMismatches(comp.comp_id).length || exportBusy(comp.comp_id)) return;
+    try { if (exportHasChanges(comp.comp_id)) exportStart('automatic (nightly)', comp.comp_id, false); }
+    catch (e) { log('system', comp.comp_id, '', '', 'nightly export did not run', '', '', String(e.userMessage || e.message)); }
+  });
+}
+/* From 10 days before a competition: tell B2P what is stopping the music being ready (10, 7, 5, 3, 2 and 1 days before),
+ * and 2 days before, a summary of exactly what the music team will have. Called from dailyMusic. */
+function exportAlerts(comp, today) {
+  var d = isoDate(comp.date); if (!d) return;
+  var days = daysBetween(today, d);
+  if ([10, 7, 5, 3, 2, 1].indexOf(days) >= 0) {
+    var b = exportBlockers(comp);
+    if (b.length) { var key = 'blk:' + comp.comp_id + ':' + today, c = CacheService.getScriptCache();
+      if (!c.get(key)) { c.put(key, '1', 82800); sendMail('staff export blocked', comp, null, Mails.exportBlocked(comp, b, days)); } }
+  }
+  if (days === 2) { var k2 = 'sum:' + comp.comp_id + ':' + today, c2 = CacheService.getScriptCache();
+    if (!c2.get(k2)) { c2.put(k2, '1', 82800); sendMail('staff export summary', comp, null, Mails.exportSummary(comp, exportSummaryData(comp))); } }
+}
+function exportSummaryData(comp) {
+  var rs = sortRoutines(routinesFor(comp.comp_id).filter(isNeeded)), schools = Db.read('Schools');
+  var byRoom = {}; roomsOf(comp).forEach(function (r) { byRoom[r] = { ready: 0, total: 0 }; });
+  var missing = [], held = [], over = [];
+  rs.forEach(function (r) {
+    var room = r.room || roomsOf(comp)[0], st = musicState(r), nm = (r.ro_number ? r.ro_number + '. ' : '') + nameOfSchool(schools, r.school_id) + ' - ' + r.title;
+    if (byRoom[room]) byRoom[room].total++;
+    if (st === 'done' && r.drive_export_src === r.file_id) byRoom[room] && byRoom[room].ready++;
+    if (st === 'missing' || st === 'redo') missing.push(nm);
+    else if (st === 'decision' || st === 'check') held.push(nm);
+    else if (st === 'done' && r.drive_export_src !== r.file_id) held.push(nm + ' (not exported yet)');
+    if (r.length_check === 'over' && r.decision === 'accepted') over.push(nm + ' (' + (JUDGING[r.judging] || r.judging || 'in full') + ')');
+  });
+  return { byRoom: byRoom, missing: missing, held: held, over: over, exported_at: isoTime(comp.exported_at), blockers: exportBlockers(comp) };
 }
 
 /* Every hour: a school that started sending a track and left before it finished (closed the page, locked the phone)

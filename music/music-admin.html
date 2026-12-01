@@ -141,6 +141,15 @@ main{max-width:1180px}
 .shead .sl{display:block;margin-top:1px}
 .tabs button{flex:none;white-space:nowrap;scroll-snap-align:start;border-radius:999px;padding:7px 14px;background:#fff;border:0;box-shadow:0 1px 3px rgba(20,12,110,.08);font:600 14px inherit;cursor:pointer;color:var(--navy)}
 .tabs button.on{background:var(--navy);color:#fff}
+.tabs button.act{background:#fff;color:var(--navy);box-shadow:inset 0 0 0 2px var(--gold),0 1px 3px rgba(20,12,110,.08);display:inline-flex;align-items:center;gap:6px}
+.tabs button.act.on{background:var(--gold);color:var(--ink);box-shadow:none}
+.upi{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:#b9bccb}.dot.good{background:#22a061}.dot.warn{background:#e8a200}.dot.bad{background:var(--red)}
+.tabs.more-r{-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 44px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 44px),transparent)}
+.tabs.more-l.more-r{-webkit-mask-image:linear-gradient(90deg,transparent,#000 28px,#000 calc(100% - 44px),transparent);mask-image:linear-gradient(90deg,transparent,#000 28px,#000 calc(100% - 44px),transparent)}
+.tabs.more-l:not(.more-r){-webkit-mask-image:linear-gradient(90deg,transparent,#000 28px);mask-image:linear-gradient(90deg,transparent,#000 28px)}
+.sync{display:inline-flex;align-items:center;gap:5px;border:0;border-radius:999px;padding:3px 10px;font:600 13px inherit;cursor:pointer;background:rgba(255,255,255,.14);color:#fff}
+.sync.good{background:rgba(34,160,97,.28)}.sync.warn{background:rgba(232,162,0,.3)}.sync.bad{background:rgba(220,60,50,.4)}
 .tabs button .n{background:var(--red);color:#fff;border-radius:999px;padding:0 7px;margin-left:5px;font-size:12px}
 .srow{background:#fff;border-radius:16px;box-shadow:var(--shadow);margin-bottom:8px}
 .shead{display:grid;grid-template-columns:1fr auto;gap:6px 12px;padding:12px 14px;cursor:pointer;align-items:center}
@@ -726,25 +735,43 @@ async function refresh() {
 function counts() {
   const o = A.ov, rs = o.schools.flatMap(s => s.routines);
   return { schools: o.schools.length, complete: o.schools.filter(s => s.needed && !s.missing).length, needed: o.schools.reduce((a, s) => a + s.needed, 0), done: o.schools.reduce((a, s) => a + s.done, 0),
-    decide: rs.filter(r => r.state === 'decision' || r.state === 'check').length, requests: o.requests.length, mm: o.mismatches.filter(m => !m.resolved).length, stale: rs.filter(r => r.export_stale).length };
+    decide: rs.filter(r => r.state === 'decision' || r.state === 'check').length, requests: o.requests.length, mm: o.mismatches.filter(m => !m.resolved).length, stale: rs.filter(r => r.export_stale).length,
+    unsent: rs.filter(r => r.state === 'done' && r.ro_number && !r.exported_at && r.status === 'required').length };
+}
+/* Where the music stands with Dropbox, in one word and a colour: shown in the header and on the Dropbox tab, so nobody has to find the tab to know. */
+function syncState(o, n) {
+  if (!o.running_order) return { c: 'wait', t: 'Waiting for running order', s: 'Dropbox: waiting for running order' };
+  if (n.mm) return { c: 'bad', t: 'Blocked', s: 'Dropbox: blocked (' + n.mm + ' to tick)' };
+  const todo = n.stale + n.unsent;
+  if (todo) return { c: 'warn', t: todo + ' to send', s: 'Dropbox: ' + todo + ' to send tonight' };
+  return o.comp.exported_at ? { c: 'good', t: 'Up to date', s: 'Dropbox up to date' } : { c: 'wait', t: 'Nothing yet', s: 'Dropbox: nothing to send yet' };
 }
 function render() {
-  const o = A.ov, c = o.comp, n = counts();
+  const o = A.ov, c = o.comp, n = counts(), sync = syncState(o, n);
   const many = A.comps.length > 1;
   $('#band').innerHTML = `<p class="kicker">Music admin</p><h1><span class="pick">${esc(c.name)}${many ? `<span class="chev"><svg viewBox="0 0 16 16"><path d="M4 6l4 4 4-4"/></svg></span><select aria-label="Choose a competition" onchange="pickComp(this.value)">${A.comps.map(x => `<option value="${esc(x.comp_id)}"${x.comp_id === A.comp ? ' selected' : ''}>${esc(x.name)}, ${esc(nd(x.date))}</option>`).join('')}</select>` : ''}</span></h1>
-    <div class="meta"><span>${esc(nd(c.date))}</span><span>Music by <b>${c.music_deadline ? esc(nd(c.music_deadline)) : 'no deadline set'}</b></span><span>${c.request_sent_at ? 'Request sent ' + esc(nd(c.request_sent_at)) : 'Request not sent'}</span><span class="mode ${o.send_mode}" title="${o.send_mode === 'live' ? 'Emails go to schools' : 'Emails come to us, not schools'}">${o.send_mode === 'live' ? 'Live' : 'Test mode'}</span></div>`;
+    <div class="meta"><span>${esc(nd(c.date))}</span><span>Music by <b>${c.music_deadline ? esc(nd(c.music_deadline)) : 'no deadline set'}</b></span><span>${c.request_sent_at ? 'Request sent ' + esc(nd(c.request_sent_at)) : 'Request not sent'}</span><button class="sync ${sync.c}" onclick="tab('export')" title="Open the Dropbox tab">${UPI}${esc(sync.s)}</button><span class="mode ${o.send_mode}" title="${o.send_mode === 'live' ? 'Emails go to schools' : 'Emails come to us, not schools'}">${o.send_mode === 'live' ? 'Live' : 'Test mode'}</span></div>`;
   const need = n.decide + n.requests;
   let h = `<div class="stats">
     <button class="stat${n.schools && n.complete === n.schools ? ' good' : ''}" onclick="tab('tracker')"><b>${n.complete}/${n.schools}</b>Schools done</button>
     <button class="stat${n.needed && n.done === n.needed ? ' good' : ''}" onclick="tab('tracker')"><b>${n.done}/${n.needed}</b>Tracks in</button>
     <button class="stat${need ? ' alarm' : ''}" onclick="tab('needs')"><b>${need}</b>Need you</button>
     <button class="stat${n.mm ? ' alarm' : ''}" onclick="tab('ro')"><b>${o.running_order ? n.mm : '&ndash;'}</b>${o.running_order ? 'To tick' : 'Running order'}</button></div>
-    <div class="tabs">${[['tracker', 'Tracker'], ['needs', 'Needs you', need], ['ro', 'Running order', n.mm], ['over', 'Over-length lists'], ['emails', 'Emails'], ['export', 'Export to Dropbox', n.stale]].map(t => `<button class="${A.tab === t[0] ? 'on' : ''}" onclick="tab('${t[0]}')">${t[1]}${t[2] ? '<span class="n">' + t[2] + '</span>' : ''}</button>`).join('')}</div>`;
+    <div class="tabs">${[['tracker', 'Tracker'], ['needs', 'Needs you', need], ['ro', 'Running order', n.mm], ['over', 'Over-length lists'], ['emails', 'Emails']].map(t => `<button class="${A.tab === t[0] ? 'on' : ''}" onclick="tab('${t[0]}')">${t[1]}${t[2] ? '<span class="n">' + t[2] + '</span>' : ''}</button>`).join('')}<button class="act${A.tab === 'export' ? ' on' : ''}" onclick="tab('export')" aria-label="Send to Dropbox: ${esc(sync.t)}">${UPI}Dropbox<i class="dot ${sync.c}" aria-hidden="true"></i></button></div>`;
   h += ({ tracker, needs, ro, emails, exporter, over: overLists })[A.tab === 'export' ? 'exporter' : A.tab]();
   if (A.tab === 'over') loadOver();
   $('#main').innerHTML = h;
+  tabEdges();
+}
+/* The tab row scrolls sideways on a phone: fade the edge that has more tabs past it, so it is clear there is more. */
+function tabEdges() {
+  const t = document.querySelector('.tabs'); if (!t) return;
+  const set = () => { t.classList.toggle('more-r', t.scrollLeft + t.clientWidth < t.scrollWidth - 4); t.classList.toggle('more-l', t.scrollLeft > 4); };
+  t.onscroll = set; set();
+  if (A.tab === 'export') { const b = t.querySelector('.act'); if (b) b.scrollIntoView({ inline: 'end', block: 'nearest' }); }
 }
 function tab(t) { A.tab = t; render(); }
+const UPI = '<svg class="upi" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4m0 0l-5 5m5-5l5 5M5 20h14"/></svg>';
 function pickComp(v) { const c = A.comps.find(x => x.comp_id === v); waitShow('Opening ' + (c ? c.name : 'competition')); $('#main').classList.add('dim'); A.comp = v; try { sessionStorage.setItem('b2p-music-comp', A.comp); } catch (x) {} refresh(); }
 
 /* ---- Tracker ---- */
@@ -1006,7 +1033,7 @@ function exporter() {
   const o = A.ov, n = counts(), rs = o.schools.flatMap(s => s.routines.map(r => Object.assign({ school: s.name }, r))).filter(r => r.status === 'required' && r.approved === 'yes');
   const noNum = rs.filter(r => !r.ro_number).length, noMusic = rs.filter(r => r.state === 'missing' || r.state === 'redo').length, pend = rs.filter(r => r.state === 'decision' || r.state === 'check').length;
   const blocked = !o.running_order ? 'Import the running order first.' : n.mm ? n.mm + ' running order mismatch' + (n.mm > 1 ? 'es' : '') + ' to tick first.' : '';
-  return `<div class="card"><h3>Send the music to Dropbox for the music men</h3><p class="note">Files are named "012. School - Routine" in a folder per room, with a playlist in running order. A copy also goes to the "Export for music" folder on Drive, as the backup. Run it again any time: only changed tracks are sent.</p>
+  return `<div class="card"><h3>Send the music to Dropbox for the music men</h3><p class="note">Files are named "012. School - Routine" in a folder per room, with a playlist in running order. A copy also goes to the "Export for music" folder on Drive, as the backup. It also happens <b>by itself every night at 2am</b> once the running order is in and ticked off, and only changed tracks are sent. Press the button to send straight away.</p>
     ${blocked ? `<div class="alertbox bad">${esc(blocked)}</div>` : ''}
     <ul>${noMusic ? `<li><b style="color:var(--red)">${noMusic}</b> routines still have no music</li>` : ''}${pend ? `<li><b style="color:var(--red)">${pend}</b> tracks waiting for your decision: <b>held back</b> until you accept them (Needs you tab)</li>` : ''}${noNum ? `<li><b>${noNum}</b> routines have no running order number (not exported)</li>` : ''}${n.stale ? `<li><b>${n.stale}</b> tracks changed since the last export</li>` : ''}</ul>
     <div class="row"><button class="btn gold" ${blocked ? 'disabled' : ''} onclick="exportNow(false)">Export to Dropbox</button><button class="btn" ${blocked ? 'disabled' : ''} onclick="exportNow(true)">Drive only</button></div>

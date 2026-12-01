@@ -141,6 +141,15 @@ main{max-width:1180px}
 .shead .sl{display:block;margin-top:1px}
 .tabs button{flex:none;white-space:nowrap;scroll-snap-align:start;border-radius:999px;padding:7px 14px;background:#fff;border:0;box-shadow:0 1px 3px rgba(20,12,110,.08);font:600 14px inherit;cursor:pointer;color:var(--navy)}
 .tabs button.on{background:var(--navy);color:#fff}
+.tabs button.act{background:#fff;color:var(--navy);box-shadow:inset 0 0 0 2px var(--gold),0 1px 3px rgba(20,12,110,.08);display:inline-flex;align-items:center;gap:6px}
+.tabs button.act.on{background:var(--gold);color:var(--ink);box-shadow:none}
+.upi{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:#b9bccb}.dot.good{background:#22a061}.dot.warn{background:#e8a200}.dot.bad{background:var(--red)}
+.tabs.more-r{-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 44px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 44px),transparent)}
+.tabs.more-l.more-r{-webkit-mask-image:linear-gradient(90deg,transparent,#000 28px,#000 calc(100% - 44px),transparent);mask-image:linear-gradient(90deg,transparent,#000 28px,#000 calc(100% - 44px),transparent)}
+.tabs.more-l:not(.more-r){-webkit-mask-image:linear-gradient(90deg,transparent,#000 28px);mask-image:linear-gradient(90deg,transparent,#000 28px)}
+.sync{display:inline-flex;align-items:center;gap:5px;border:0;border-radius:999px;padding:3px 10px;font:600 13px inherit;cursor:pointer;background:rgba(255,255,255,.14);color:#fff}
+.sync.good{background:rgba(34,160,97,.28)}.sync.warn{background:rgba(232,162,0,.3)}.sync.bad{background:rgba(220,60,50,.4)}
 .tabs button .n{background:var(--red);color:#fff;border-radius:999px;padding:0 7px;margin-left:5px;font-size:12px}
 .srow{background:#fff;border-radius:16px;box-shadow:var(--shadow);margin-bottom:8px}
 .shead{display:grid;grid-template-columns:1fr auto;gap:6px 12px;padding:12px 14px;cursor:pointer;align-items:center}
@@ -1717,6 +1726,7 @@ function dailyMusic() {
   try { ensureHourly(); } catch (e) {}
   Db.read('Comps').forEach(function (comp) {
     if (/closed|done/i.test(str(comp.status))) return;
+    try { exportAlerts(comp, today); } catch (e) { log('system', comp.comp_id, '', '', 'export alert failed', '', '', String(e.userMessage || e.message)); }
     var asked = Db.read('Links').some(function (l) { return l.comp_id === comp.comp_id && l.request_sent_at; });
     if (!asked) return;
     var dl = deadlineOf(comp);
@@ -1870,6 +1880,25 @@ var Mails = (function () {
     staffText: function (comp, subject, line) {
       var body = '<p style="font-size:18px;color:#b3261e"><b>' + esc(subject) + '</b></p><p>' + esc(line) + '</p>';
       return { to: staffTo(), subject: '[B2P music] ' + subject, html: body, text: text(body) };
+    },
+    exportBlocked: function (comp, b, days) {
+      var admin = staffPageUrl(comp.comp_id, 'export');
+      var body = '<p style="font-size:18px;color:#b3261e"><b>' + esc(comp.name) + ' is in ' + days + ' day' + (days > 1 ? 's' : '') + ': the music is not ready for the music team yet.</b></p><p>What is stopping it:</p><ul>' +
+        b.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul><p>Once these are sorted, the music goes to Dropbox by itself overnight (or press Export to send it now).</p>' +
+        (admin ? '<p style="margin:18px 0"><a href="' + esc(admin) + '" style="background:' + NAVY + ';color:#fff;font-weight:bold;text-decoration:none;padding:12px 22px;border-radius:10px;display:inline-block">Open the music admin page</a></p>' : '');
+      return { to: staffTo(), subject: '[B2P music] ' + comp.name + ' in ' + days + ' day' + (days > 1 ? 's' : '') + ': ' + b.length + ' thing' + (b.length > 1 ? 's' : '') + ' stopping the music export', html: body, text: text(body) };
+    },
+    exportSummary: function (comp, x) {
+      var admin = staffPageUrl(comp.comp_id, 'export'), li = function (a) { return '<ul>' + a.map(function (v) { return '<li>' + esc(v) + '</li>'; }).join('') + '</ul>'; };
+      var body = '<p style="font-size:18px"><b>' + esc(comp.name) + ' is in 2 days. This is what the music team will have.</b></p>' +
+        '<p>' + Object.keys(x.byRoom).map(function (r) { return '<b>' + esc(r) + ':</b> ' + x.byRoom[r].ready + ' of ' + x.byRoom[r].total + ' tracks ready'; }).join('<br>') + '<br>Last sent to Dropbox and Drive: ' + (x.exported_at ? esc(niceDate(x.exported_at.slice(0, 10))) + ' ' + esc(x.exported_at.slice(11, 16)) : '<b>never</b>') + '</p>' +
+        (x.missing.length ? '<p style="color:#b3261e"><b>Still no music (' + x.missing.length + '):</b></p>' + li(x.missing) : '<p style="color:#1e7a46"><b>Every routine has music.</b></p>') +
+        (x.held.length ? '<p style="color:#8a5a00"><b>Held back (' + x.held.length + '):</b></p>' + li(x.held) : '') +
+        (x.over.length ? '<p><b>Over the limit but allowed (' + x.over.length + '):</b></p>' + li(x.over) : '') +
+        (x.blockers.length ? '<p style="color:#b3261e"><b>Still to sort:</b></p>' + li(x.blockers) : '') +
+        '<p>Remember the backups for the day: music laptop offline, USB stick, and a second device.</p>' +
+        (admin ? '<p style="margin:18px 0"><a href="' + esc(admin) + '" style="background:' + NAVY + ';color:#fff;font-weight:bold;text-decoration:none;padding:12px 22px;border-radius:10px;display:inline-block">Open the music admin page</a></p>' : '');
+      return { to: staffTo(), subject: '[B2P music] ' + comp.name + ' in 2 days: music summary' + (x.missing.length ? ' (' + x.missing.length + ' still missing)' : ''), html: body, text: text(body) };
     },
     staffMissing: function (comp, b) {
       var body = '<p style="font-size:18px"><b>Music deadline passed for ' + esc(comp.name) + '.</b></p>' + (b.length ? '<p>Still missing:</p><ul>' + b.map(function (x) {
@@ -2358,9 +2387,75 @@ function installTriggers() {
   ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === 'dailyMusic' || t.getHandlerFunction() === 'unfinishedUploads') ScriptApp.deleteTrigger(t); });
   ScriptApp.newTrigger('dailyMusic').timeBased().everyDays(1).atHour(9).inTimezone('Europe/London').create();
   ScriptApp.newTrigger('unfinishedUploads').timeBased().everyHours(1).create();
+  ensureHourly();
 }
 function ensureHourly() {
-  if (!ScriptApp.getProjectTriggers().some(function (t) { return t.getHandlerFunction() === 'unfinishedUploads'; })) ScriptApp.newTrigger('unfinishedUploads').timeBased().everyHours(1).create();
+  var have = ScriptApp.getProjectTriggers().map(function (t) { return t.getHandlerFunction(); });
+  if (have.indexOf('unfinishedUploads') < 0) ScriptApp.newTrigger('unfinishedUploads').timeBased().everyHours(1).create();
+  if (have.indexOf('nightlyExport') < 0) ScriptApp.newTrigger('nightlyExport').timeBased().everyDays(1).atHour(2).inTimezone('Europe/London').create();
+}
+
+/* ===================== Export by itself, and saying what is stopping it ===================== */
+
+/* What stops the export (or would leave the music team short). [] = nothing. */
+function exportBlockers(comp) {
+  var b = [], id = comp.comp_id;
+  if (!comp.ro_imported_at) b.push('Tim\'s running order has not been imported yet (Running order tab).');
+  else {
+    var waiting = roomsWaiting(comp); if (waiting.length) b.push('The running order for ' + waiting.join(' and ') + ' has not been imported yet.');
+    var mm = openMismatches(id).length; if (mm) b.push(mm + ' running order mismatch' + (mm > 1 ? 'es are' : ' is') + ' not ticked off (Running order tab).');
+  }
+  var rs = routinesFor(id).filter(isNeeded);
+  var dec = rs.filter(function (r) { var s = musicState(r); return s === 'decision' || s === 'check'; }).length;
+  if (dec) b.push(dec + ' track' + (dec > 1 ? 's are' : ' is') + ' waiting for your decision, so ' + (dec > 1 ? 'they are' : 'it is') + ' held back (Needs you tab).');
+  var req = Db.read('Requests').filter(function (q) { return q.comp_id === id && q.status === 'pending'; }).length;
+  if (req) b.push(req + ' "Something missing?" request' + (req > 1 ? 's are' : ' is') + ' waiting (Needs you tab).');
+  return b;
+}
+/* Anything new to send: a track not yet copied, or one that should come out. */
+function exportHasChanges(compId) {
+  var plan = exportPlan(compId), dbx = Dbx.ready();
+  if (plan.gone.length) return true;
+  return plan.go.some(function (r) { return r.drive_export_src !== r.file_id || !r.drive_export_id || (dbx && r.exported_file_id !== r.file_id); });
+}
+/* 2am every night: once the running order is in and ticked off, send whatever has changed. Nobody has to remember the button. */
+function nightlyExport() {
+  var today = todayISO();
+  Db.read('Comps').forEach(function (comp) {
+    if (/closed|done/i.test(str(comp.status))) return;
+    var d = isoDate(comp.date); if (d && daysBetween(today, d) < -1) return;
+    if (!comp.ro_imported_at || roomsWaiting(comp).length || openMismatches(comp.comp_id).length || exportBusy(comp.comp_id)) return;
+    try { if (exportHasChanges(comp.comp_id)) exportStart('automatic (nightly)', comp.comp_id, false); }
+    catch (e) { log('system', comp.comp_id, '', '', 'nightly export did not run', '', '', String(e.userMessage || e.message)); }
+  });
+}
+/* From 10 days before a competition: tell B2P what is stopping the music being ready (10, 7, 5, 3, 2 and 1 days before),
+ * and 2 days before, a summary of exactly what the music team will have. Called from dailyMusic. */
+function exportAlerts(comp, today) {
+  var d = isoDate(comp.date); if (!d) return;
+  var days = daysBetween(today, d);
+  if ([10, 7, 5, 3, 2, 1].indexOf(days) >= 0) {
+    var b = exportBlockers(comp);
+    if (b.length) { var key = 'blk:' + comp.comp_id + ':' + today, c = CacheService.getScriptCache();
+      if (!c.get(key)) { c.put(key, '1', 82800); sendMail('staff export blocked', comp, null, Mails.exportBlocked(comp, b, days)); } }
+  }
+  if (days === 2) { var k2 = 'sum:' + comp.comp_id + ':' + today, c2 = CacheService.getScriptCache();
+    if (!c2.get(k2)) { c2.put(k2, '1', 82800); sendMail('staff export summary', comp, null, Mails.exportSummary(comp, exportSummaryData(comp))); } }
+}
+function exportSummaryData(comp) {
+  var rs = sortRoutines(routinesFor(comp.comp_id).filter(isNeeded)), schools = Db.read('Schools');
+  var byRoom = {}; roomsOf(comp).forEach(function (r) { byRoom[r] = { ready: 0, total: 0 }; });
+  var missing = [], held = [], over = [];
+  rs.forEach(function (r) {
+    var room = r.room || roomsOf(comp)[0], st = musicState(r), nm = (r.ro_number ? r.ro_number + '. ' : '') + nameOfSchool(schools, r.school_id) + ' - ' + r.title;
+    if (byRoom[room]) byRoom[room].total++;
+    if (st === 'done' && r.drive_export_src === r.file_id) byRoom[room] && byRoom[room].ready++;
+    if (st === 'missing' || st === 'redo') missing.push(nm);
+    else if (st === 'decision' || st === 'check') held.push(nm);
+    else if (st === 'done' && r.drive_export_src !== r.file_id) held.push(nm + ' (not exported yet)');
+    if (r.length_check === 'over' && r.decision === 'accepted') over.push(nm + ' (' + (JUDGING[r.judging] || r.judging || 'in full') + ')');
+  });
+  return { byRoom: byRoom, missing: missing, held: held, over: over, exported_at: isoTime(comp.exported_at), blockers: exportBlockers(comp) };
 }
 
 /* Every hour: a school that started sending a track and left before it finished (closed the page, locked the phone)
@@ -2851,25 +2946,43 @@ async function refresh() {
 function counts() {
   const o = A.ov, rs = o.schools.flatMap(s => s.routines);
   return { schools: o.schools.length, complete: o.schools.filter(s => s.needed && !s.missing).length, needed: o.schools.reduce((a, s) => a + s.needed, 0), done: o.schools.reduce((a, s) => a + s.done, 0),
-    decide: rs.filter(r => r.state === 'decision' || r.state === 'check').length, requests: o.requests.length, mm: o.mismatches.filter(m => !m.resolved).length, stale: rs.filter(r => r.export_stale).length };
+    decide: rs.filter(r => r.state === 'decision' || r.state === 'check').length, requests: o.requests.length, mm: o.mismatches.filter(m => !m.resolved).length, stale: rs.filter(r => r.export_stale).length,
+    unsent: rs.filter(r => r.state === 'done' && r.ro_number && !r.exported_at && r.status === 'required').length };
+}
+/* Where the music stands with Dropbox, in one word and a colour: shown in the header and on the Dropbox tab, so nobody has to find the tab to know. */
+function syncState(o, n) {
+  if (!o.running_order) return { c: 'wait', t: 'Waiting for running order', s: 'Dropbox: waiting for running order' };
+  if (n.mm) return { c: 'bad', t: 'Blocked', s: 'Dropbox: blocked (' + n.mm + ' to tick)' };
+  const todo = n.stale + n.unsent;
+  if (todo) return { c: 'warn', t: todo + ' to send', s: 'Dropbox: ' + todo + ' to send tonight' };
+  return o.comp.exported_at ? { c: 'good', t: 'Up to date', s: 'Dropbox up to date' } : { c: 'wait', t: 'Nothing yet', s: 'Dropbox: nothing to send yet' };
 }
 function render() {
-  const o = A.ov, c = o.comp, n = counts();
+  const o = A.ov, c = o.comp, n = counts(), sync = syncState(o, n);
   const many = A.comps.length > 1;
   $('#band').innerHTML = `<p class="kicker">Music admin</p><h1><span class="pick">${esc(c.name)}${many ? `<span class="chev"><svg viewBox="0 0 16 16"><path d="M4 6l4 4 4-4"/></svg></span><select aria-label="Choose a competition" onchange="pickComp(this.value)">${A.comps.map(x => `<option value="${esc(x.comp_id)}"${x.comp_id === A.comp ? ' selected' : ''}>${esc(x.name)}, ${esc(nd(x.date))}</option>`).join('')}</select>` : ''}</span></h1>
-    <div class="meta"><span>${esc(nd(c.date))}</span><span>Music by <b>${c.music_deadline ? esc(nd(c.music_deadline)) : 'no deadline set'}</b></span><span>${c.request_sent_at ? 'Request sent ' + esc(nd(c.request_sent_at)) : 'Request not sent'}</span><span class="mode ${o.send_mode}" title="${o.send_mode === 'live' ? 'Emails go to schools' : 'Emails come to us, not schools'}">${o.send_mode === 'live' ? 'Live' : 'Test mode'}</span></div>`;
+    <div class="meta"><span>${esc(nd(c.date))}</span><span>Music by <b>${c.music_deadline ? esc(nd(c.music_deadline)) : 'no deadline set'}</b></span><span>${c.request_sent_at ? 'Request sent ' + esc(nd(c.request_sent_at)) : 'Request not sent'}</span><button class="sync ${sync.c}" onclick="tab('export')" title="Open the Dropbox tab">${UPI}${esc(sync.s)}</button><span class="mode ${o.send_mode}" title="${o.send_mode === 'live' ? 'Emails go to schools' : 'Emails come to us, not schools'}">${o.send_mode === 'live' ? 'Live' : 'Test mode'}</span></div>`;
   const need = n.decide + n.requests;
   let h = `<div class="stats">
     <button class="stat${n.schools && n.complete === n.schools ? ' good' : ''}" onclick="tab('tracker')"><b>${n.complete}/${n.schools}</b>Schools done</button>
     <button class="stat${n.needed && n.done === n.needed ? ' good' : ''}" onclick="tab('tracker')"><b>${n.done}/${n.needed}</b>Tracks in</button>
     <button class="stat${need ? ' alarm' : ''}" onclick="tab('needs')"><b>${need}</b>Need you</button>
     <button class="stat${n.mm ? ' alarm' : ''}" onclick="tab('ro')"><b>${o.running_order ? n.mm : '&ndash;'}</b>${o.running_order ? 'To tick' : 'Running order'}</button></div>
-    <div class="tabs">${[['tracker', 'Tracker'], ['needs', 'Needs you', need], ['ro', 'Running order', n.mm], ['over', 'Over-length lists'], ['emails', 'Emails'], ['export', 'Export to Dropbox', n.stale]].map(t => `<button class="${A.tab === t[0] ? 'on' : ''}" onclick="tab('${t[0]}')">${t[1]}${t[2] ? '<span class="n">' + t[2] + '</span>' : ''}</button>`).join('')}</div>`;
+    <div class="tabs">${[['tracker', 'Tracker'], ['needs', 'Needs you', need], ['ro', 'Running order', n.mm], ['over', 'Over-length lists'], ['emails', 'Emails']].map(t => `<button class="${A.tab === t[0] ? 'on' : ''}" onclick="tab('${t[0]}')">${t[1]}${t[2] ? '<span class="n">' + t[2] + '</span>' : ''}</button>`).join('')}<button class="act${A.tab === 'export' ? ' on' : ''}" onclick="tab('export')" aria-label="Send to Dropbox: ${esc(sync.t)}">${UPI}Dropbox<i class="dot ${sync.c}" aria-hidden="true"></i></button></div>`;
   h += ({ tracker, needs, ro, emails, exporter, over: overLists })[A.tab === 'export' ? 'exporter' : A.tab]();
   if (A.tab === 'over') loadOver();
   $('#main').innerHTML = h;
+  tabEdges();
+}
+/* The tab row scrolls sideways on a phone: fade the edge that has more tabs past it, so it is clear there is more. */
+function tabEdges() {
+  const t = document.querySelector('.tabs'); if (!t) return;
+  const set = () => { t.classList.toggle('more-r', t.scrollLeft + t.clientWidth < t.scrollWidth - 4); t.classList.toggle('more-l', t.scrollLeft > 4); };
+  t.onscroll = set; set();
+  if (A.tab === 'export') { const b = t.querySelector('.act'); if (b) b.scrollIntoView({ inline: 'end', block: 'nearest' }); }
 }
 function tab(t) { A.tab = t; render(); }
+const UPI = '<svg class="upi" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4m0 0l-5 5m5-5l5 5M5 20h14"/></svg>';
 function pickComp(v) { const c = A.comps.find(x => x.comp_id === v); waitShow('Opening ' + (c ? c.name : 'competition')); $('#main').classList.add('dim'); A.comp = v; try { sessionStorage.setItem('b2p-music-comp', A.comp); } catch (x) {} refresh(); }
 
 /* ---- Tracker ---- */
@@ -3131,7 +3244,7 @@ function exporter() {
   const o = A.ov, n = counts(), rs = o.schools.flatMap(s => s.routines.map(r => Object.assign({ school: s.name }, r))).filter(r => r.status === 'required' && r.approved === 'yes');
   const noNum = rs.filter(r => !r.ro_number).length, noMusic = rs.filter(r => r.state === 'missing' || r.state === 'redo').length, pend = rs.filter(r => r.state === 'decision' || r.state === 'check').length;
   const blocked = !o.running_order ? 'Import the running order first.' : n.mm ? n.mm + ' running order mismatch' + (n.mm > 1 ? 'es' : '') + ' to tick first.' : '';
-  return `<div class="card"><h3>Send the music to Dropbox for the music men</h3><p class="note">Files are named "012. School - Routine" in a folder per room, with a playlist in running order. A copy also goes to the "Export for music" folder on Drive, as the backup. Run it again any time: only changed tracks are sent.</p>
+  return `<div class="card"><h3>Send the music to Dropbox for the music men</h3><p class="note">Files are named "012. School - Routine" in a folder per room, with a playlist in running order. A copy also goes to the "Export for music" folder on Drive, as the backup. It also happens <b>by itself every night at 2am</b> once the running order is in and ticked off, and only changed tracks are sent. Press the button to send straight away.</p>
     ${blocked ? `<div class="alertbox bad">${esc(blocked)}</div>` : ''}
     <ul>${noMusic ? `<li><b style="color:var(--red)">${noMusic}</b> routines still have no music</li>` : ''}${pend ? `<li><b style="color:var(--red)">${pend}</b> tracks waiting for your decision: <b>held back</b> until you accept them (Needs you tab)</li>` : ''}${noNum ? `<li><b>${noNum}</b> routines have no running order number (not exported)</li>` : ''}${n.stale ? `<li><b>${n.stale}</b> tracks changed since the last export</li>` : ''}</ul>
     <div class="row"><button class="btn gold" ${blocked ? 'disabled' : ''} onclick="exportNow(false)">Export to Dropbox</button><button class="btn" ${blocked ? 'disabled' : ''} onclick="exportNow(true)">Drive only</button></div>
