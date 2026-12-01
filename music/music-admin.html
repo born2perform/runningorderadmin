@@ -182,6 +182,7 @@ main{max-width:1180px}
 .btn.busy,.out.busy{position:relative;color:transparent!important;pointer-events:none}
 .btn.busy::after,.out.busy::after{content:"";position:absolute;left:50%;top:50%;width:18px;height:18px;margin:-9px 0 0 -9px;border-radius:50%;border:2.5px solid currentColor;border-color:var(--navy) transparent var(--navy) transparent;animation:spin .7s linear infinite}
 .btn.primary.busy::after{border-color:#fff transparent #fff transparent}
+.spin{width:28px;height:28px;margin:6px auto 2px;border-radius:50%;border:3px solid var(--navy);border-color:var(--navy) transparent var(--navy) transparent;animation:spin .8s linear infinite}
 @keyframes spin{to{transform:rotate(360deg)}}
 /* anything waiting on the server: a gold bar runs along the top and a pill says what is happening */
 #wait{position:fixed;left:0;right:0;top:0;z-index:50;pointer-events:none;opacity:0;transition:opacity .2s}
@@ -684,7 +685,18 @@ function signIn(step, email) {
   if (step === 2) inp.addEventListener('input', () => { if (inp.value.replace(/\D/g, '').length === 6 && !$('#go').classList.contains('busy')) $('#go').click(); });
   inp.focus();
   $('#go').onclick = async () => {
-    if (step === 2) { const r = await Net.call({ action: 'staff.verifyCode', email, code: $('#code').value.replace(/\D/g, '') }); if (!r.ok) return toast(esc(r.error)); A.t = r.t; try { sessionStorage.setItem('b2p-music-staff', r.t); } catch (e) {} start(); }
+    if (step === 2) {
+      if (signIn.going) return; signIn.going = true;   // one try at a time: a second press would use up the code twice
+      const go = $('#go'); go.classList.add('busy'); go.setAttribute('aria-busy', 'true');
+      const r = await Net.call({ action: 'staff.verifyCode', email, code: $('#code').value.replace(/\D/g, '') });
+      signIn.going = false;
+      if (!r.ok) { go.classList.remove('busy'); go.removeAttribute('aria-busy'); return toast(esc(r.error)); }
+      A.t = r.t; try { sessionStorage.setItem('b2p-music-staff', r.t); } catch (e) {}
+      $('#toast').hidden = true;
+      // Signed in: say so straight away, so nobody presses Sign in again while the tracker loads
+      $('#main').innerHTML = '<div class="card" style="max-width:420px;margin:0 auto;text-align:center"><h3>Signed in</h3><p class="note">Opening the music tracker&hellip;</p><div class="spin" aria-hidden="true"></div></div>';
+      start();
+    }
     else { const em = $('#em').value.trim(); const r = await Net.call({ action: 'staff.requestCode', email: em }); if (!r.ok) return toast(esc(r.error)); signIn(2, em); }
   };
 }
