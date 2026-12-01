@@ -178,7 +178,7 @@ function renderJudges(){
   if (!JUDGES.length) { document.getElementById('judges').innerHTML = '<p class="sub">The judges for this competition will appear here soon.</p>'; return; }
   document.getElementById('judges').innerHTML = JUDGES.map(function(j){
   return '<button class="judge'+(j.compere?' compere':'')+'" onclick="this.classList.toggle(\'open\')">'+
-    '<div class="av">'+(j.photo?'<img src="judges/'+esc(j.photo)+'" alt="" onerror="this.parentNode.textContent=\''+initials(j.name)+'\'">':initials(j.name))+'</div>'+
+    '<div class="av">'+(j.photo?'<img src="judges/'+esc(j.photo)+'?v=2" alt="" onerror="this.parentNode.textContent=\''+initials(j.name)+'\'">':initials(j.name))+'</div>'+
     '<div class="who"><div class="name">'+esc(j.name)+'</div><div class="role">'+esc(j.role)+'</div>'+
     (j.day?'<span class="day">'+esc(j.day)+'</span>':'')+
     '<div class="bio">'+esc(j.bio)+'</div></div>'+
