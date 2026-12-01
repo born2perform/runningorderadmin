@@ -129,13 +129,17 @@ td{border-bottom:1px solid var(--line);padding:7px 6px;vertical-align:top}
 
 main{max-width:1180px}
 .top header,.band{max-width:1180px}
-.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
-.stat{background:#fff;border-radius:16px;box-shadow:var(--shadow);padding:12px 14px;cursor:pointer;border:2px solid transparent;text-align:left;font:inherit;color:inherit}
-.stat b{display:block;font:800 26px var(--disp);color:var(--navy)}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);background:#fff;border-radius:18px;box-shadow:var(--shadow);overflow:hidden}
+.stat{background:none;border:0;border-left:1px solid var(--line);padding:12px 8px 11px;cursor:pointer;text-align:center;font:inherit;color:var(--soft);font-size:12px;line-height:1.2;min-height:0}
+.stat:first-child{border-left:0}
+.stat b{display:block;font:800 24px/1.1 var(--disp);color:var(--navy);margin-bottom:3px;font-variant-numeric:tabular-nums}
 .stat.alarm b{color:var(--red)}
-.stat.on{border-color:var(--gold)}
-.tabs{display:flex;gap:6px;flex-wrap:wrap;margin:18px 0 8px}
-.tabs button{border-radius:999px;padding:7px 14px;background:#fff;border:0;box-shadow:0 1px 3px rgba(20,12,110,.08);font:600 14px inherit;cursor:pointer;color:var(--navy)}
+.stat.good b{color:var(--green)}
+.tabs{display:flex;gap:6px;margin:14px -16px 10px;padding:2px 16px 4px;overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch;scroll-snap-type:x proximity}
+.tabs::-webkit-scrollbar{display:none}
+.tabs{scroll-padding-left:16px}
+.shead .sl{display:block;margin-top:1px}
+.tabs button{flex:none;white-space:nowrap;scroll-snap-align:start;border-radius:999px;padding:7px 14px;background:#fff;border:0;box-shadow:0 1px 3px rgba(20,12,110,.08);font:600 14px inherit;cursor:pointer;color:var(--navy)}
 .tabs button.on{background:var(--navy);color:#fff}
 .tabs button .n{background:var(--red);color:#fff;border-radius:999px;padding:0 7px;margin-left:5px;font-size:12px}
 .srow{background:#fff;border-radius:16px;box-shadow:var(--shadow);margin-bottom:8px}
@@ -154,7 +158,31 @@ main{max-width:1180px}
 .mm{display:grid;grid-template-columns:1fr auto;gap:8px;align-items:start}
 .mm.done{opacity:.6}
 .big{font-size:16px}
-.mode{font-weight:800;border-radius:8px;padding:2px 8px}
+.mode{font-weight:800;border-radius:999px;padding:2px 10px;font-size:12px;letter-spacing:.04em;text-transform:uppercase}
+/* header: logo and sign out only; the competition picker is the page title */
+.who .out{background:none;border:1px solid rgba(255,255,255,.45);color:#fff;border-radius:999px;padding:6px 14px;font:600 13px inherit;white-space:nowrap;cursor:pointer;min-height:36px}
+.pick{position:relative;display:inline-flex;align-items:center;gap:8px;max-width:100%}
+.pick select{position:absolute;inset:0;opacity:0;font-size:16px;cursor:pointer;width:100%}
+.pick .chev{flex:none;width:28px;height:28px;border-radius:50%;background:rgba(255,255,255,.14);display:grid;place-items:center}
+.pick .chev svg{width:14px;height:14px;stroke:#fff;fill:none;stroke-width:2.5}
+.meta{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;color:#c9cde4;font-size:14px}
+.meta b{color:#fff}
+.tools{display:grid;grid-template-columns:1fr auto auto;gap:8px;margin-bottom:10px}
+.tools input{min-width:0}
+@media (max-width:640px){
+  .band{padding-bottom:58px}
+  .band h1{font-size:28px}
+  .tools{grid-template-columns:1fr 1fr}
+  .tools input{grid-column:1/-1}
+  .tools .btn{padding:10px 8px;font-size:15px}
+  .stat{padding:11px 4px 10px;font-size:11px}
+  .stat b{font-size:21px}
+}
+/* a button that has been pressed shows it is working */
+.btn.busy,.out.busy{position:relative;color:transparent!important;pointer-events:none}
+.btn.busy::after,.out.busy::after{content:"";position:absolute;left:50%;top:50%;width:18px;height:18px;margin:-9px 0 0 -9px;border-radius:50%;border:2.5px solid currentColor;border-color:var(--navy) transparent var(--navy) transparent;animation:spin .7s linear infinite}
+.btn.primary.busy::after{border-color:#fff transparent #fff transparent}
+@keyframes spin{to{transform:rotate(360deg)}}
 .mode.test{background:var(--amberbg);color:var(--amber)}.mode.live{background:var(--redbg);color:var(--red)}
 .preview{overflow-wrap:anywhere;border:1px solid var(--line);border-radius:12px;padding:12px;max-height:420px;overflow:auto;background:#fff}
 @media print{body[data-print] .top,body[data-print] .stats,body[data-print] .tabs,body[data-print] #demoBar,body[data-print] .noprint,body[data-print] .alertbox,body[data-print] main>#ovl>.note{display:none!important}
@@ -496,7 +524,11 @@ function makeMusicMocks(store, hooks, makeGoogleMocks) {
     if (/api\.dropboxapi\.com\/oauth2\/token/.test(url)) return Res(200, { access_token: 'dbx-mock', expires_in: 14400 });
     if (/dropboxapi\.com\/2\//.test(url)) {
       X.calls++;
+      var used = function () { return Object.keys(X.files).reduce(function (n, k) { return n + X.files[k].size; }, 0); };
+      if (/users\/get_space_usage/.test(url)) return X.noSpaceScope ? Res(401, { error_summary: 'missing_scope/' }) : Res(200, { used: used(), allocation: { '.tag': 'individual', allocated: X.quota || 2e12 } });
       var arg = h['Dropbox-API-Arg'] ? JSON.parse(h['Dropbox-API-Arg']) : JSON.parse(o.payload || '{}'), pay = o.payload || [];
+      if (/\/files\/upload$/.test(url) && X.quota && used() + pay.length > X.quota) return Res(409, { error_summary: 'path/insufficient_space/' });
+      if (/upload_session\/finish/.test(url) && X.quota && X.sessions[arg.cursor.session_id] && used() + X.sessions[arg.cursor.session_id].size + pay.length > X.quota) return Res(409, { error_summary: 'path/insufficient_space/' });
       if (/\/files\/upload$/.test(url)) { X.files[arg.path] = { size: pay.length, bytes: keep ? pay.slice() : null }; return Res(200, { path_display: arg.path }); }
       if (/upload_session\/start/.test(url)) { var id = 'dsess' + (++X.n); X.sessions[id] = { bytes: keep ? pay.slice() : null, size: pay.length }; return Res(200, { session_id: id }); }
       if (/upload_session\/append_v2|upload_session\/finish/.test(url)) {
@@ -986,7 +1018,11 @@ function staffRequestCode(raw) {
   var staff = Db.read('Staff').filter(function (s) { return normEmail(s.email) === email && isTrue(s.active, true); })[0];
   var code = newCode();
   cache.put('code:' + email, JSON.stringify({ code: code, ok: !!staff, tries: 0 }), CFG.CODE_TTL);
-  if (staff) MailApp.sendEmail({ to: email, subject: 'B2P music admin code: ' + code, body: 'Your code for the B2P music admin page is ' + code + '. It works for 10 minutes.' });
+  if (staff) {
+    try { MailApp.sendEmail({ to: email, subject: 'B2P music admin code: ' + code, body: 'Your code for the B2P music admin page is ' + code + '. It works for 10 minutes.' }); }
+    catch (e) { log(email, '', '', '', 'staff code email FAILED', '', '', String(e.message || e)); throw userError('The code email could not be sent. Please try again in a minute.'); }
+  }
+  log(email, '', '', '', 'staff code asked for', '', '', staff ? 'code emailed' : 'NOT SENT: this address is not active on the Staff tab');
   return { sent: true };
 }
 function staffVerifyCode(raw, rawCode) {
@@ -1734,7 +1770,11 @@ function exportRun(compId, budget) {
   exportBeat(compId);
   try {
     var plan = exportPlan(compId), comp = plan.comp, schools = Db.read('Schools');
-    var useDbx = !job.drive_only && Dbx.ready(), warn = [], done = 0, left = 0, worked = 0;
+    var useDbx = !job.drive_only && Dbx.ready(), warn = [], done = 0, left = 0, worked = 0, dbxFull = '';
+    if (useDbx) {
+      var need = plan.go.reduce(function (n, r) { return n + (r.exported_file_id === r.file_id ? 0 : num(r.bytes, 0)); }, 0), sp = need ? Dbx.space() : null;
+      if (sp && sp.free < need + 20e6) dbxFull = 'Dropbox is full: these tracks need ' + mb(need) + ' but Dropbox has ' + mb(Math.max(0, sp.free)) + ' free (of ' + mb(sp.total) + ').';
+    }
     var schoolOf = function (r) { return schools.filter(function (s) { return s.school_id === r.school_id; })[0]; };
     var room = function (r) { return r.room || roomsOf(comp)[0]; };
     // Tracks that should no longer be there (withdrawn, renumbered off, turned down, held back) move to _Removed
@@ -1748,7 +1788,7 @@ function exportRun(compId, budget) {
     for (var i = 0; i < plan.go.length; i++) {
       var r = plan.go[i], name = fileName(r, schoolOf(r), r.ext), path = exportFolder(comp, room(r)) + '/' + name, key = room(r) + '/' + name;
       var driveOk = r.drive_export_src === r.file_id && r.drive_export_key === key && r.drive_export_id;
-      var dbxOk = !useDbx || (r.exported_file_id === r.file_id && r.exported_path === path);
+      var dbxOk = !useDbx || !!dbxFull || (r.exported_file_id === r.file_id && r.exported_path === path);
       if (driveOk && dbxOk) { done++; continue; }
       var guess = 5 + num(r.bytes, 0) / (useDbx ? 2e6 : 2e7);
       if ((worked || budget < 60) && (Date.now() - t0) / 1000 + guess > budget) { left = plan.go.length - i; break; }
@@ -1765,10 +1805,22 @@ function exportRun(compId, budget) {
           if (r.exported_file_id === r.file_id && r.exported_path) { try { Dbx.move(r.exported_path, path); moved = true; } catch (e) {} }
           if (!moved) { Dbx.upload(path, r.file_id, num(r.bytes, 0)); if (r.exported_path && r.exported_path !== path) Dbx.remove(r.exported_path); }
           p.exported_path = path; p.exported_file_id = r.file_id;
-        } catch (e) { warn.push(name + ' (Dropbox): ' + (e.userMessage || e.message)); }
+        } catch (e) {
+          var em = String(e.userMessage || e.message);
+          if (/insufficient_space/.test(em)) dbxFull = 'Dropbox is full: it ran out of space at ' + name + '.';
+          else warn.push(name + ' (Dropbox): ' + em);
+        }
       }
       if (Object.keys(p).length) { p.exported_at = nowIso(); Db.update('Routines', function (x) { return x.routine_id === r.routine_id; }, p); }
-      if ((p.drive_export_id || driveOk) && (p.exported_path || dbxOk)) done++;
+      if ((p.drive_export_id || driveOk) && (p.exported_path || dbxOk || dbxFull)) done++;
+    }
+    if (dbxFull) {
+      warn.unshift(dbxFull + ' Every track is still copied to the Export for music folder on Drive.');
+      var ck = 'dbxfull:' + compId, cc = CacheService.getScriptCache();
+      if (!cc.get(ck)) {
+        cc.put(ck, '1', 6 * 3600);
+        try { sendMail('staff problem', comp, null, Mails.staffText(comp, 'Dropbox is full: music export for ' + comp.name, dbxFull + ' Every track is safe in the Export for music folder on Drive (shared with the music team). To fix: free up space in Dropbox, then press Export again; only the missing tracks are sent.')); } catch (e) {}
+      }
     }
     var status;
     if (left) status = 'running: ' + done + ' of ' + plan.go.length + ' done';
@@ -1776,18 +1828,20 @@ function exportRun(compId, budget) {
       roomsOf(comp).forEach(function (rm) {
         var pl = playlist(comp, rm, plan.go.filter(function (r) { return room(r) === rm; }), schools);
         try { Store.exportText(comp, pl.room, pl.name, pl.csv); } catch (e) { warn.push('playlist ' + rm + ' (Drive): ' + e.message); }
-        if (useDbx) { try { Dbx.putText(pl.path + '.m3u', pl.m3u); Dbx.putText(pl.path + '.csv', pl.csv); } catch (e) { warn.push('playlist ' + rm + ' (Dropbox): ' + e.message); } }
+        if (useDbx && !dbxFull) { try { Dbx.putText(pl.path + '.m3u', pl.m3u); Dbx.putText(pl.path + '.csv', pl.csv); } catch (e) { warn.push('playlist ' + rm + ' (Dropbox): ' + e.message); } }
       });
       try {
         var rep = overReport(compId), mt = overCsv(rep, 'music'), jd = overCsv(rep, 'judges');
-        if (useDbx) Dbx.putText(exportRoot(comp) + '/000 Over-length tracks authorised.csv', mt);
+        if (useDbx && !dbxFull) Dbx.putText(exportRoot(comp) + '/000 Over-length tracks authorised.csv', mt);
         Store.exportText(comp, '', '000 Over-length tracks authorised', mt);
         Store.reportText(comp, 'Judges - over-length routines', jd);
       } catch (e) { warn.push('over-length lists: ' + e.message); }
       var noMusic = routinesFor(compId).filter(function (r) { return isNeeded(r) && (!r.file_id || !r.ro_number); }).length;
-      status = (warn.length ? 'finished with ' + warn.length + ' problem(s)' : 'done') + ' ' + nowIso() + ': ' + done + ' tracks to ' + (useDbx ? 'Dropbox and Drive' : 'Drive only') +
+      status = (warn.length ? 'finished with ' + warn.length + ' problem(s)' : 'done') + ' ' + nowIso() + ': ' + done + ' tracks to ' + (useDbx && !dbxFull ? 'Dropbox and Drive' : 'Drive only') + (dbxFull ? ' (DROPBOX FULL)' : '') +
         (plan.held.length ? '. HELD BACK ' + plan.held.length + ' (not yet accepted): ' + plan.held.map(function (r) { return (r.ro_number ? r.ro_number + '. ' : '') + r.title; }).join(', ') : '') +
         (noMusic ? '. ' + noMusic + ' still without music or a number' : '');
+      var other = warn.filter(function (w) { return !/^Dropbox is full/.test(w); });
+      if (other.length) { try { sendMail('staff problem', comp, null, Mails.staffText(comp, 'Music export for ' + comp.name + ' had ' + other.length + ' problem(s)', 'The export finished but these did not go: ' + other.slice(0, 10).join('; ') + (other.length > 10 ? ' (and ' + (other.length - 10) + ' more)' : '') + '. Press Export again on the staff page to retry; only the missing tracks are sent.')); } catch (e) {} }
       props().deleteProperty('EXPORT_' + compId);
       if (!Db.read('Comps').some(function (c) { return props().getProperty('EXPORT_' + c.comp_id); })) dropExportTriggers();
     }
@@ -1796,6 +1850,7 @@ function exportRun(compId, budget) {
     return status;
   } finally { props().deleteProperty('EXPORTBEAT_' + compId); }
 }
+function mb(b) { return b >= 1e9 ? (b / 1e9).toFixed(2) + ' GB' : Math.round(b / 1e6) + ' MB'; }
 function exportRoot(comp) { return (props().getProperty('DROPBOX_ROOT') || '/B2P Music').replace(/\/+$/, '') + '/' + safeName(comp.name + ' ' + isoDate(comp.date)); }
 function exportFolder(comp, room) { return exportRoot(comp) + '/' + safeName(room || roomsOf(comp)[0]); }
 /* A cell a spreadsheet will not run as a formula. */
@@ -1943,6 +1998,16 @@ var Dbx = {
       off += C;
     }
     Dbx.call('https://content.dropboxapi.com/2/files/upload_session/finish', { cursor: { session_id: start.session_id, offset: off }, commit: commit }, Store.readRange(fileId, off, bytes - 1));
+  },
+  /* Free space in bytes, or null if Dropbox will not say (e.g. the app lacks the account_info.read permission). */
+  space: function () {
+    try {
+      var res = UrlFetchApp.fetch('https://api.dropboxapi.com/2/users/get_space_usage', { method: 'post', muteHttpExceptions: true, contentType: 'application/json', payload: 'null', headers: { Authorization: 'Bearer ' + Dbx.token() } });
+      if (res.getResponseCode() !== 200) return null;
+      var j = JSON.parse(res.getContentText()), a = j.allocation || {};
+      var total = a.allocated || 0, used = a['.tag'] === 'team' && a.used != null ? Math.max(j.used, a.used) : j.used;
+      return total ? { free: total - used, total: total, used: used } : null;
+    } catch (e) { return null; }
   },
   putText: function (path, text) { Dbx.call('https://content.dropboxapi.com/2/files/upload', { path: path, mode: 'overwrite', mute: true }, Utilities.newBlob(text).getBytes()); },
   move: function (from, to) { Dbx.call('https://api.dropboxapi.com/2/files/move_v2', null, null, { from_path: from, to_path: to, autorename: false }); },
@@ -2095,11 +2160,32 @@ function testAliasEmail(to) {
 function testDropbox() {
   if (!Dbx.ready()) throw new Error('Set DROPBOX_APP_KEY, DROPBOX_APP_SECRET and DROPBOX_REFRESH_TOKEN first (see README)');
   var root = (props().getProperty('DROPBOX_ROOT') || '/B2P Music').replace(/\/+$/, '');
+  var sp = Dbx.space();
+  console.log(sp ? 'Dropbox space: ' + mb(sp.free) + ' free of ' + mb(sp.total) : 'Dropbox would not say how much space is free. Tick account_info.read on the Permissions tab of the Dropbox app, then run dropboxStep1 and dropboxStep2 again.');
   Dbx.putText(root + '/_test/hello.txt', 'B2P music test ' + nowIso());
   var big = []; for (var i = 0; i < 20 * 1024 * 1024; i++) big.push(i % 251 - 125);
   var f = DriveApp.createFile(Utilities.newBlob(big, 'audio/wav', '_dropbox_test.wav'));
   try { Dbx.upload(root + '/_test/big.wav', f.getId(), big.length); console.log('Dropbox OK: small file and 20 MB file uploaded to ' + root + '/_test'); }
-  finally { f.setTrashed(true); }
+  finally { f.setTrashed(true); Dbx.remove(root + '/_test/big.wav'); Dbx.remove(root + '/_test/hello.txt'); }
+}
+
+/* Dropbox connection, step 1: shows the page where you allow the app. Needs DROPBOX_APP_KEY in Script properties. */
+function dropboxStep1() {
+  var key = props().getProperty('DROPBOX_APP_KEY');
+  if (!key) throw new Error('Add DROPBOX_APP_KEY to Script properties first');
+  console.log('Open this link, click Allow, then copy the code it shows:\nhttps://www.dropbox.com/oauth2/authorize?client_id=' + encodeURIComponent(key) + '&response_type=code&token_access_type=offline');
+}
+
+/* Step 2: put that code in Script properties as DROPBOX_CODE, then run this. It saves DROPBOX_REFRESH_TOKEN and removes the code. */
+function dropboxStep2() {
+  var p = props(), code = String(p.getProperty('DROPBOX_CODE') || '').trim();
+  if (!code) throw new Error('Add DROPBOX_CODE to Script properties first (the code from step 1)');
+  var res = UrlFetchApp.fetch('https://api.dropboxapi.com/oauth2/token', { method: 'post', muteHttpExceptions: true,
+    payload: { code: code, grant_type: 'authorization_code', client_id: p.getProperty('DROPBOX_APP_KEY'), client_secret: p.getProperty('DROPBOX_APP_SECRET') } });
+  var j = {}; try { j = JSON.parse(res.getContentText()); } catch (e) {}
+  if (res.getResponseCode() !== 200 || !j.refresh_token) throw new Error('Dropbox said no (' + res.getResponseCode() + '): ' + (j.error_description || j.error || res.getContentText()).toString().slice(0, 200) + '. Codes only work once and expire quickly: run dropboxStep1 again for a fresh one.');
+  p.setProperty('DROPBOX_REFRESH_TOKEN', j.refresh_token); p.deleteProperty('DROPBOX_CODE');
+  console.log('Dropbox connected. Now run testDropbox.');
 }
 
 function installTriggers() {
@@ -2314,6 +2400,77 @@ async function sendTrack(base, prefix, routineId, file, secs, note, onProgress) 
   setTimeout(glint, 900 + Math.random() * 1500);
 })();
 
+/* Now and then the blue band comes alive: either one big comet whooshing across, or a shower of
+   shooting stars (sometimes just two or three, sometimes a big shower), each leaving white sparkles
+   that drift and fade. Random every time, every 20 to 45 seconds, never while the page is hidden,
+   never for people who ask their phone for less motion. Drawn behind the words. */
+(function skyShow() {
+  let reduce = false; try { reduce = matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) {}
+  if (reduce) return;
+  const top = document.querySelector('.top'); if (!top) return;
+  const cv = document.createElement('canvas'); cv.className = 'whoosh'; cv.setAttribute('aria-hidden', 'true');
+  cv.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:0';
+  top.prepend(cv);
+  const ctx = cv.getContext('2d'); if (!ctx) return;
+  const R = Math.random;
+  let W = 0, H = 0, dpr = 1, parts = [], heads = [], raf = 0;
+  function size() { const r = top.getBoundingClientRect(); dpr = Math.min(2, window.devicePixelRatio || 1); W = r.width; H = r.height; cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
+  function star(x, y, r, a) { // four-point starburst, like the poster comet
+    ctx.save(); ctx.translate(x, y); ctx.globalAlpha = a; ctx.beginPath();
+    for (let i = 0; i < 8; i++) { const ang = i * Math.PI / 4, rr = i % 2 ? r * 0.16 : r; ctx.lineTo(Math.sin(ang) * rr, -Math.cos(ang) * rr); }
+    ctx.closePath(); ctx.fill(); ctx.restore();
+  }
+  const ease = t => t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+  function comet(now) { // one big arc right across
+    const ltr = R() < 0.7, y0 = H * (0.55 + R() * 0.35), y1 = H * (-0.1 + R() * 0.25);
+    heads.push({ x0: ltr ? -40 : W + 40, y0, x1: ltr ? W + 40 : -40, y1, cx: W * (0.35 + R() * 0.3), cy: Math.min(y0, y1) - H * (0.25 + R() * 0.3),
+      t0: now, dur: Math.min(2600, 1300 + W * 0.9), size: 13, dust: 1, ease });
+  }
+  function shower(now, n) { // shooting stars falling the same way, staggered
+    const dir = R() < 0.5 ? 1 : -1, ang = (20 + R() * 25) * Math.PI / 180;
+    for (let k = 0; k < n; k++) {
+      const len = Math.max(W, H) * (0.35 + R() * 0.5), sx = R() * (W * 1.3) - W * 0.15, sy = -20 - R() * H * 0.4;
+      const ex = sx + dir * Math.cos(ang) * len, ey = sy + Math.sin(ang) * len * 1.4;
+      heads.push({ x0: sx, y0: sy, x1: ex, y1: ey, cx: (sx + ex) / 2, cy: (sy + ey) / 2, t0: now + R() * (n > 6 ? 2600 : 1400),
+        dur: 700 + R() * 700, size: 4 + R() * 6, dust: 0.45, ease: t => t });
+    }
+  }
+  function launch(kind) {
+    size(); if (W < 50 || H < 50) return;
+    const now = performance.now(), roll = kind || (R() < 0.35 ? 'comet' : R() < 0.55 ? 'few' : 'big');
+    if (roll === 'comet') comet(now); else shower(now, roll === 'few' ? 2 + Math.floor(R() * 3) : 8 + Math.floor(R() * 10));
+    if (!raf) raf = requestAnimationFrame(frame);
+  }
+  function frame(now) {
+    raf = 0; ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H);
+    ctx.fillStyle = '#fff'; ctx.shadowColor = 'rgba(200,210,255,.95)';
+    heads = heads.filter(h => {
+      if (now < h.t0) return true;
+      const t = Math.min(1, (now - h.t0) / h.dur), e = h.ease(t), u = 1 - e;
+      const x = u * u * h.x0 + 2 * u * e * h.cx + e * e * h.x1, y = u * u * h.y0 + 2 * u * e * h.cy + e * e * h.y1;
+      if (h.px === undefined) { h.px = x; h.py = y; }
+      const steps = Math.max(1, Math.ceil(Math.hypot(x - h.px, y - h.py) / 6 * h.dust)), spread = 10 * h.dust;
+      for (let s = 0; s < steps; s++) { const k = (s + R()) / steps;
+        parts.push({ x: h.px + (x - h.px) * k + (R() - .5) * spread, y: h.py + (y - h.py) * k + (R() - .5) * spread, vx: (R() - .5) * .25, vy: .05 + R() * .25,
+          r: (.6 + R() * 1.9) * (h.dust < 1 ? .75 : 1), life: 1, fade: (.006 + R() * .012) * (h.dust < 1 ? 1.8 : 1), burst: R() < .05 }); }
+      h.px = x; h.py = y;
+      ctx.shadowBlur = h.size > 8 ? 18 : 10; star(x, y, h.size, 1); ctx.beginPath(); ctx.arc(x, y, h.size / 4, 0, 7); ctx.fill();
+      return t < 1;
+    });
+    for (const p of parts) {
+      p.x += p.vx; p.y += p.vy; p.life -= p.fade; if (p.life <= 0) continue;
+      const a = p.life * (.55 + .45 * Math.sin(now / 90 + p.x));
+      if (p.burst) { ctx.shadowBlur = 10; star(p.x, p.y, 5 + p.r * 2, a); }
+      else { ctx.shadowBlur = 6; ctx.globalAlpha = a; ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, 7); ctx.fill(); ctx.globalAlpha = 1; }
+    }
+    parts = parts.filter(p => p.life > 0);
+    if (heads.length || parts.length) raf = requestAnimationFrame(frame); else ctx.clearRect(0, 0, W, H);
+  }
+  function next(ms) { setTimeout(() => { if (!document.hidden) launch(); next(20000 + R() * 25000); }, ms); }
+  next(3000 + R() * 4000);
+  window.B2P_SKY = launch; // B2P_SKY('comet' | 'few' | 'big') to see one by hand
+})();
+
 /* ===== B2P music admin (Beth) ===== Sign in by emailed code; the session token lives in this tab only. */
 const $ = s => document.querySelector(s);
 const MON = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
@@ -2322,6 +2479,15 @@ const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&a
 const ic = n => `<svg class="ic"><use href="#i-${n}"/></svg>`;
 const A = { t: null, comps: [], comp: null, ov: null, tab: 'tracker', open: {}, edit: null, busy: {}, filter: '' };
 try { A.t = sessionStorage.getItem('b2p-music-staff'); A.comp = sessionStorage.getItem('b2p-music-comp'); } catch (e) {}
+/* Whatever button was just pressed shows a spinner until the server answers */
+let lastBtn = null, lastAt = 0;
+document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('button'); if (b) { lastBtn = b; lastAt = Date.now(); } }, true);
+const rawCall = Net.call;
+Net.call = async function (...a) {
+  const b = lastBtn && Date.now() - lastAt < 600 && document.body.contains(lastBtn) ? lastBtn : null; lastBtn = null;
+  if (b) { b.classList.add('busy'); b.setAttribute('aria-busy', 'true'); }
+  try { return await rawCall.apply(this, a); } finally { if (b) { b.classList.remove('busy'); b.removeAttribute('aria-busy'); } }
+};
 function toast(t) { const el = $('#toast'); el.innerHTML = t; el.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => el.hidden = true, 5000); }
 async function api(action, data) {
   const r = await Net.call(Object.assign({ action: 'staff.' + action, t: A.t }, data || {}));
@@ -2335,8 +2501,20 @@ const fmt = s => Track.fmt(s);
 
 function signIn(step, email) {
   $('#who').innerHTML = '';
-  $('#main').innerHTML = `<div class="card" style="max-width:420px;margin:0 auto">${step === 2 ? `<h3>Check your email</h3><p class="note">We sent a code to ${esc(email)}.</p><label for="code">Code</label><input id="code" inputmode="numeric" autocomplete="one-time-code"><div class="row" style="margin-top:10px"><button class="btn primary" id="go">Sign in</button></div>`
+  $('#main').innerHTML = `<div class="card" style="max-width:420px;margin:0 auto">${step === 2 ? `<h3>Check your email</h3><p class="note">We sent a code to <b>${esc(email)}</b>. It can take a minute, and may land in spam.</p><label for="code">Code</label><input id="code" inputmode="numeric" autocomplete="one-time-code"><div class="row" style="margin-top:10px"><button class="btn primary" id="go">Sign in</button></div>
+    <div class="row" style="margin-top:14px;gap:14px"><button class="btn link" id="resend" disabled>Resend code</button><button class="btn link" id="other">Use a different email</button></div>`
     : `<h3>Sign in</h3><label for="em">Your B2P email</label><input id="em" type="email" autocomplete="email"><div class="row" style="margin-top:10px"><button class="btn primary" id="go">Send me a code</button></div>`}</div>`;
+  if (step === 2) {
+    const rs = $('#resend'); let wait = 30;
+    const tick = () => { if (!document.body.contains(rs)) return; if (wait > 0) { rs.disabled = true; rs.textContent = 'Resend code (' + wait-- + ')'; setTimeout(tick, 1000); } else { rs.disabled = false; rs.textContent = 'Resend code'; } };
+    tick();
+    rs.onclick = async () => { rs.disabled = true; const r = await Net.call({ action: 'staff.requestCode', email }); if (!r.ok) { rs.disabled = false; return toast(esc(r.error)); } toast('New code sent to ' + esc(email) + '. Use the newest one.'); wait = 30; tick(); };
+    $('#other').onclick = () => signIn();
+  }
+  const inp = $(step === 2 ? '#code' : '#em');
+  inp.addEventListener('keydown', e => { if (e.key === 'Enter') $('#go').click(); });
+  if (step === 2) inp.addEventListener('input', () => { if (inp.value.replace(/\D/g, '').length === 6 && !$('#go').classList.contains('busy')) $('#go').click(); });
+  inp.focus();
   $('#go').onclick = async () => {
     if (step === 2) { const r = await Net.call({ action: 'staff.verifyCode', email, code: $('#code').value }); if (!r.ok) return toast(esc(r.error)); A.t = r.t; try { sessionStorage.setItem('b2p-music-staff', r.t); } catch (e) {} start(); }
     else { const em = $('#em').value.trim(); const r = await Net.call({ action: 'staff.requestCode', email: em }); if (!r.ok) return toast(esc(r.error)); signIn(2, em); }
@@ -2348,8 +2526,7 @@ async function start() {
   const r = await api('comps'); if (!r.ok) return;
   A.comps = r.comps;
   if (!A.comp || !A.comps.some(c => c.comp_id === A.comp)) A.comp = (A.comps.filter(c => c.status !== 'closed').sort((a, b) => a.date < b.date ? -1 : 1)[0] || A.comps[0] || {}).comp_id;
-  $('#who').innerHTML = `<select id="compSel" style="width:auto;padding:6px 10px;font-size:14px">${A.comps.map(c => `<option value="${esc(c.comp_id)}"${c.comp_id === A.comp ? ' selected' : ''}>${esc(c.name)} ${esc(nd(c.date))}</option>`).join('')}</select><button class="btn ghost small" onclick="api('signOut');sessionStorage.clear();location.reload()">Sign out</button>`;
-  $('#compSel').onchange = e => { A.comp = e.target.value; try { sessionStorage.setItem('b2p-music-comp', A.comp); } catch (x) {} refresh(); };
+  $('#who').innerHTML = `<button class="out" onclick="api('signOut');sessionStorage.clear();location.reload()">Sign out</button>`;
   refresh();
 }
 async function refresh() {
@@ -2365,34 +2542,37 @@ function counts() {
 }
 function render() {
   const o = A.ov, c = o.comp, n = counts();
-  $('#band').innerHTML = `<p class="kicker">Music admin</p><h1>${esc(c.name)}</h1><div class="when"><span>Deadline ${c.music_deadline ? '<b>' + esc(nd(c.music_deadline)) + '</b>' : 'not set'}</span><span>Request ${c.request_sent_at ? 'sent ' + esc(nd(c.request_sent_at)) : 'not sent yet'}</span><span>Emails: <span class="mode ${o.send_mode}">${o.send_mode === 'live' ? 'LIVE: going to schools' : 'Test mode: emails come to us, not schools'}</span></span></div>`;
+  const many = A.comps.length > 1;
+  $('#band').innerHTML = `<p class="kicker">Music admin</p><h1><span class="pick">${esc(c.name)}${many ? `<span class="chev"><svg viewBox="0 0 16 16"><path d="M4 6l4 4 4-4"/></svg></span><select aria-label="Choose a competition" onchange="pickComp(this.value)">${A.comps.map(x => `<option value="${esc(x.comp_id)}"${x.comp_id === A.comp ? ' selected' : ''}>${esc(x.name)}, ${esc(nd(x.date))}</option>`).join('')}</select>` : ''}</span></h1>
+    <div class="meta"><span>${esc(nd(c.date))}</span><span>Music by <b>${c.music_deadline ? esc(nd(c.music_deadline)) : 'no deadline set'}</b></span><span>${c.request_sent_at ? 'Request sent ' + esc(nd(c.request_sent_at)) : 'Request not sent'}</span><span class="mode ${o.send_mode}" title="${o.send_mode === 'live' ? 'Emails go to schools' : 'Emails come to us, not schools'}">${o.send_mode === 'live' ? 'Live' : 'Test mode'}</span></div>`;
   const need = n.decide + n.requests;
   let h = `<div class="stats">
-    <button class="stat" onclick="tab('tracker')"><b>${n.complete}/${n.schools}</b>schools complete</button>
-    <button class="stat" onclick="tab('tracker')"><b>${n.done}/${n.needed}</b>tracks in</button>
-    <button class="stat${need ? ' alarm' : ''}" onclick="tab('needs')"><b>${need}</b>need you</button>
-    <button class="stat${n.mm ? ' alarm' : ''}" onclick="tab('ro')"><b>${o.running_order ? n.mm : '-'}</b>${o.running_order ? 'mismatches to tick' : 'no running order yet'}</button></div>
+    <button class="stat${n.schools && n.complete === n.schools ? ' good' : ''}" onclick="tab('tracker')"><b>${n.complete}/${n.schools}</b>Schools done</button>
+    <button class="stat${n.needed && n.done === n.needed ? ' good' : ''}" onclick="tab('tracker')"><b>${n.done}/${n.needed}</b>Tracks in</button>
+    <button class="stat${need ? ' alarm' : ''}" onclick="tab('needs')"><b>${need}</b>Need you</button>
+    <button class="stat${n.mm ? ' alarm' : ''}" onclick="tab('ro')"><b>${o.running_order ? n.mm : '&ndash;'}</b>${o.running_order ? 'To tick' : 'Running order'}</button></div>
     <div class="tabs">${[['tracker', 'Tracker'], ['needs', 'Needs you', need], ['ro', 'Running order', n.mm], ['over', 'Over-length lists'], ['emails', 'Emails'], ['export', 'Export to Dropbox', n.stale]].map(t => `<button class="${A.tab === t[0] ? 'on' : ''}" onclick="tab('${t[0]}')">${t[1]}${t[2] ? '<span class="n">' + t[2] + '</span>' : ''}</button>`).join('')}</div>`;
   h += ({ tracker, needs, ro, emails, exporter, over: overLists })[A.tab === 'export' ? 'exporter' : A.tab]();
   if (A.tab === 'over') loadOver();
   $('#main').innerHTML = h;
 }
 function tab(t) { A.tab = t; render(); }
+function pickComp(v) { A.comp = v; try { sessionStorage.setItem('b2p-music-comp', A.comp); } catch (x) {} refresh(); }
 
 /* ---- Tracker ---- */
 function tracker() {
   const o = A.ov, f = A.filter.toLowerCase();
-  let h = `<div class="row" style="margin-bottom:10px"><input placeholder="Find a school, routine or number" aria-label="Find a school, routine or running order number" value="${esc(A.filter)}" oninput="A.filter=this.value;clearTimeout(A.ft);A.ft=setTimeout(()=>{render();const i=document.querySelector('main input');i.focus();i.setSelectionRange(i.value.length,i.value.length)},250)" style="flex:1;min-width:200px">
-    <button class="btn" onclick="addForm()">${ic('plus')} Add routine</button><button class="btn" onclick="importNow()">Import from the Import tab</button></div>`;
+  let h = `<div class="tools"><input type="search" placeholder="Find a school, routine or number" aria-label="Find a school, routine or running order number" value="${esc(A.filter)}" oninput="A.filter=this.value;clearTimeout(A.ft);A.ft=setTimeout(()=>{render();const i=document.querySelector('main input');i.focus();i.setSelectionRange(i.value.length,i.value.length)},250)">
+    <button class="btn" onclick="addForm()">${ic('plus')} Add routine</button><button class="btn" onclick="importNow()" title="Reads the Import tab of the B2P Music sheet">Import entries</button></div>`;
   if (A.edit && A.edit.add) h += addBox();
   const hit = r => r.title.toLowerCase().includes(f) || (/^\d/.test(f) && String(r.ro_number).toLowerCase() === f);
   const list = o.schools.filter(s => !f || s.name.toLowerCase().includes(f) || s.routines.some(hit));
-  if (!list.length) h += '<div class="empty">No schools yet. Fill the Import tab (from the entry forms) and press Import, or add a routine.</div>';
+  if (!list.length) h += '<div class="empty">No schools yet. Put the entries on the Import tab of the sheet, then press Import entries.</div>';
   h += list.map(s => {
     const open = A.open[s.school_id] || (f && s.routines.some(hit));
     const dots = s.routines.filter(r => r.state !== 'withdrawn').map(r => `<span class="dot ${r.approved === 'pending' ? 'pending' : r.state}" title="${esc(r.title)}: ${esc((STATE[r.state] || [])[1] || r.state)}"></span>`).join('');
     const tag = s.needed && !s.missing ? '<span class="chip ok">' + ic('check') + ' Complete</span>' : s.missing ? `<span class="chip bad">${s.missing} missing</span>` : '';
-    return `<div class="srow"><div class="shead" onclick="A.open['${s.school_id}']=!A.open['${s.school_id}'];render()"><div><span class="nm">${esc(s.name)}</span> <span class="note">${s.done}/${s.needed}${s.last_opened_at ? ' &middot; page opened ' + esc(nd(s.last_opened_at)) : s.has_link ? ' &middot; page not opened yet' : ''}</span>
+    return `<div class="srow"><div class="shead" onclick="A.open['${s.school_id}']=!A.open['${s.school_id}'];render()"><div><span class="nm">${esc(s.name)}</span><span class="note sl">${s.done} of ${s.needed} in${s.last_opened_at ? '. Page opened ' + esc(nd(s.last_opened_at)) : s.has_link ? '. Page not opened yet' : ''}</span>
       ${s.chasers ? '<span class="chip warn">Chasers held</span>' : ''}<div class="dots">${dots}</div></div><div>${tag}</div></div>
       ${open ? schoolBody(s) : ''}</div>`;
   }).join('');

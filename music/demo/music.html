@@ -458,7 +458,11 @@ function makeMusicMocks(store, hooks, makeGoogleMocks) {
     if (/api\.dropboxapi\.com\/oauth2\/token/.test(url)) return Res(200, { access_token: 'dbx-mock', expires_in: 14400 });
     if (/dropboxapi\.com\/2\//.test(url)) {
       X.calls++;
+      var used = function () { return Object.keys(X.files).reduce(function (n, k) { return n + X.files[k].size; }, 0); };
+      if (/users\/get_space_usage/.test(url)) return X.noSpaceScope ? Res(401, { error_summary: 'missing_scope/' }) : Res(200, { used: used(), allocation: { '.tag': 'individual', allocated: X.quota || 2e12 } });
       var arg = h['Dropbox-API-Arg'] ? JSON.parse(h['Dropbox-API-Arg']) : JSON.parse(o.payload || '{}'), pay = o.payload || [];
+      if (/\/files\/upload$/.test(url) && X.quota && used() + pay.length > X.quota) return Res(409, { error_summary: 'path/insufficient_space/' });
+      if (/upload_session\/finish/.test(url) && X.quota && X.sessions[arg.cursor.session_id] && used() + X.sessions[arg.cursor.session_id].size + pay.length > X.quota) return Res(409, { error_summary: 'path/insufficient_space/' });
       if (/\/files\/upload$/.test(url)) { X.files[arg.path] = { size: pay.length, bytes: keep ? pay.slice() : null }; return Res(200, { path_display: arg.path }); }
       if (/upload_session\/start/.test(url)) { var id = 'dsess' + (++X.n); X.sessions[id] = { bytes: keep ? pay.slice() : null, size: pay.length }; return Res(200, { session_id: id }); }
       if (/upload_session\/append_v2|upload_session\/finish/.test(url)) {
@@ -948,7 +952,11 @@ function staffRequestCode(raw) {
   var staff = Db.read('Staff').filter(function (s) { return normEmail(s.email) === email && isTrue(s.active, true); })[0];
   var code = newCode();
   cache.put('code:' + email, JSON.stringify({ code: code, ok: !!staff, tries: 0 }), CFG.CODE_TTL);
-  if (staff) MailApp.sendEmail({ to: email, subject: 'B2P music admin code: ' + code, body: 'Your code for the B2P music admin page is ' + code + '. It works for 10 minutes.' });
+  if (staff) {
+    try { MailApp.sendEmail({ to: email, subject: 'B2P music admin code: ' + code, body: 'Your code for the B2P music admin page is ' + code + '. It works for 10 minutes.' }); }
+    catch (e) { log(email, '', '', '', 'staff code email FAILED', '', '', String(e.message || e)); throw userError('The code email could not be sent. Please try again in a minute.'); }
+  }
+  log(email, '', '', '', 'staff code asked for', '', '', staff ? 'code emailed' : 'NOT SENT: this address is not active on the Staff tab');
   return { sent: true };
 }
 function staffVerifyCode(raw, rawCode) {
@@ -1696,7 +1704,11 @@ function exportRun(compId, budget) {
   exportBeat(compId);
   try {
     var plan = exportPlan(compId), comp = plan.comp, schools = Db.read('Schools');
-    var useDbx = !job.drive_only && Dbx.ready(), warn = [], done = 0, left = 0, worked = 0;
+    var useDbx = !job.drive_only && Dbx.ready(), warn = [], done = 0, left = 0, worked = 0, dbxFull = '';
+    if (useDbx) {
+      var need = plan.go.reduce(function (n, r) { return n + (r.exported_file_id === r.file_id ? 0 : num(r.bytes, 0)); }, 0), sp = need ? Dbx.space() : null;
+      if (sp && sp.free < need + 20e6) dbxFull = 'Dropbox is full: these tracks need ' + mb(need) + ' but Dropbox has ' + mb(Math.max(0, sp.free)) + ' free (of ' + mb(sp.total) + ').';
+    }
     var schoolOf = function (r) { return schools.filter(function (s) { return s.school_id === r.school_id; })[0]; };
     var room = function (r) { return r.room || roomsOf(comp)[0]; };
     // Tracks that should no longer be there (withdrawn, renumbered off, turned down, held back) move to _Removed
@@ -1710,7 +1722,7 @@ function exportRun(compId, budget) {
     for (var i = 0; i < plan.go.length; i++) {
       var r = plan.go[i], name = fileName(r, schoolOf(r), r.ext), path = exportFolder(comp, room(r)) + '/' + name, key = room(r) + '/' + name;
       var driveOk = r.drive_export_src === r.file_id && r.drive_export_key === key && r.drive_export_id;
-      var dbxOk = !useDbx || (r.exported_file_id === r.file_id && r.exported_path === path);
+      var dbxOk = !useDbx || !!dbxFull || (r.exported_file_id === r.file_id && r.exported_path === path);
       if (driveOk && dbxOk) { done++; continue; }
       var guess = 5 + num(r.bytes, 0) / (useDbx ? 2e6 : 2e7);
       if ((worked || budget < 60) && (Date.now() - t0) / 1000 + guess > budget) { left = plan.go.length - i; break; }
@@ -1727,10 +1739,22 @@ function exportRun(compId, budget) {
           if (r.exported_file_id === r.file_id && r.exported_path) { try { Dbx.move(r.exported_path, path); moved = true; } catch (e) {} }
           if (!moved) { Dbx.upload(path, r.file_id, num(r.bytes, 0)); if (r.exported_path && r.exported_path !== path) Dbx.remove(r.exported_path); }
           p.exported_path = path; p.exported_file_id = r.file_id;
-        } catch (e) { warn.push(name + ' (Dropbox): ' + (e.userMessage || e.message)); }
+        } catch (e) {
+          var em = String(e.userMessage || e.message);
+          if (/insufficient_space/.test(em)) dbxFull = 'Dropbox is full: it ran out of space at ' + name + '.';
+          else warn.push(name + ' (Dropbox): ' + em);
+        }
       }
       if (Object.keys(p).length) { p.exported_at = nowIso(); Db.update('Routines', function (x) { return x.routine_id === r.routine_id; }, p); }
-      if ((p.drive_export_id || driveOk) && (p.exported_path || dbxOk)) done++;
+      if ((p.drive_export_id || driveOk) && (p.exported_path || dbxOk || dbxFull)) done++;
+    }
+    if (dbxFull) {
+      warn.unshift(dbxFull + ' Every track is still copied to the Export for music folder on Drive.');
+      var ck = 'dbxfull:' + compId, cc = CacheService.getScriptCache();
+      if (!cc.get(ck)) {
+        cc.put(ck, '1', 6 * 3600);
+        try { sendMail('staff problem', comp, null, Mails.staffText(comp, 'Dropbox is full: music export for ' + comp.name, dbxFull + ' Every track is safe in the Export for music folder on Drive (shared with the music team). To fix: free up space in Dropbox, then press Export again; only the missing tracks are sent.')); } catch (e) {}
+      }
     }
     var status;
     if (left) status = 'running: ' + done + ' of ' + plan.go.length + ' done';
@@ -1738,18 +1762,20 @@ function exportRun(compId, budget) {
       roomsOf(comp).forEach(function (rm) {
         var pl = playlist(comp, rm, plan.go.filter(function (r) { return room(r) === rm; }), schools);
         try { Store.exportText(comp, pl.room, pl.name, pl.csv); } catch (e) { warn.push('playlist ' + rm + ' (Drive): ' + e.message); }
-        if (useDbx) { try { Dbx.putText(pl.path + '.m3u', pl.m3u); Dbx.putText(pl.path + '.csv', pl.csv); } catch (e) { warn.push('playlist ' + rm + ' (Dropbox): ' + e.message); } }
+        if (useDbx && !dbxFull) { try { Dbx.putText(pl.path + '.m3u', pl.m3u); Dbx.putText(pl.path + '.csv', pl.csv); } catch (e) { warn.push('playlist ' + rm + ' (Dropbox): ' + e.message); } }
       });
       try {
         var rep = overReport(compId), mt = overCsv(rep, 'music'), jd = overCsv(rep, 'judges');
-        if (useDbx) Dbx.putText(exportRoot(comp) + '/000 Over-length tracks authorised.csv', mt);
+        if (useDbx && !dbxFull) Dbx.putText(exportRoot(comp) + '/000 Over-length tracks authorised.csv', mt);
         Store.exportText(comp, '', '000 Over-length tracks authorised', mt);
         Store.reportText(comp, 'Judges - over-length routines', jd);
       } catch (e) { warn.push('over-length lists: ' + e.message); }
       var noMusic = routinesFor(compId).filter(function (r) { return isNeeded(r) && (!r.file_id || !r.ro_number); }).length;
-      status = (warn.length ? 'finished with ' + warn.length + ' problem(s)' : 'done') + ' ' + nowIso() + ': ' + done + ' tracks to ' + (useDbx ? 'Dropbox and Drive' : 'Drive only') +
+      status = (warn.length ? 'finished with ' + warn.length + ' problem(s)' : 'done') + ' ' + nowIso() + ': ' + done + ' tracks to ' + (useDbx && !dbxFull ? 'Dropbox and Drive' : 'Drive only') + (dbxFull ? ' (DROPBOX FULL)' : '') +
         (plan.held.length ? '. HELD BACK ' + plan.held.length + ' (not yet accepted): ' + plan.held.map(function (r) { return (r.ro_number ? r.ro_number + '. ' : '') + r.title; }).join(', ') : '') +
         (noMusic ? '. ' + noMusic + ' still without music or a number' : '');
+      var other = warn.filter(function (w) { return !/^Dropbox is full/.test(w); });
+      if (other.length) { try { sendMail('staff problem', comp, null, Mails.staffText(comp, 'Music export for ' + comp.name + ' had ' + other.length + ' problem(s)', 'The export finished but these did not go: ' + other.slice(0, 10).join('; ') + (other.length > 10 ? ' (and ' + (other.length - 10) + ' more)' : '') + '. Press Export again on the staff page to retry; only the missing tracks are sent.')); } catch (e) {} }
       props().deleteProperty('EXPORT_' + compId);
       if (!Db.read('Comps').some(function (c) { return props().getProperty('EXPORT_' + c.comp_id); })) dropExportTriggers();
     }
@@ -1758,6 +1784,7 @@ function exportRun(compId, budget) {
     return status;
   } finally { props().deleteProperty('EXPORTBEAT_' + compId); }
 }
+function mb(b) { return b >= 1e9 ? (b / 1e9).toFixed(2) + ' GB' : Math.round(b / 1e6) + ' MB'; }
 function exportRoot(comp) { return (props().getProperty('DROPBOX_ROOT') || '/B2P Music').replace(/\/+$/, '') + '/' + safeName(comp.name + ' ' + isoDate(comp.date)); }
 function exportFolder(comp, room) { return exportRoot(comp) + '/' + safeName(room || roomsOf(comp)[0]); }
 /* A cell a spreadsheet will not run as a formula. */
@@ -1905,6 +1932,16 @@ var Dbx = {
       off += C;
     }
     Dbx.call('https://content.dropboxapi.com/2/files/upload_session/finish', { cursor: { session_id: start.session_id, offset: off }, commit: commit }, Store.readRange(fileId, off, bytes - 1));
+  },
+  /* Free space in bytes, or null if Dropbox will not say (e.g. the app lacks the account_info.read permission). */
+  space: function () {
+    try {
+      var res = UrlFetchApp.fetch('https://api.dropboxapi.com/2/users/get_space_usage', { method: 'post', muteHttpExceptions: true, contentType: 'application/json', payload: 'null', headers: { Authorization: 'Bearer ' + Dbx.token() } });
+      if (res.getResponseCode() !== 200) return null;
+      var j = JSON.parse(res.getContentText()), a = j.allocation || {};
+      var total = a.allocated || 0, used = a['.tag'] === 'team' && a.used != null ? Math.max(j.used, a.used) : j.used;
+      return total ? { free: total - used, total: total, used: used } : null;
+    } catch (e) { return null; }
   },
   putText: function (path, text) { Dbx.call('https://content.dropboxapi.com/2/files/upload', { path: path, mode: 'overwrite', mute: true }, Utilities.newBlob(text).getBytes()); },
   move: function (from, to) { Dbx.call('https://api.dropboxapi.com/2/files/move_v2', null, null, { from_path: from, to_path: to, autorename: false }); },
@@ -2057,11 +2094,32 @@ function testAliasEmail(to) {
 function testDropbox() {
   if (!Dbx.ready()) throw new Error('Set DROPBOX_APP_KEY, DROPBOX_APP_SECRET and DROPBOX_REFRESH_TOKEN first (see README)');
   var root = (props().getProperty('DROPBOX_ROOT') || '/B2P Music').replace(/\/+$/, '');
+  var sp = Dbx.space();
+  console.log(sp ? 'Dropbox space: ' + mb(sp.free) + ' free of ' + mb(sp.total) : 'Dropbox would not say how much space is free. Tick account_info.read on the Permissions tab of the Dropbox app, then run dropboxStep1 and dropboxStep2 again.');
   Dbx.putText(root + '/_test/hello.txt', 'B2P music test ' + nowIso());
   var big = []; for (var i = 0; i < 20 * 1024 * 1024; i++) big.push(i % 251 - 125);
   var f = DriveApp.createFile(Utilities.newBlob(big, 'audio/wav', '_dropbox_test.wav'));
   try { Dbx.upload(root + '/_test/big.wav', f.getId(), big.length); console.log('Dropbox OK: small file and 20 MB file uploaded to ' + root + '/_test'); }
-  finally { f.setTrashed(true); }
+  finally { f.setTrashed(true); Dbx.remove(root + '/_test/big.wav'); Dbx.remove(root + '/_test/hello.txt'); }
+}
+
+/* Dropbox connection, step 1: shows the page where you allow the app. Needs DROPBOX_APP_KEY in Script properties. */
+function dropboxStep1() {
+  var key = props().getProperty('DROPBOX_APP_KEY');
+  if (!key) throw new Error('Add DROPBOX_APP_KEY to Script properties first');
+  console.log('Open this link, click Allow, then copy the code it shows:\nhttps://www.dropbox.com/oauth2/authorize?client_id=' + encodeURIComponent(key) + '&response_type=code&token_access_type=offline');
+}
+
+/* Step 2: put that code in Script properties as DROPBOX_CODE, then run this. It saves DROPBOX_REFRESH_TOKEN and removes the code. */
+function dropboxStep2() {
+  var p = props(), code = String(p.getProperty('DROPBOX_CODE') || '').trim();
+  if (!code) throw new Error('Add DROPBOX_CODE to Script properties first (the code from step 1)');
+  var res = UrlFetchApp.fetch('https://api.dropboxapi.com/oauth2/token', { method: 'post', muteHttpExceptions: true,
+    payload: { code: code, grant_type: 'authorization_code', client_id: p.getProperty('DROPBOX_APP_KEY'), client_secret: p.getProperty('DROPBOX_APP_SECRET') } });
+  var j = {}; try { j = JSON.parse(res.getContentText()); } catch (e) {}
+  if (res.getResponseCode() !== 200 || !j.refresh_token) throw new Error('Dropbox said no (' + res.getResponseCode() + '): ' + (j.error_description || j.error || res.getContentText()).toString().slice(0, 200) + '. Codes only work once and expire quickly: run dropboxStep1 again for a fresh one.');
+  p.setProperty('DROPBOX_REFRESH_TOKEN', j.refresh_token); p.deleteProperty('DROPBOX_CODE');
+  console.log('Dropbox connected. Now run testDropbox.');
 }
 
 function installTriggers() {
@@ -2274,6 +2332,77 @@ async function sendTrack(base, prefix, routineId, file, secs, note, onProgress) 
     setTimeout(glint, Math.random() < 0.15 ? 300 + Math.random() * 500 : 2200 + Math.random() * 5200);
   }
   setTimeout(glint, 900 + Math.random() * 1500);
+})();
+
+/* Now and then the blue band comes alive: either one big comet whooshing across, or a shower of
+   shooting stars (sometimes just two or three, sometimes a big shower), each leaving white sparkles
+   that drift and fade. Random every time, every 20 to 45 seconds, never while the page is hidden,
+   never for people who ask their phone for less motion. Drawn behind the words. */
+(function skyShow() {
+  let reduce = false; try { reduce = matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) {}
+  if (reduce) return;
+  const top = document.querySelector('.top'); if (!top) return;
+  const cv = document.createElement('canvas'); cv.className = 'whoosh'; cv.setAttribute('aria-hidden', 'true');
+  cv.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:0';
+  top.prepend(cv);
+  const ctx = cv.getContext('2d'); if (!ctx) return;
+  const R = Math.random;
+  let W = 0, H = 0, dpr = 1, parts = [], heads = [], raf = 0;
+  function size() { const r = top.getBoundingClientRect(); dpr = Math.min(2, window.devicePixelRatio || 1); W = r.width; H = r.height; cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
+  function star(x, y, r, a) { // four-point starburst, like the poster comet
+    ctx.save(); ctx.translate(x, y); ctx.globalAlpha = a; ctx.beginPath();
+    for (let i = 0; i < 8; i++) { const ang = i * Math.PI / 4, rr = i % 2 ? r * 0.16 : r; ctx.lineTo(Math.sin(ang) * rr, -Math.cos(ang) * rr); }
+    ctx.closePath(); ctx.fill(); ctx.restore();
+  }
+  const ease = t => t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+  function comet(now) { // one big arc right across
+    const ltr = R() < 0.7, y0 = H * (0.55 + R() * 0.35), y1 = H * (-0.1 + R() * 0.25);
+    heads.push({ x0: ltr ? -40 : W + 40, y0, x1: ltr ? W + 40 : -40, y1, cx: W * (0.35 + R() * 0.3), cy: Math.min(y0, y1) - H * (0.25 + R() * 0.3),
+      t0: now, dur: Math.min(2600, 1300 + W * 0.9), size: 13, dust: 1, ease });
+  }
+  function shower(now, n) { // shooting stars falling the same way, staggered
+    const dir = R() < 0.5 ? 1 : -1, ang = (20 + R() * 25) * Math.PI / 180;
+    for (let k = 0; k < n; k++) {
+      const len = Math.max(W, H) * (0.35 + R() * 0.5), sx = R() * (W * 1.3) - W * 0.15, sy = -20 - R() * H * 0.4;
+      const ex = sx + dir * Math.cos(ang) * len, ey = sy + Math.sin(ang) * len * 1.4;
+      heads.push({ x0: sx, y0: sy, x1: ex, y1: ey, cx: (sx + ex) / 2, cy: (sy + ey) / 2, t0: now + R() * (n > 6 ? 2600 : 1400),
+        dur: 700 + R() * 700, size: 4 + R() * 6, dust: 0.45, ease: t => t });
+    }
+  }
+  function launch(kind) {
+    size(); if (W < 50 || H < 50) return;
+    const now = performance.now(), roll = kind || (R() < 0.35 ? 'comet' : R() < 0.55 ? 'few' : 'big');
+    if (roll === 'comet') comet(now); else shower(now, roll === 'few' ? 2 + Math.floor(R() * 3) : 8 + Math.floor(R() * 10));
+    if (!raf) raf = requestAnimationFrame(frame);
+  }
+  function frame(now) {
+    raf = 0; ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H);
+    ctx.fillStyle = '#fff'; ctx.shadowColor = 'rgba(200,210,255,.95)';
+    heads = heads.filter(h => {
+      if (now < h.t0) return true;
+      const t = Math.min(1, (now - h.t0) / h.dur), e = h.ease(t), u = 1 - e;
+      const x = u * u * h.x0 + 2 * u * e * h.cx + e * e * h.x1, y = u * u * h.y0 + 2 * u * e * h.cy + e * e * h.y1;
+      if (h.px === undefined) { h.px = x; h.py = y; }
+      const steps = Math.max(1, Math.ceil(Math.hypot(x - h.px, y - h.py) / 6 * h.dust)), spread = 10 * h.dust;
+      for (let s = 0; s < steps; s++) { const k = (s + R()) / steps;
+        parts.push({ x: h.px + (x - h.px) * k + (R() - .5) * spread, y: h.py + (y - h.py) * k + (R() - .5) * spread, vx: (R() - .5) * .25, vy: .05 + R() * .25,
+          r: (.6 + R() * 1.9) * (h.dust < 1 ? .75 : 1), life: 1, fade: (.006 + R() * .012) * (h.dust < 1 ? 1.8 : 1), burst: R() < .05 }); }
+      h.px = x; h.py = y;
+      ctx.shadowBlur = h.size > 8 ? 18 : 10; star(x, y, h.size, 1); ctx.beginPath(); ctx.arc(x, y, h.size / 4, 0, 7); ctx.fill();
+      return t < 1;
+    });
+    for (const p of parts) {
+      p.x += p.vx; p.y += p.vy; p.life -= p.fade; if (p.life <= 0) continue;
+      const a = p.life * (.55 + .45 * Math.sin(now / 90 + p.x));
+      if (p.burst) { ctx.shadowBlur = 10; star(p.x, p.y, 5 + p.r * 2, a); }
+      else { ctx.shadowBlur = 6; ctx.globalAlpha = a; ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, 7); ctx.fill(); ctx.globalAlpha = 1; }
+    }
+    parts = parts.filter(p => p.life > 0);
+    if (heads.length || parts.length) raf = requestAnimationFrame(frame); else ctx.clearRect(0, 0, W, H);
+  }
+  function next(ms) { setTimeout(() => { if (!document.hidden) launch(); next(20000 + R() * 25000); }, ms); }
+  next(3000 + R() * 4000);
+  window.B2P_SKY = launch; // B2P_SKY('comet' | 'few' | 'big') to see one by hand
 })();
 
 /* ===== B2P music: the school's page =====
