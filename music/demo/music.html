@@ -2469,7 +2469,7 @@ function seedDemo() {
   p.setProperty('TEST_TO', 'test-inbox@b2p.example'); p.setProperty('STAFF_EMAIL', 'beth@b2p.example');
   p.setProperty('PAGE_URL', 'https://demo.invalid/music.html');
   Db.append('Staff', [{ email: 'beth@b2p.example', name: 'Beth', active: 'yes' }]);
-  Db.append('Comps', [{ comp_id: 'GF27', name: 'Grand Final', date: '2027-01-31', venue: 'GL1 Leisure Centre, Gloucester', rooms: 'Main Arena', music_deadline: '2027-01-15', status: 'open', request_sent_at: '2026-12-08T10:00:00Z' }]);
+  Db.append('Comps', [{ comp_id: 'GF27', name: 'Grand Final', date: '2027-01-31', venue: 'GL1 Leisure Centre, Gloucester', rooms: 'Main Arena', music_deadline: '2027-01-15', status: 'open', request_sent_at: '2026-11-30T10:00:00Z' }]);
   var S = [['DS1', 'Brightside Dance', 'Sarah'], ['DS2', 'Moonbeam Academy', 'Priya'], ['DS3', 'Rocket Stage School', 'Tom'], ['DS4', 'Sparkle Studio', 'Gemma']];
   Db.append('Schools', S.map(function (s) { return { school_id: s[0], name: s[1], contact_name: s[2], email: s[2].toLowerCase() + '@' + s[1].split(' ')[0].toLowerCase() + '.example', active: 'yes' }; }));
   var R = [

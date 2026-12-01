@@ -2507,7 +2507,7 @@ function seedDemo() {
   p.setProperty('TEST_TO', 'test-inbox@b2p.example'); p.setProperty('STAFF_EMAIL', 'beth@b2p.example');
   p.setProperty('PAGE_URL', 'https://demo.invalid/music.html');
   Db.append('Staff', [{ email: 'beth@b2p.example', name: 'Beth', active: 'yes' }]);
-  Db.append('Comps', [{ comp_id: 'GF27', name: 'Grand Final', date: '2027-01-31', venue: 'GL1 Leisure Centre, Gloucester', rooms: 'Main Arena', music_deadline: '2027-01-15', status: 'open', request_sent_at: '2026-12-08T10:00:00Z' }]);
+  Db.append('Comps', [{ comp_id: 'GF27', name: 'Grand Final', date: '2027-01-31', venue: 'GL1 Leisure Centre, Gloucester', rooms: 'Main Arena', music_deadline: '2027-01-15', status: 'open', request_sent_at: '2026-11-30T10:00:00Z' }]);
   var S = [['DS1', 'Brightside Dance', 'Sarah'], ['DS2', 'Moonbeam Academy', 'Priya'], ['DS3', 'Rocket Stage School', 'Tom'], ['DS4', 'Sparkle Studio', 'Gemma']];
   Db.append('Schools', S.map(function (s) { return { school_id: s[0], name: s[1], contact_name: s[2], email: s[2].toLowerCase() + '@' + s[1].split(' ')[0].toLowerCase() + '.example', active: 'yes' }; }));
   var R = [
@@ -2961,7 +2961,7 @@ function render() {
   const o = A.ov, c = o.comp, n = counts(), sync = syncState(o, n);
   const many = A.comps.length > 1;
   $('#band').innerHTML = `<p class="kicker">Music admin</p><h1><span class="pick">${esc(c.name)}${many ? `<span class="chev"><svg viewBox="0 0 16 16"><path d="M4 6l4 4 4-4"/></svg></span><select aria-label="Choose a competition" onchange="pickComp(this.value)">${A.comps.map(x => `<option value="${esc(x.comp_id)}"${x.comp_id === A.comp ? ' selected' : ''}>${esc(x.name)}, ${esc(nd(x.date))}</option>`).join('')}</select>` : ''}</span></h1>
-    <div class="meta"><span>${esc(nd(c.date))}</span><span>Music by <b>${c.music_deadline ? esc(nd(c.music_deadline)) : 'no deadline set'}</b></span><span>${c.request_sent_at ? 'Request sent ' + esc(nd(c.request_sent_at)) : 'Request not sent'}</span><button class="sync ${sync.c}" onclick="tab('export')" title="Open the Dropbox tab">${UPI}${esc(sync.s)}</button><span class="mode ${o.send_mode}" title="${o.send_mode === 'live' ? 'Emails go to schools' : 'Emails come to us, not schools'}">${o.send_mode === 'live' ? 'Live' : 'Test mode'}</span></div>`;
+    <div class="meta"><span>${esc(nd(c.date))}</span><span>Music by <b>${c.music_deadline ? esc(nd(c.music_deadline)) : 'no deadline set'}</b></span><span>${c.request_sent_at ? 'Schools asked for music <b>' + esc(nd(c.request_sent_at)) + '</b>' : 'Schools not asked for music yet'}</span><button class="sync ${sync.c}" onclick="tab('export')" title="Open the Dropbox tab">${UPI}${esc(sync.s)}</button><span class="mode ${o.send_mode}" title="${o.send_mode === 'live' ? 'Emails go to schools' : 'Emails come to us, not schools'}">${o.send_mode === 'live' ? 'Live' : 'Test mode'}</span></div>`;
   const need = n.decide + n.requests;
   let h = `<div class="stats">
     <button class="stat${n.schools && n.complete === n.schools ? ' good' : ''}" onclick="tab('tracker')"><b>${n.complete}/${n.schools}</b>Schools done</button>
