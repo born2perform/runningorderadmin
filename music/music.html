@@ -120,6 +120,29 @@ td{border-bottom:1px solid var(--line);padding:7px 6px;vertical-align:top}
   .sum .ring{width:80px;height:80px}
 }
 @media (prefers-reduced-motion:reduce){.ring .fg,.bar i{transition:none}.tw{display:none}}
+
+/* While a track is sending: a screen of its own, so nobody thinks it has frozen or that they can close the page */
+.sending{position:fixed;inset:0;z-index:60;background:rgba(12,8,96,.72);backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px);display:flex;align-items:center;justify-content:center;padding:16px}
+.sending .box{background:#fff;border-radius:24px;max-width:420px;width:100%;padding:24px 20px 20px;text-align:center;box-shadow:0 20px 60px rgba(0,0,0,.35)}
+.sending .ring{width:150px;height:150px;margin:0 auto 14px}
+.sending .ring circle{stroke-width:4}
+.sending .ring b{font-size:38px}
+.sending .ring .fg{transition:stroke-dasharray .4s ease}
+.sending .ring.go::after{content:"";position:absolute;inset:-6px;border-radius:50%;border:3px solid transparent;border-top-color:var(--gold);animation:spin 1.4s linear infinite}
+.sending h2{margin:0 0 2px;font-size:24px}
+.sending .tt{font:700 16px var(--disp);color:var(--ink);margin:0 0 4px;overflow-wrap:anywhere}
+.sending .st{color:var(--soft);font-size:14px;min-height:20px;margin:0 0 14px}
+.sending .keep{background:var(--amberbg);border:2px solid var(--gold);border-radius:16px;padding:12px 14px;text-align:left;display:flex;gap:12px;align-items:flex-start}
+.sending .keep b{display:block;font:800 17px/1.25 var(--disp);color:var(--ink);margin-bottom:3px}
+.sending .keep span{font-size:13px;color:var(--soft)}
+.sending .keep svg{flex:none;width:30px;height:30px;stroke:var(--amber);fill:none;stroke-width:2}
+.sending .back{background:var(--greenbg);color:var(--green);border-radius:12px;padding:8px 12px;font-size:14px;margin-top:10px}
+.sending .more{color:var(--soft);font-size:13px;margin-top:10px}
+.sending .tick{width:96px;height:96px;border-radius:50%;background:#22a061;display:grid;place-items:center;margin:4px auto 14px;animation:pop .35s ease-out}
+.sending .tick svg{width:52px;height:52px;stroke:#fff;fill:none;stroke-width:3.5;stroke-linecap:round;stroke-linejoin:round}
+@keyframes pop{0%{transform:scale(.4);opacity:0}70%{transform:scale(1.08)}100%{transform:scale(1);opacity:1}}
+@keyframes spin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.sending .ring.go::after,.sending .tick{animation:none}}
 </style>
 </head>
 <body>
@@ -130,6 +153,7 @@ td{border-bottom:1px solid var(--line);padding:7px 6px;vertical-align:top}
   <div class="band" id="band"><p class="kicker">Music upload</p><h1>Loading&hellip;</h1></div>
 </div>
 <main id="main"></main>
+<div class="sending" id="sending" hidden role="dialog" aria-modal="true" aria-labelledby="sendHead"></div>
 <div class="toast" id="toast" hidden role="status" aria-live="polite"></div>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
   <symbol id="i-team" viewBox="0 0 24 24"><circle cx="12" cy="7" r="2.6"/><circle cx="5.5" cy="9" r="2"/><circle cx="18.5" cy="9" r="2"/><path d="M7.5 20v-3a4.5 4.5 0 0 1 9 0v3M2.5 19v-2a3 3 0 0 1 4-2.8M21.5 19v-2a3 3 0 0 0-4-2.8"/></symbol>
@@ -332,10 +356,14 @@ async function sendTrack(base, prefix, routineId, file, secs, note, onProgress) 
     }
     if (!st.ok) throw st;
     const unit = st.unit || 262144;
-    let size = st.chunk, off = 0, t0 = Date.now(), fails = 0, good = 0;
+    let size = st.chunk, off = 0, t0 = Date.now(), fails = 0, good = 0, leftTxt = '';
     while (true) {
       const end = Math.min(off + size, file.size), data = await b64(file.slice(off, end)), started = Date.now();
-      const r = await Net.call(Object.assign({ action: prefix + 'chunk', upload_id: st.upload_id, offset: off, data }, base), 120000);
+      // A piece takes a while to go, so keep the percentage creeping while it does (never past 90% of the piece), so the page never looks frozen.
+      const guess = off > 0 ? off / Math.max(1, (Date.now() - t0) / 1000) : 150000, from = off, span = end - off;
+      const tick = setInterval(() => { const g = from + Math.min(span * 0.9, guess * (Date.now() - started) / 1000); onProgress(g / file.size, Math.max(1, Math.round(g / file.size * 100)) + '% sent' + leftTxt); }, 500);
+      let r;
+      try { r = await Net.call(Object.assign({ action: prefix + 'chunk', upload_id: st.upload_id, offset: off, data }, base), 120000); } finally { clearInterval(tick); }
       if (r.ok && r.done) { onProgress(1, 'Done'); return r; }
       if (r.ok && r.busy) { await wait(5000); const s = await Net.call(Object.assign({ action: prefix + 'status', upload_id: st.upload_id }, base)); if (s.ok && s.done) { onProgress(1, 'Done'); return s; } if (s.ok) off = s.offset; continue; }
       if (r.ok) {
@@ -344,7 +372,8 @@ async function sendTrack(base, prefix, routineId, file, secs, note, onProgress) 
         if (took > 40 && size > unit * 2) { size = Math.max(unit * 2, Math.floor(size / 2 / unit) * unit); good = 0; }   // slow line: smaller pieces
         else if (took < 20 && ++good >= 3 && size < st.chunk) { size = Math.min(st.chunk, size * 2); good = 0; }        // line is better again: bigger pieces
         const rate = off / Math.max(1, (Date.now() - t0) / 1000), left = (file.size - off) / Math.max(rate, 1);
-        onProgress(off / file.size, Math.round(off / file.size * 100) + '%' + (off > size && left > 20 ? ', about ' + (left > 90 ? Math.round(left / 60) + ' min' : Math.round(left / 10) * 10 + ' sec') + ' left' : ''));
+        leftTxt = off > size && left > 20 ? ', about ' + (left > 90 ? Math.round(left / 60) + ' min' : Math.round(left / 10) * 10 + ' sec') + ' left' : '';
+        onProgress(off / file.size, Math.round(off / file.size * 100) + '% sent' + leftTxt);
         continue;
       }
       if (r.code !== 'net' && r.code !== 'retry') throw r;
@@ -529,11 +558,12 @@ function card(r, multiRoom) {
   let file = '';
   if (has && !busy) file = `<div class="file">${ic('note')} Track received${r.duration ? ', ' + Track.fmt(r.duration) : ''}${r.versions > 1 ? ' (replaced ' + (r.versions - 1) + 'x)' : ''}</div>`;
   let more = '';
-  if (busy) more = `<div class="more"><div class="bar"><i style="width:${Math.round(busy.f * 100)}%"></i></div><div class="note" aria-live="polite">${esc(busy.text)}. Keep this page open.</div></div>`;
+  if (busy) more = `<div class="more"><div class="bar"><i style="width:${Math.round(busy.f * 100)}%"></i></div><div class="note" aria-live="polite">Sending: keep this page open.</div></div>`;
   else if (p) more = `<div class="more">${overBox(r, p)}</div>`;
   else if (r.state === 'decision' || r.state === 'check') more = `<div class="more">${decisionBox(r)}</div>`;
   else if (r.state === 'redo') more = `<div class="more"><div class="alertbox bad"><b class="big">Please send a new track</b>${esc(r.decision_note)}</div></div>`;
   else if (S.err && S.err[id]) more = `<div class="more"><div class="alertbox bad" role="alert">${esc(S.err[id])}</div></div>`;
+  else if (r.unfinished) more = `<div class="more"><div class="alertbox bad" role="alert"><b class="big">Your last upload did not finish</b>So we have not got that track. Please choose the file again and keep this page open until it says Received.</div></div>`;
   const btn = busy || p || S.queue.some(q => q.r.routine_id === id) ? '' :
     `<label class="btn ${has ? '' : 'gold'}" style="margin:0" tabindex="0" role="button" aria-label="${has ? 'Replace the track for' : 'Upload music for'} ${esc(r.title)}" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();this.querySelector('input').click()}">${ic('up')} ${has ? 'Replace' : 'Upload music'}<input type="file" accept=".mp3,.m4a,.wav,audio/mpeg,audio/mp4,audio/x-m4a,audio/wav,audio/x-wav" hidden onchange="pick('${id}', this)"></label>`;
   return `<div class="rc${r.state === 'done' ? ' isdone' : ''}" data-id="${id}"><div class="kic">${ic(r.state === 'done' ? 'check' : r.kind === 'team' ? 'team' : 'spot')}</div>
@@ -613,19 +643,44 @@ function cancelOver(id) { delete S.pending[id]; render(); }
 
 /* One upload at a time: kinder to slow Wi-Fi, and each finishes sooner. */
 function enqueue(r, file, secs, note) { S.queue.push({ r, file, secs, note }); render(); pump(); }
+const PHONE = '<svg viewBox="0 0 24 24"><rect x="6" y="2" width="12" height="20" rx="2.5"/><path d="M10 18h4"/></svg>';
+function sheet(st) {
+  const el = $('#sending');
+  if (!st) { el.hidden = true; el.innerHTML = ''; document.body.style.overflow = ''; return; }
+  document.body.style.overflow = 'hidden'; el.hidden = false;
+  if (st.done) {
+    el.innerHTML = `<div class="box"><div class="tick"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></div><h2 id="sendHead">Received!</h2><p class="tt">${esc(st.title)}</p>
+      <p class="st">${st.decision ? 'B2P will look at the length and let you know.' : 'We have got it. Thank you!'}</p>${st.next ? `<p class="more">Now sending the next one&hellip;</p>` : `<button class="btn primary" style="width:100%" onclick="sheet(null)">Done</button>`}</div>`;
+    return;
+  }
+  const R = 46, L = 2 * Math.PI * R, pct = Math.max(0, Math.min(1, st.f || 0));
+  const awake = 'wakeLock' in navigator;
+  el.innerHTML = `<div class="box"><div class="ring go" aria-hidden="true"><svg viewBox="0 0 100 100"><circle class="bg" cx="50" cy="50" r="${R}"/><circle class="fg" cx="50" cy="50" r="${R}" stroke-dasharray="${pct * L} ${L}"/></svg><div><b>${Math.round(pct * 100)}%</b><span>sent</span></div></div>
+    <h2 id="sendHead">Sending your music</h2><p class="tt">${esc(st.title)}</p><p class="st" aria-live="polite">${esc(st.text || 'Starting')}</p>
+    <div class="keep">${PHONE}<div><b>Keep this page open until it says Received</b><span>${awake ? 'Your screen will stay on by itself. ' : ''}If you lock your phone or switch apps, sending stops.</span></div></div>
+    ${S.back ? '<div class="back">Welcome back. Carrying on from where it stopped.</div>' : ''}
+    ${st.left ? `<p class="more">Then ${st.left} more track${st.left > 1 ? 's' : ''}</p>` : ''}</div>`;
+}
+document.addEventListener('visibilitychange', () => {
+  if (!Object.keys(S.busy).length) return;
+  if (document.visibilityState === 'hidden') S.away = true;
+  else if (S.away) { S.away = false; S.back = true; const id = Object.keys(S.busy)[0]; sheet(Object.assign({ title: S.busy[id].title, left: S.queue.length }, S.busy[id])); clearTimeout(S.backT); S.backT = setTimeout(() => { S.back = false; }, 8000); }
+});
 async function pump() {
   if (pump.running) return; pump.running = true;
   while (S.queue.length) {
     const q = S.queue.shift(), id = q.r.routine_id;
-    S.busy[id] = { f: 0, text: 'Starting' }; render();
+    S.busy[id] = { f: 0, text: 'Starting', title: q.r.title }; render(); sheet({ f: 0, text: 'Starting', title: q.r.title, left: S.queue.length });
     try {
-      const res = await sendTrack({ k: K }, 'school.', id, q.file, q.secs, q.note, (f, text) => { S.busy[id] = { f, text }; const el = document.querySelector(`.rc[data-id="${id}"] .more`); if (el) { el.querySelector('i').style.width = Math.round(f * 100) + '%'; el.querySelector('.note').textContent = text + '. Keep this page open.'; } });
+      const res = await sendTrack({ k: K }, 'school.', id, q.file, q.secs, q.note, (f, text) => { S.busy[id] = { f, text, title: q.r.title }; sheet({ f, text, title: q.r.title, left: S.queue.length }); });
       const i = S.data.routines.findIndex(x => x.routine_id === id);
       if (res.routine) S.data.routines[i] = res.routine;
       delete S.busy[id]; render();
-      toast(res.routine && res.routine.state === 'decision' ? 'Sent. B2P will look at the length and let you know.' : '<b>Received!</b> ' + esc(q.r.title));
+      sheet({ done: true, title: q.r.title, decision: res.routine && res.routine.state === 'decision', next: S.queue.length > 0 });
+      if (S.queue.length) await new Promise(r => setTimeout(r, 1800));
     } catch (e) {
-      delete S.busy[id]; S.err = S.err || {}; S.err[id] = (e && e.error) || 'That did not work. Please try again.'; render();
+      delete S.busy[id]; S.err = S.err || {}; S.err[id] = (e && e.error) || 'That did not work. Please try again.'; sheet(null); render();
+      const c = document.querySelector(`.rc[data-id="${id}"]`); if (c) c.scrollIntoView({ block: 'center' });
     }
   }
   pump.running = false;

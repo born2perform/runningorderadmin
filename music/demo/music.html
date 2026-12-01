@@ -120,6 +120,29 @@ td{border-bottom:1px solid var(--line);padding:7px 6px;vertical-align:top}
   .sum .ring{width:80px;height:80px}
 }
 @media (prefers-reduced-motion:reduce){.ring .fg,.bar i{transition:none}.tw{display:none}}
+
+/* While a track is sending: a screen of its own, so nobody thinks it has frozen or that they can close the page */
+.sending{position:fixed;inset:0;z-index:60;background:rgba(12,8,96,.72);backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px);display:flex;align-items:center;justify-content:center;padding:16px}
+.sending .box{background:#fff;border-radius:24px;max-width:420px;width:100%;padding:24px 20px 20px;text-align:center;box-shadow:0 20px 60px rgba(0,0,0,.35)}
+.sending .ring{width:150px;height:150px;margin:0 auto 14px}
+.sending .ring circle{stroke-width:4}
+.sending .ring b{font-size:38px}
+.sending .ring .fg{transition:stroke-dasharray .4s ease}
+.sending .ring.go::after{content:"";position:absolute;inset:-6px;border-radius:50%;border:3px solid transparent;border-top-color:var(--gold);animation:spin 1.4s linear infinite}
+.sending h2{margin:0 0 2px;font-size:24px}
+.sending .tt{font:700 16px var(--disp);color:var(--ink);margin:0 0 4px;overflow-wrap:anywhere}
+.sending .st{color:var(--soft);font-size:14px;min-height:20px;margin:0 0 14px}
+.sending .keep{background:var(--amberbg);border:2px solid var(--gold);border-radius:16px;padding:12px 14px;text-align:left;display:flex;gap:12px;align-items:flex-start}
+.sending .keep b{display:block;font:800 17px/1.25 var(--disp);color:var(--ink);margin-bottom:3px}
+.sending .keep span{font-size:13px;color:var(--soft)}
+.sending .keep svg{flex:none;width:30px;height:30px;stroke:var(--amber);fill:none;stroke-width:2}
+.sending .back{background:var(--greenbg);color:var(--green);border-radius:12px;padding:8px 12px;font-size:14px;margin-top:10px}
+.sending .more{color:var(--soft);font-size:13px;margin-top:10px}
+.sending .tick{width:96px;height:96px;border-radius:50%;background:#22a061;display:grid;place-items:center;margin:4px auto 14px;animation:pop .35s ease-out}
+.sending .tick svg{width:52px;height:52px;stroke:#fff;fill:none;stroke-width:3.5;stroke-linecap:round;stroke-linejoin:round}
+@keyframes pop{0%{transform:scale(.4);opacity:0}70%{transform:scale(1.08)}100%{transform:scale(1);opacity:1}}
+@keyframes spin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.sending .ring.go::after,.sending .tick{animation:none}}
 </style>
 </head>
 <body>
@@ -130,6 +153,7 @@ td{border-bottom:1px solid var(--line);padding:7px 6px;vertical-align:top}
   <div class="band" id="band"><p class="kicker">Music upload</p><h1>Loading&hellip;</h1></div>
 </div>
 <main id="main"></main>
+<div class="sending" id="sending" hidden role="dialog" aria-modal="true" aria-labelledby="sendHead"></div>
 <div class="toast" id="toast" hidden role="status" aria-live="polite"></div>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
   <symbol id="i-team" viewBox="0 0 24 24"><circle cx="12" cy="7" r="2.6"/><circle cx="5.5" cy="9" r="2"/><circle cx="18.5" cy="9" r="2"/><path d="M7.5 20v-3a4.5 4.5 0 0 1 9 0v3M2.5 19v-2a3 3 0 0 1 4-2.8M21.5 19v-2a3 3 0 0 0-4-2.8"/></symbol>
@@ -482,7 +506,7 @@ function makeMusicMocks(store, hooks, makeGoogleMocks) {
     getAliases: function () { return hooks.aliases || ['info@born2performevents.co.uk']; },
     sendEmail: function (to, subject, text, opts) { var m = { to: to, subject: subject, body: text, html: opts && opts.htmlBody, from: opts && opts.from, replyTo: opts && opts.replyTo }; store.gmail.push(m); if (hooks.onEmail) hooks.onEmail(m); }
   };
-  function trig(fn) { var t = { fn: fn }; var b = { timeBased: function () { return b; }, after: function (ms) { t.after = ms; return b; }, everyDays: function () { return b; }, atHour: function () { return b; }, inTimezone: function () { return b; },
+  function trig(fn) { var t = { fn: fn }; var b = { timeBased: function () { return b; }, after: function (ms) { t.after = ms; return b; }, everyDays: function () { return b; }, everyHours: function () { return b; }, atHour: function () { return b; }, inTimezone: function () { return b; },
     create: function () { store.triggers.push(t); return { getHandlerFunction: function () { return fn; } }; } }; return b; }
   var ScriptApp = { getOAuthToken: function () { return 'mock-token'; }, newTrigger: trig,
     getProjectTriggers: function () { return store.triggers.map(function (t) { return { getHandlerFunction: function () { return t.fn; }, _t: t }; }); },
@@ -530,8 +554,9 @@ var CFG = {
   LEEWAY: 7,               // seconds allowed for a natural ending (Jeff: 5 to 7). Comps.leeway_secs
   MAX_BYTES: 80 * 1024 * 1024,
   MIN_BYTES: 20 * 1024,
-  CHUNK: 2 * 1024 * 1024,  // what the page sends each time. Must be a multiple of 256 KB (Drive's rule)
+  CHUNK: 6 * 1024 * 1024,  // what the page sends each time. Must be a multiple of 256 KB (Drive's rule)
   CHUNK_UNIT: 256 * 1024,
+  UNFINISHED_MINS: 45,       // a school upload not finished after this long gets one friendly email
   TYPES: { mp3: 'audio/mpeg', m4a: 'audio/mp4', wav: 'audio/wav' },
   CHASE_DAYS: [7, 3, 1, 0], // chasers this many days before the music deadline (0 = on the day). Staff alert the day after.
   UPLOAD_TTL: 21600,
@@ -757,12 +782,21 @@ function publicRoutine(r, staff) {
   return o;
 }
 
+/* A school started sending a track for this routine and never finished (closed the page, locked the phone...). */
+function unfinishedFor(r) {
+  var ups = unfinishedFor.cache || (unfinishedFor.cache = Db.read('Uploads'));
+  var last = ups.filter(function (u) { return u.routine_id === r.routine_id; }).sort(function (a, b) { return str(a.started_at) < str(b.started_at) ? -1 : 1; }).pop();
+  if (!last || (last.status !== 'started' && last.status !== 'unfinished')) return false;
+  if (r.uploaded_at && isoTime(r.uploaded_at) > isoTime(last.started_at)) return false;
+  return nowDate().getTime() - new Date(isoTime(last.started_at)).getTime() > CFG.UNFINISHED_MINS * 60000;
+}
 function schoolPage(L) {
+  unfinishedFor.cache = null;
   var rows = sortRoutines(routinesFor(L.comp.comp_id, L.school.school_id).filter(function (r) { return r.status !== 'withdrawn' || r.source === 'school'; }));
   try { Db.update('Links', function (r) { return r.link_id === L.link.link_id; }, { last_opened_at: nowIso() }); } catch (e) {}
   var reqs = Db.read('Requests').filter(function (q) { return q.comp_id === L.comp.comp_id && q.school_id === L.school.school_id; });
   return { comp: publicComp(L.comp), school: { name: L.school.name, contact_name: firstName(L.school.contact_name) },
-    routines: rows.map(function (r) { return publicRoutine(r, false); }),
+    routines: rows.map(function (r) { var o = publicRoutine(r, false); if (unfinishedFor(r)) o.unfinished = true; return o; }),
     requests: reqs.map(function (q) { return { title: q.title, kind: q.kind, status: q.status, note: q.decision_note || '', created_at: isoTime(q.created_at) }; }),
     chunk: CFG.CHUNK, max_bytes: CFG.MAX_BYTES, today: todayISO() };
 }
@@ -810,7 +844,7 @@ function heldUpload(L, who, id) {
   var raw = CacheService.getScriptCache().get('up:' + id), up = raw ? JSON.parse(raw) : null;
   if (!up) { // the cache lost it: rebuild from the Uploads tab
     var row = Db.read('Uploads').filter(function (x) { return x.upload_id === id; })[0];
-    if (row && row.session && (row.status === 'started' || row.status === 'done')) {
+    if (row && row.session && (row.status === 'started' || row.status === 'unfinished' || row.status === 'done')) {
       up = { upload_id: id, routine_id: row.routine_id, comp_id: row.comp_id, school_id: row.school_id, link_id: row.link_id || '', by: row.by, ext: row.ext,
         bytes: num(row.bytes, 0), page_secs: num(row.page_secs, null), note: row.note || '', session: row.session, offset: -1, started: isoTime(row.started_at),
         done: row.status === 'done', file_id: row.file_id || '', file_secs: num(row.file_secs, null), lost: true };
@@ -1510,6 +1544,7 @@ function holdChasers(who, compId, schoolId, reason) {
  * The day before each round, staff get the list so anyone can be held back. The day after the deadline, staff get everyone still missing. */
 function dailyMusic() {
   var today = todayISO();
+  try { ensureHourly(); } catch (e) {}
   Db.read('Comps').forEach(function (comp) {
     if (/closed|done/i.test(str(comp.status))) return;
     var asked = Db.read('Links').some(function (l) { return l.comp_id === comp.comp_id && l.request_sent_at; });
@@ -1620,6 +1655,13 @@ var Mails = (function () {
     complete: function (comp, school, needed, link) {
       return finish('All your music is in for ' + comp.name + '!', hi(school) + '<p>We have all ' + needed.length + ' of your music tracks for ' + compLine(comp) + '. Thank you!</p>' +
         '<p>You can still replace a track on your music page until ' + deadline(comp) + '.</p>' + button(pageUrl(link), 'See your music page'), school);
+    },
+    unfinished: function (comp, school, rs, link) {
+      setMany(comp);
+      return finish('Your music did not finish uploading: ' + rs.map(function (r) { return r.title; }).join(', '),
+        hi(school) + '<p>You started sending music for ' + compLine(comp) + ', but it stopped before it finished, so we have <b>not</b> got it yet:</p>' + list(rs, false) +
+        '<p>This usually happens when the page is closed or the phone locks while it is still sending. Please open your music page and choose the track again.</p>' +
+        '<p><b>Keep the page open until it says Received.</b> Big files can take a few minutes.</p>' + button(pageUrl(link), 'Upload your music'), school, rs.map(function (r) { return r.title; }).join('; '));
     },
     rejected: function (comp, school, r, note) {
       var link = ensureLink(comp.comp_id, school.school_id);
@@ -2125,8 +2167,39 @@ function dropboxStep2() {
 }
 
 function installTriggers() {
-  ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === 'dailyMusic') ScriptApp.deleteTrigger(t); });
+  ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === 'dailyMusic' || t.getHandlerFunction() === 'unfinishedUploads') ScriptApp.deleteTrigger(t); });
   ScriptApp.newTrigger('dailyMusic').timeBased().everyDays(1).atHour(9).inTimezone('Europe/London').create();
+  ScriptApp.newTrigger('unfinishedUploads').timeBased().everyHours(1).create();
+}
+function ensureHourly() {
+  if (!ScriptApp.getProjectTriggers().some(function (t) { return t.getHandlerFunction() === 'unfinishedUploads'; })) ScriptApp.newTrigger('unfinishedUploads').timeBased().everyHours(1).create();
+}
+
+/* Every hour: a school that started sending a track and left before it finished (closed the page, locked the phone)
+   gets ONE friendly email asking them to open their page and send it again. Staff uploads are left alone. */
+function unfinishedUploads() {
+  var now = nowDate().getTime(), ups = Db.read('Uploads'), routines = Db.read('Routines');
+  var latest = {};
+  ups.forEach(function (u) { var k = u.routine_id; if (!latest[k] || str(latest[k].started_at) < str(u.started_at)) latest[k] = u; });
+  var hit = {};
+  Object.keys(latest).forEach(function (k) {
+    var u = latest[k]; if (u.status !== 'started' || u.by !== 'school') return;
+    var age = (now - new Date(isoTime(u.started_at)).getTime()) / 60000;
+    if (!(age > CFG.UNFINISHED_MINS) || age > 3 * 1440) return;
+    var r = routines.filter(function (x) { return x.routine_id === k; })[0];
+    if (!r || r.status === 'withdrawn' || r.status === 'dropped' || r.approved === 'no') return;
+    if (r.uploaded_at && isoTime(r.uploaded_at) > isoTime(u.started_at)) return;
+    var key = u.comp_id + '|' + u.school_id; (hit[key] = hit[key] || []).push({ u: u, r: r });
+  });
+  Object.keys(hit).forEach(function (key) {
+    var list = hit[key], comp = compById(list[0].u.comp_id), school = schoolById(list[0].u.school_id);
+    if (!comp || !school || /closed|done/i.test(str(comp.status))) return;
+    var link = ensureLink(comp.comp_id, school.school_id), sent = false;
+    try { sent = sendMail('unfinished upload', comp, school, Mails.unfinished(comp, school, list.map(function (x) { return x.r; }), link)); } catch (e) { log('system', comp.comp_id, school.school_id, '', 'unfinished upload email failed', '', '', String(e.message || e)); }
+    var ids = list.map(function (x) { return x.u.upload_id; });
+    var patch = {}; ids.forEach(function (id) { patch[id] = { status: 'unfinished' }; }); Db.updateMany('Uploads', 'upload_id', patch);
+    log('system', comp.comp_id, school.school_id, '', 'upload not finished', '', '', (sent ? 'school emailed: ' : 'no email: ') + list.map(function (x) { return x.r.title; }).join('; '));
+  });
 }
 
 /* Made-up schools and routines for a test run. Never real children's names. */
@@ -2280,10 +2353,14 @@ async function sendTrack(base, prefix, routineId, file, secs, note, onProgress) 
     }
     if (!st.ok) throw st;
     const unit = st.unit || 262144;
-    let size = st.chunk, off = 0, t0 = Date.now(), fails = 0, good = 0;
+    let size = st.chunk, off = 0, t0 = Date.now(), fails = 0, good = 0, leftTxt = '';
     while (true) {
       const end = Math.min(off + size, file.size), data = await b64(file.slice(off, end)), started = Date.now();
-      const r = await Net.call(Object.assign({ action: prefix + 'chunk', upload_id: st.upload_id, offset: off, data }, base), 120000);
+      // A piece takes a while to go, so keep the percentage creeping while it does (never past 90% of the piece), so the page never looks frozen.
+      const guess = off > 0 ? off / Math.max(1, (Date.now() - t0) / 1000) : 150000, from = off, span = end - off;
+      const tick = setInterval(() => { const g = from + Math.min(span * 0.9, guess * (Date.now() - started) / 1000); onProgress(g / file.size, Math.max(1, Math.round(g / file.size * 100)) + '% sent' + leftTxt); }, 500);
+      let r;
+      try { r = await Net.call(Object.assign({ action: prefix + 'chunk', upload_id: st.upload_id, offset: off, data }, base), 120000); } finally { clearInterval(tick); }
       if (r.ok && r.done) { onProgress(1, 'Done'); return r; }
       if (r.ok && r.busy) { await wait(5000); const s = await Net.call(Object.assign({ action: prefix + 'status', upload_id: st.upload_id }, base)); if (s.ok && s.done) { onProgress(1, 'Done'); return s; } if (s.ok) off = s.offset; continue; }
       if (r.ok) {
@@ -2292,7 +2369,8 @@ async function sendTrack(base, prefix, routineId, file, secs, note, onProgress) 
         if (took > 40 && size > unit * 2) { size = Math.max(unit * 2, Math.floor(size / 2 / unit) * unit); good = 0; }   // slow line: smaller pieces
         else if (took < 20 && ++good >= 3 && size < st.chunk) { size = Math.min(st.chunk, size * 2); good = 0; }        // line is better again: bigger pieces
         const rate = off / Math.max(1, (Date.now() - t0) / 1000), left = (file.size - off) / Math.max(rate, 1);
-        onProgress(off / file.size, Math.round(off / file.size * 100) + '%' + (off > size && left > 20 ? ', about ' + (left > 90 ? Math.round(left / 60) + ' min' : Math.round(left / 10) * 10 + ' sec') + ' left' : ''));
+        leftTxt = off > size && left > 20 ? ', about ' + (left > 90 ? Math.round(left / 60) + ' min' : Math.round(left / 10) * 10 + ' sec') + ' left' : '';
+        onProgress(off / file.size, Math.round(off / file.size * 100) + '% sent' + leftTxt);
         continue;
       }
       if (r.code !== 'net' && r.code !== 'retry') throw r;
@@ -2477,11 +2555,12 @@ function card(r, multiRoom) {
   let file = '';
   if (has && !busy) file = `<div class="file">${ic('note')} Track received${r.duration ? ', ' + Track.fmt(r.duration) : ''}${r.versions > 1 ? ' (replaced ' + (r.versions - 1) + 'x)' : ''}</div>`;
   let more = '';
-  if (busy) more = `<div class="more"><div class="bar"><i style="width:${Math.round(busy.f * 100)}%"></i></div><div class="note" aria-live="polite">${esc(busy.text)}. Keep this page open.</div></div>`;
+  if (busy) more = `<div class="more"><div class="bar"><i style="width:${Math.round(busy.f * 100)}%"></i></div><div class="note" aria-live="polite">Sending: keep this page open.</div></div>`;
   else if (p) more = `<div class="more">${overBox(r, p)}</div>`;
   else if (r.state === 'decision' || r.state === 'check') more = `<div class="more">${decisionBox(r)}</div>`;
   else if (r.state === 'redo') more = `<div class="more"><div class="alertbox bad"><b class="big">Please send a new track</b>${esc(r.decision_note)}</div></div>`;
   else if (S.err && S.err[id]) more = `<div class="more"><div class="alertbox bad" role="alert">${esc(S.err[id])}</div></div>`;
+  else if (r.unfinished) more = `<div class="more"><div class="alertbox bad" role="alert"><b class="big">Your last upload did not finish</b>So we have not got that track. Please choose the file again and keep this page open until it says Received.</div></div>`;
   const btn = busy || p || S.queue.some(q => q.r.routine_id === id) ? '' :
     `<label class="btn ${has ? '' : 'gold'}" style="margin:0" tabindex="0" role="button" aria-label="${has ? 'Replace the track for' : 'Upload music for'} ${esc(r.title)}" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();this.querySelector('input').click()}">${ic('up')} ${has ? 'Replace' : 'Upload music'}<input type="file" accept=".mp3,.m4a,.wav,audio/mpeg,audio/mp4,audio/x-m4a,audio/wav,audio/x-wav" hidden onchange="pick('${id}', this)"></label>`;
   return `<div class="rc${r.state === 'done' ? ' isdone' : ''}" data-id="${id}"><div class="kic">${ic(r.state === 'done' ? 'check' : r.kind === 'team' ? 'team' : 'spot')}</div>
@@ -2561,19 +2640,44 @@ function cancelOver(id) { delete S.pending[id]; render(); }
 
 /* One upload at a time: kinder to slow Wi-Fi, and each finishes sooner. */
 function enqueue(r, file, secs, note) { S.queue.push({ r, file, secs, note }); render(); pump(); }
+const PHONE = '<svg viewBox="0 0 24 24"><rect x="6" y="2" width="12" height="20" rx="2.5"/><path d="M10 18h4"/></svg>';
+function sheet(st) {
+  const el = $('#sending');
+  if (!st) { el.hidden = true; el.innerHTML = ''; document.body.style.overflow = ''; return; }
+  document.body.style.overflow = 'hidden'; el.hidden = false;
+  if (st.done) {
+    el.innerHTML = `<div class="box"><div class="tick"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></div><h2 id="sendHead">Received!</h2><p class="tt">${esc(st.title)}</p>
+      <p class="st">${st.decision ? 'B2P will look at the length and let you know.' : 'We have got it. Thank you!'}</p>${st.next ? `<p class="more">Now sending the next one&hellip;</p>` : `<button class="btn primary" style="width:100%" onclick="sheet(null)">Done</button>`}</div>`;
+    return;
+  }
+  const R = 46, L = 2 * Math.PI * R, pct = Math.max(0, Math.min(1, st.f || 0));
+  const awake = 'wakeLock' in navigator;
+  el.innerHTML = `<div class="box"><div class="ring go" aria-hidden="true"><svg viewBox="0 0 100 100"><circle class="bg" cx="50" cy="50" r="${R}"/><circle class="fg" cx="50" cy="50" r="${R}" stroke-dasharray="${pct * L} ${L}"/></svg><div><b>${Math.round(pct * 100)}%</b><span>sent</span></div></div>
+    <h2 id="sendHead">Sending your music</h2><p class="tt">${esc(st.title)}</p><p class="st" aria-live="polite">${esc(st.text || 'Starting')}</p>
+    <div class="keep">${PHONE}<div><b>Keep this page open until it says Received</b><span>${awake ? 'Your screen will stay on by itself. ' : ''}If you lock your phone or switch apps, sending stops.</span></div></div>
+    ${S.back ? '<div class="back">Welcome back. Carrying on from where it stopped.</div>' : ''}
+    ${st.left ? `<p class="more">Then ${st.left} more track${st.left > 1 ? 's' : ''}</p>` : ''}</div>`;
+}
+document.addEventListener('visibilitychange', () => {
+  if (!Object.keys(S.busy).length) return;
+  if (document.visibilityState === 'hidden') S.away = true;
+  else if (S.away) { S.away = false; S.back = true; const id = Object.keys(S.busy)[0]; sheet(Object.assign({ title: S.busy[id].title, left: S.queue.length }, S.busy[id])); clearTimeout(S.backT); S.backT = setTimeout(() => { S.back = false; }, 8000); }
+});
 async function pump() {
   if (pump.running) return; pump.running = true;
   while (S.queue.length) {
     const q = S.queue.shift(), id = q.r.routine_id;
-    S.busy[id] = { f: 0, text: 'Starting' }; render();
+    S.busy[id] = { f: 0, text: 'Starting', title: q.r.title }; render(); sheet({ f: 0, text: 'Starting', title: q.r.title, left: S.queue.length });
     try {
-      const res = await sendTrack({ k: K }, 'school.', id, q.file, q.secs, q.note, (f, text) => { S.busy[id] = { f, text }; const el = document.querySelector(`.rc[data-id="${id}"] .more`); if (el) { el.querySelector('i').style.width = Math.round(f * 100) + '%'; el.querySelector('.note').textContent = text + '. Keep this page open.'; } });
+      const res = await sendTrack({ k: K }, 'school.', id, q.file, q.secs, q.note, (f, text) => { S.busy[id] = { f, text, title: q.r.title }; sheet({ f, text, title: q.r.title, left: S.queue.length }); });
       const i = S.data.routines.findIndex(x => x.routine_id === id);
       if (res.routine) S.data.routines[i] = res.routine;
       delete S.busy[id]; render();
-      toast(res.routine && res.routine.state === 'decision' ? 'Sent. B2P will look at the length and let you know.' : '<b>Received!</b> ' + esc(q.r.title));
+      sheet({ done: true, title: q.r.title, decision: res.routine && res.routine.state === 'decision', next: S.queue.length > 0 });
+      if (S.queue.length) await new Promise(r => setTimeout(r, 1800));
     } catch (e) {
-      delete S.busy[id]; S.err = S.err || {}; S.err[id] = (e && e.error) || 'That did not work. Please try again.'; render();
+      delete S.busy[id]; S.err = S.err || {}; S.err[id] = (e && e.error) || 'That did not work. Please try again.'; sheet(null); render();
+      const c = document.querySelector(`.rc[data-id="${id}"]`); if (c) c.scrollIntoView({ block: 'center' });
     }
   }
   pump.running = false;

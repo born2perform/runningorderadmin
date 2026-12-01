@@ -409,10 +409,14 @@ async function sendTrack(base, prefix, routineId, file, secs, note, onProgress) 
     }
     if (!st.ok) throw st;
     const unit = st.unit || 262144;
-    let size = st.chunk, off = 0, t0 = Date.now(), fails = 0, good = 0;
+    let size = st.chunk, off = 0, t0 = Date.now(), fails = 0, good = 0, leftTxt = '';
     while (true) {
       const end = Math.min(off + size, file.size), data = await b64(file.slice(off, end)), started = Date.now();
-      const r = await Net.call(Object.assign({ action: prefix + 'chunk', upload_id: st.upload_id, offset: off, data }, base), 120000);
+      // A piece takes a while to go, so keep the percentage creeping while it does (never past 90% of the piece), so the page never looks frozen.
+      const guess = off > 0 ? off / Math.max(1, (Date.now() - t0) / 1000) : 150000, from = off, span = end - off;
+      const tick = setInterval(() => { const g = from + Math.min(span * 0.9, guess * (Date.now() - started) / 1000); onProgress(g / file.size, Math.max(1, Math.round(g / file.size * 100)) + '% sent' + leftTxt); }, 500);
+      let r;
+      try { r = await Net.call(Object.assign({ action: prefix + 'chunk', upload_id: st.upload_id, offset: off, data }, base), 120000); } finally { clearInterval(tick); }
       if (r.ok && r.done) { onProgress(1, 'Done'); return r; }
       if (r.ok && r.busy) { await wait(5000); const s = await Net.call(Object.assign({ action: prefix + 'status', upload_id: st.upload_id }, base)); if (s.ok && s.done) { onProgress(1, 'Done'); return s; } if (s.ok) off = s.offset; continue; }
       if (r.ok) {
@@ -421,7 +425,8 @@ async function sendTrack(base, prefix, routineId, file, secs, note, onProgress) 
         if (took > 40 && size > unit * 2) { size = Math.max(unit * 2, Math.floor(size / 2 / unit) * unit); good = 0; }   // slow line: smaller pieces
         else if (took < 20 && ++good >= 3 && size < st.chunk) { size = Math.min(st.chunk, size * 2); good = 0; }        // line is better again: bigger pieces
         const rate = off / Math.max(1, (Date.now() - t0) / 1000), left = (file.size - off) / Math.max(rate, 1);
-        onProgress(off / file.size, Math.round(off / file.size * 100) + '%' + (off > size && left > 20 ? ', about ' + (left > 90 ? Math.round(left / 60) + ' min' : Math.round(left / 10) * 10 + ' sec') + ' left' : ''));
+        leftTxt = off > size && left > 20 ? ', about ' + (left > 90 ? Math.round(left / 60) + ' min' : Math.round(left / 10) * 10 + ' sec') + ' left' : '';
+        onProgress(off / file.size, Math.round(off / file.size * 100) + '% sent' + leftTxt);
         continue;
       }
       if (r.code !== 'net' && r.code !== 'retry') throw r;
