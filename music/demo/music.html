@@ -593,7 +593,7 @@ var CFG = {
   TYPES: { mp3: 'audio/mpeg', m4a: 'audio/mp4', wav: 'audio/wav' },
   CHASE_DAYS: [7, 3, 1, 0], // chasers this many days before the music deadline (0 = on the day). Staff alert the day after.
   UPLOAD_TTL: 21600,
-  CODE_TTL: 600, MAX_TRIES: 5, MAX_CODES: 3, STAFF_SESSION_HOURS: 12,
+  CODE_TTL: 600, MAX_TRIES: 5, MAX_CODES: 3, STAFF_SESSION_HOURS: 12, REMEMBER_DAYS: 30,
   TEXT_MAX: 120, NOTE_MAX: 1000, NOTE_MIN: 15,
   MAX_VERSIONS: 15,        // tracks per routine from a school link (staff are not limited)
   MAX_STARTS_DAY: 60,      // uploads started per school link per day
@@ -623,6 +623,7 @@ var SHEETS = {
   Requests: ['req_id', 'comp_id', 'school_id', 'routine_id', 'kind', 'title', 'category', 'age_group', 'note', 'created_at', 'status', 'decided_by', 'decided_at', 'decision_note'],
   Emails: ['time', 'comp_id', 'school_id', 'kind', 'to', 'subject', 'detail', 'mode'],
   Staff: ['email', 'name', 'active'],
+  Sessions: ['hash', 'email', 'created_at', 'expires_at', 'last_used_at'],   // 'remember this phone' sign-ins (the sign-in itself is never stored, only a fingerprint of it)
   // Paste rows here (or Claude fills it from the Excel entry forms), then run importRoutines() or press Import on the staff page.
   Import: ['comp_id', 'school', 'contact_name', 'email', 'kind', 'title', 'category', 'age_group', 'level', 'choice', 'result'],
   Log: ['time', 'who', 'comp_id', 'school_id', 'routine_id', 'action', 'field', 'old', 'new']
@@ -662,11 +663,11 @@ function route(req) {
   }
   if (a === 'link.resend') return resendLink(req.email);
   if (a === 'staff.requestCode') return staffRequestCode(req.email);
-  if (a === 'staff.verifyCode') return staffVerifyCode(req.email, req.code);
+  if (a === 'staff.verifyCode') return staffVerifyCode(req.email, req.code, req.remember === true);
   if (a.indexOf('staff.') === 0) {
     var who = staffFor(req.t);
     switch (a) {
-      case 'staff.signOut': CacheService.getScriptCache().remove('staff:' + req.t); return {};
+      case 'staff.signOut': CacheService.getScriptCache().remove('staff:' + req.t); Db.update('Sessions', function (x) { return x.hash === tokHash(req.t); }, { expires_at: nowIso() }); return {};
       case 'staff.comps': return { comps: Db.read('Comps').map(publicComp) };
       case 'staff.overview': return overview(str(req.comp_id));
       case 'staff.addRoutine': return addRoutine(who, req);
@@ -1083,7 +1084,7 @@ function staffRequestCode(raw) {
   log(email, '', '', '', 'staff code asked for', '', '', staff ? 'code emailed' : 'NOT SENT: this address is not active on the Staff tab');
   return { sent: true };
 }
-function staffVerifyCode(raw, rawCode) {
+function staffVerifyCode(raw, rawCode, remember) {
   var email = normEmail(raw), code = str(rawCode).replace(/\D/g, ''), cache = CacheService.getScriptCache(), key = 'code:' + email;
   var held = cache.get(key);
   // The same right code sent twice (a phone that fills it in and a press of Sign in): the second gets the same answer, not an error
@@ -1100,12 +1101,22 @@ function staffVerifyCode(raw, rawCode) {
   }
   cache.remove(key);
   var t = (Utilities.getUuid() + Utilities.getUuid()).replace(/-/g, '');
-  cache.put('staff:' + t, JSON.stringify({ e: email, x: nowDate().getTime() + CFG.STAFF_SESSION_HOURS * 36e5 }), 21600);
+  var until = nowDate().getTime() + (remember ? CFG.REMEMBER_DAYS * 864e5 : CFG.STAFF_SESSION_HOURS * 36e5);
+  cache.put('staff:' + t, JSON.stringify({ e: email, x: until }), 21600);
+  if (remember) Db.append('Sessions', [{ hash: tokHash(t), email: email, created_at: nowIso(), expires_at: new Date(until).toISOString(), last_used_at: nowIso() }]);
   cache.put('used:' + email + ':' + code, t, 120);
-  return { t: t, email: email };
+  return { t: t, email: email, remember: !!remember };
 }
+function tokHash(t) { return t ? Utilities.base64EncodeWebSafe(Utilities.computeHmacSha256Signature('staff:' + t, linkSecret())) : '-'; }
 function staffFor(t) {
   var raw = t ? CacheService.getScriptCache().get('staff:' + t) : null, s = raw ? JSON.parse(raw) : null;
+  if (!s && t) {   // not in the short-term memory: a remembered phone?
+    var h = tokHash(t), row = Db.read('Sessions').filter(function (x) { return x.hash === h; })[0];
+    if (row && Date.parse(isoTime(row.expires_at)) > nowDate().getTime()) {
+      s = { e: normEmail(row.email), x: Date.parse(isoTime(row.expires_at)) };
+      try { LOCK_WAIT = 3000; Db.update('Sessions', function (x) { return x.hash === h; }, { last_used_at: nowIso() }); } catch (e) {} finally { LOCK_WAIT = 0; }
+    }
+  }
   if (!s || s.x < nowDate().getTime()) throw userError('Please sign in again.', 'auth');
   var still = Db.read('Staff').some(function (x) { return normEmail(x.email) === s.e && isTrue(x.active, true); });
   if (!still) throw userError('Please sign in again.', 'auth');

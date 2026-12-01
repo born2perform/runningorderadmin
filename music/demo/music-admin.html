@@ -205,7 +205,7 @@ main.dim>*:not(.stats),main.dim .stat{opacity:.4;transition:opacity .15s}
 body[data-print="pJudges"] #pMusic,body[data-print="pMusic"] #pJudges{display:none}body[data-print] .card{box-shadow:none}}
 @media (pointer:coarse){.btn,.btn.small,.tabs button{min-height:44px}}
 @media (max-width:640px){.card>.row{flex-direction:column;align-items:stretch}.card>.row>div{width:100%}.rt thead{display:none}.rt tr{display:block;border-bottom:1px solid var(--line);padding:6px 0}.rt td{display:block;border:0;padding:2px 0}.rt .acts{text-align:left;white-space:normal}}
-.codebox{display:flex;gap:8px}.codebox input{flex:1;min-width:0;font-size:22px;letter-spacing:4px;font-weight:700}.codebox .btn{flex:none}
+.codebox{display:flex;gap:8px}.remember{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:12px 0 0;font-size:15px;color:var(--ink)}.remember input{width:20px;height:20px;margin:0;accent-color:var(--navy)}.remember span{color:var(--soft);font-size:13px}.codebox input{flex:1;min-width:0;font-size:22px;letter-spacing:4px;font-weight:700}.codebox .btn{flex:none}
 </style>
 </head>
 <body>
@@ -622,7 +622,7 @@ var CFG = {
   TYPES: { mp3: 'audio/mpeg', m4a: 'audio/mp4', wav: 'audio/wav' },
   CHASE_DAYS: [7, 3, 1, 0], // chasers this many days before the music deadline (0 = on the day). Staff alert the day after.
   UPLOAD_TTL: 21600,
-  CODE_TTL: 600, MAX_TRIES: 5, MAX_CODES: 3, STAFF_SESSION_HOURS: 12,
+  CODE_TTL: 600, MAX_TRIES: 5, MAX_CODES: 3, STAFF_SESSION_HOURS: 12, REMEMBER_DAYS: 30,
   TEXT_MAX: 120, NOTE_MAX: 1000, NOTE_MIN: 15,
   MAX_VERSIONS: 15,        // tracks per routine from a school link (staff are not limited)
   MAX_STARTS_DAY: 60,      // uploads started per school link per day
@@ -652,6 +652,7 @@ var SHEETS = {
   Requests: ['req_id', 'comp_id', 'school_id', 'routine_id', 'kind', 'title', 'category', 'age_group', 'note', 'created_at', 'status', 'decided_by', 'decided_at', 'decision_note'],
   Emails: ['time', 'comp_id', 'school_id', 'kind', 'to', 'subject', 'detail', 'mode'],
   Staff: ['email', 'name', 'active'],
+  Sessions: ['hash', 'email', 'created_at', 'expires_at', 'last_used_at'],   // 'remember this phone' sign-ins (the sign-in itself is never stored, only a fingerprint of it)
   // Paste rows here (or Claude fills it from the Excel entry forms), then run importRoutines() or press Import on the staff page.
   Import: ['comp_id', 'school', 'contact_name', 'email', 'kind', 'title', 'category', 'age_group', 'level', 'choice', 'result'],
   Log: ['time', 'who', 'comp_id', 'school_id', 'routine_id', 'action', 'field', 'old', 'new']
@@ -691,11 +692,11 @@ function route(req) {
   }
   if (a === 'link.resend') return resendLink(req.email);
   if (a === 'staff.requestCode') return staffRequestCode(req.email);
-  if (a === 'staff.verifyCode') return staffVerifyCode(req.email, req.code);
+  if (a === 'staff.verifyCode') return staffVerifyCode(req.email, req.code, req.remember === true);
   if (a.indexOf('staff.') === 0) {
     var who = staffFor(req.t);
     switch (a) {
-      case 'staff.signOut': CacheService.getScriptCache().remove('staff:' + req.t); return {};
+      case 'staff.signOut': CacheService.getScriptCache().remove('staff:' + req.t); Db.update('Sessions', function (x) { return x.hash === tokHash(req.t); }, { expires_at: nowIso() }); return {};
       case 'staff.comps': return { comps: Db.read('Comps').map(publicComp) };
       case 'staff.overview': return overview(str(req.comp_id));
       case 'staff.addRoutine': return addRoutine(who, req);
@@ -1112,7 +1113,7 @@ function staffRequestCode(raw) {
   log(email, '', '', '', 'staff code asked for', '', '', staff ? 'code emailed' : 'NOT SENT: this address is not active on the Staff tab');
   return { sent: true };
 }
-function staffVerifyCode(raw, rawCode) {
+function staffVerifyCode(raw, rawCode, remember) {
   var email = normEmail(raw), code = str(rawCode).replace(/\D/g, ''), cache = CacheService.getScriptCache(), key = 'code:' + email;
   var held = cache.get(key);
   // The same right code sent twice (a phone that fills it in and a press of Sign in): the second gets the same answer, not an error
@@ -1129,12 +1130,22 @@ function staffVerifyCode(raw, rawCode) {
   }
   cache.remove(key);
   var t = (Utilities.getUuid() + Utilities.getUuid()).replace(/-/g, '');
-  cache.put('staff:' + t, JSON.stringify({ e: email, x: nowDate().getTime() + CFG.STAFF_SESSION_HOURS * 36e5 }), 21600);
+  var until = nowDate().getTime() + (remember ? CFG.REMEMBER_DAYS * 864e5 : CFG.STAFF_SESSION_HOURS * 36e5);
+  cache.put('staff:' + t, JSON.stringify({ e: email, x: until }), 21600);
+  if (remember) Db.append('Sessions', [{ hash: tokHash(t), email: email, created_at: nowIso(), expires_at: new Date(until).toISOString(), last_used_at: nowIso() }]);
   cache.put('used:' + email + ':' + code, t, 120);
-  return { t: t, email: email };
+  return { t: t, email: email, remember: !!remember };
 }
+function tokHash(t) { return t ? Utilities.base64EncodeWebSafe(Utilities.computeHmacSha256Signature('staff:' + t, linkSecret())) : '-'; }
 function staffFor(t) {
   var raw = t ? CacheService.getScriptCache().get('staff:' + t) : null, s = raw ? JSON.parse(raw) : null;
+  if (!s && t) {   // not in the short-term memory: a remembered phone?
+    var h = tokHash(t), row = Db.read('Sessions').filter(function (x) { return x.hash === h; })[0];
+    if (row && Date.parse(isoTime(row.expires_at)) > nowDate().getTime()) {
+      s = { e: normEmail(row.email), x: Date.parse(isoTime(row.expires_at)) };
+      try { LOCK_WAIT = 3000; Db.update('Sessions', function (x) { return x.hash === h; }, { last_used_at: nowIso() }); } catch (e) {} finally { LOCK_WAIT = 0; }
+    }
+  }
   if (!s || s.x < nowDate().getTime()) throw userError('Please sign in again.', 'auth');
   var still = Db.read('Staff').some(function (x) { return normEmail(x.email) === s.e && isTrue(x.active, true); });
   if (!still) throw userError('Please sign in again.', 'auth');
@@ -2752,7 +2763,7 @@ const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&a
 const ic = n => `<svg class="ic"><use href="#i-${n}"/></svg>`;
 const A = { t: null, comps: [], comp: null, ov: null, tab: 'tracker', open: {}, edit: null, busy: {}, filter: '', rq: {} };
 (function () { try { const u = new URLSearchParams(location.search); if (u.get('comp')) A.comp = u.get('comp'); if (/^(tracker|needs|ro|over|emails|export)$/.test(u.get('tab') || '')) A.tab = u.get('tab'); } catch (e) {} })();   // links from staff emails
-try { A.t = sessionStorage.getItem('b2p-music-staff'); A.comp = sessionStorage.getItem('b2p-music-comp'); } catch (e) {}
+try { A.t = sessionStorage.getItem('b2p-music-staff') || localStorage.getItem('b2p-music-staff'); A.comp = A.comp || sessionStorage.getItem('b2p-music-comp'); } catch (e) {}
 /* Whatever button was just pressed shows a spinner until the server answers */
 let lastBtn = null, lastAt = 0;
 document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('button'); if (b) { lastBtn = b; lastAt = Date.now(); } }, true);
@@ -2772,7 +2783,7 @@ async function callBtn(...a) {
 function toast(t) { const el = $('#toast'); el.innerHTML = t; el.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => el.hidden = true, 5000); }
 async function api(action, data) {
   const r = await Net.call(Object.assign({ action: 'staff.' + action, t: A.t }, data || {}));
-  if (!r.ok && r.code === 'auth') { A.t = null; try { sessionStorage.removeItem('b2p-music-staff'); } catch (e) {} signIn(); }
+  if (!r.ok && r.code === 'auth') { A.t = null; try { sessionStorage.removeItem('b2p-music-staff'); localStorage.removeItem('b2p-music-staff'); } catch (e) {} signIn(); }
   return r;
 }
 const STATE = { done: ['ok', 'Received'], missing: ['bad', 'Music needed'], redo: ['bad', 'New track asked for'], decision: ['warn', 'Over the limit: decide'], check: ['warn', 'Length unknown: check'],
@@ -2782,7 +2793,7 @@ const fmt = s => Track.fmt(s);
 
 function signIn(step, email) {
   $('#who').innerHTML = '';
-  $('#main').innerHTML = `<div class="card" style="max-width:420px;margin:0 auto">${step === 2 ? `<h3>Check your email</h3><p class="note">We sent a code to <b>${esc(email)}</b>. It can take a minute, and may land in spam.</p><label for="code">Code</label><div class="codebox"><input id="code" inputmode="numeric" autocomplete="one-time-code" maxlength="12"><button class="btn" id="paste" type="button" hidden>Paste</button></div><div class="row" style="margin-top:10px"><button class="btn primary" id="go">Sign in</button></div>
+  $('#main').innerHTML = `<div class="card" style="max-width:420px;margin:0 auto">${step === 2 ? `<h3>Check your email</h3><p class="note">We sent a code to <b>${esc(email)}</b>. It can take a minute, and may land in spam.</p><label for="code">Code</label><div class="codebox"><input id="code" inputmode="numeric" autocomplete="one-time-code" maxlength="12"><button class="btn" id="paste" type="button" hidden>Paste</button></div><label class="remember"><input type="checkbox" id="remember" checked> Remember this phone for 30 days <span>(untick on a shared computer)</span></label><div class="row" style="margin-top:10px"><button class="btn primary" id="go">Sign in</button></div>
     <div class="row" style="margin-top:14px;gap:14px"><button class="btn link" id="resend" disabled>Resend code</button><button class="btn link" id="other">Use a different email</button></div>`
     : `<h3>Sign in</h3><label for="em">Your B2P email</label><input id="em" type="email" autocomplete="email"><div class="row" style="margin-top:10px"><button class="btn primary" id="go">Send me a code</button></div>`}</div>`;
   if (step === 2) {
@@ -2801,11 +2812,12 @@ function signIn(step, email) {
     if (step === 2) {
       if (signIn.going) return; signIn.going = true;   // one try at a time: a second press would use up the code twice
       const go = $('#go'); go.classList.add('busy'); go.setAttribute('aria-busy', 'true');
-      const r = await Net.call({ action: 'staff.verifyCode', email, code: $('#code').value.replace(/\D/g, '') });
+      const remember = !!($('#remember') && $('#remember').checked);
+      const r = await Net.call({ action: 'staff.verifyCode', email, code: $('#code').value.replace(/\D/g, ''), remember });
       signIn.going = false;
       if (!r.ok && A.t) return;   // already signed in by an earlier try: never show an error for this one
       if (!r.ok) { go.classList.remove('busy'); go.removeAttribute('aria-busy'); return toast(esc(r.error)); }
-      A.t = r.t; try { sessionStorage.setItem('b2p-music-staff', r.t); } catch (e) {}
+      A.t = r.t; try { sessionStorage.setItem('b2p-music-staff', r.t); if (remember) localStorage.setItem('b2p-music-staff', r.t); } catch (e) {}
       $('#toast').hidden = true;
       // Signed in: say so straight away, so nobody presses Sign in again while the tracker loads
       $('#main').innerHTML = '<div class="card" style="max-width:420px;margin:0 auto;text-align:center"><h3>Signed in</h3><p class="note">Opening the music tracker&hellip;</p><div class="spin" aria-hidden="true"></div></div>';
@@ -2820,7 +2832,7 @@ async function start() {
   const r = await api('comps'); if (!r.ok) return;
   A.comps = r.comps;
   if (!A.comp || !A.comps.some(c => c.comp_id === A.comp)) A.comp = (A.comps.filter(c => c.status !== 'closed').sort((a, b) => a.date < b.date ? -1 : 1)[0] || A.comps[0] || {}).comp_id;
-  $('#who').innerHTML = `<button class="out" onclick="api('signOut');sessionStorage.clear();location.reload()">Sign out</button>`;
+  $('#who').innerHTML = `<button class="out" onclick="api('signOut');sessionStorage.clear();try{localStorage.removeItem('b2p-music-staff')}catch(e){};location.reload()">Sign out</button>`;
   refresh();
 }
 async function refresh() {
