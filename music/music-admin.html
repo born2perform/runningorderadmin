@@ -182,6 +182,11 @@ main{max-width:1180px}
 .btn.busy,.out.busy{position:relative;color:transparent!important;pointer-events:none}
 .btn.busy::after,.out.busy::after{content:"";position:absolute;left:50%;top:50%;width:18px;height:18px;margin:-9px 0 0 -9px;border-radius:50%;border:2.5px solid currentColor;border-color:var(--navy) transparent var(--navy) transparent;animation:spin .7s linear infinite}
 .btn.primary.busy::after{border-color:#fff transparent #fff transparent}
+.rq .kicker{margin:0;font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--soft);font-weight:700}
+.rq h3{margin:2px 0 0;font-size:22px}
+.rq details{margin:6px 0 4px;font-size:14px}.rq summary{cursor:pointer;color:var(--navy);font-weight:600}.rq ul.mini{margin:6px 0 0;padding-left:20px;color:var(--soft)}
+.choices{display:grid;gap:8px}.choices .btn{display:block;text-align:left;width:100%;height:auto;padding:12px 14px;white-space:normal}
+.choices .btn b{display:block;font-size:16px}.choices .btn span{display:block;font-size:13px;font-weight:400;opacity:.85;margin-top:2px}
 .spin{width:28px;height:28px;margin:6px auto 2px;border-radius:50%;border:3px solid var(--navy);border-color:var(--navy) transparent var(--navy) transparent;animation:spin .8s linear infinite}
 @keyframes spin{to{transform:rotate(360deg)}}
 /* anything waiting on the server: a gold bar runs along the top and a pill says what is happening */
@@ -638,7 +643,8 @@ const MON = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','
 const nd = v => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(v || '')); return m ? (+m[3]) + ' ' + MON[+m[2] - 1] + ' ' + m[1] : String(v || ''); };
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const ic = n => `<svg class="ic"><use href="#i-${n}"/></svg>`;
-const A = { t: null, comps: [], comp: null, ov: null, tab: 'tracker', open: {}, edit: null, busy: {}, filter: '' };
+const A = { t: null, comps: [], comp: null, ov: null, tab: 'tracker', open: {}, edit: null, busy: {}, filter: '', rq: {} };
+(function () { try { const u = new URLSearchParams(location.search); if (u.get('comp')) A.comp = u.get('comp'); if (/^(tracker|needs|ro|over|emails|export)$/.test(u.get('tab') || '')) A.tab = u.get('tab'); } catch (e) {} })();   // links from staff emails
 try { A.t = sessionStorage.getItem('b2p-music-staff'); A.comp = sessionStorage.getItem('b2p-music-comp'); } catch (e) {}
 /* Whatever button was just pressed shows a spinner until the server answers */
 let lastBtn = null, lastAt = 0;
@@ -845,14 +851,44 @@ function needs() {
     <p class="big" style="margin:4px 0">${r.state === 'decision' ? `<b style="color:var(--red)">${fmt(r.duration)}</b>, limit ${fmt(r.kind === 'team' ? l.team : l.spotlight)}: <b>${Math.round(r.over_by)} seconds over</b>` : 'The length could not be read. Please listen to it.'}</p>
     ${r.school_note ? `<div class="alertbox info"><b>The school says:</b> ${esc(r.school_note)}</div>` : ''}<p class="note">File: ${esc(r.file_name)} (in the Uploads folder on Drive)</p></div>
     <div class="row">${acceptButtons(r)}</div></div></div>`).join('') : '<div class="empty">Nothing to decide.</div>');
-  h += '<h2>"Something missing?" from schools</h2>' + (o.requests.length ? o.requests.map(q => `<div class="card"><h3>${esc((o.all_schools.find(s => s.school_id === q.school_id) || {}).name)}: ${esc(q.title)}</h3>
-    <p class="note">${q.kind === 'team' ? 'Team' : 'Spotlight'} &middot; sent ${esc(nd(q.created_at))}</p>${q.note ? `<div class="alertbox info">${esc(q.note)}</div>` : ''}
-    <div class="row" style="margin-top:8px"><button class="btn primary" onclick="req('${q.req_id}','approved')">Approve: it is in the competition</button><button class="btn danger" onclick="req('${q.req_id}','rejected')">Not in the competition</button></div></div>`).join('') : '<div class="empty">No requests waiting.</div>');
+  h += '<h2>"Something missing?" from schools</h2>' + (o.requests.length ? o.requests.map(reqCard).join('') : '<div class="empty">No requests waiting.</div>');
   return h;
 }
-async function req(id, d) {
-  const note = d === 'rejected' ? prompt('Why? The school will see this on its page.') : ''; if (d === 'rejected' && !note) return;
-  const r = await api('request', { req_id: id, decision: d, note }); if (!r.ok) return toast(esc(r.error)); refresh();
+/* A school told us about a routine that is not on its list. Show what B2P needs to decide it, and every way it can go. */
+function reqCard(q) {
+  const o = A.ov, sc = o.schools.find(s => s.school_id === q.school_id) || {}, name = (o.all_schools.find(s => s.school_id === q.school_id) || sc).name || '';
+  const mine = (sc.routines || []).find(r => r.routine_id === q.routine_id) || {};
+  const others = (sc.routines || []).filter(r => r.routine_id !== q.routine_id && r.state !== 'withdrawn' && r.approved !== 'no' && r.kind === q.kind);
+  const st = A.rq[q.req_id] || {};
+  const music = mine.file_name ? `<span class="chip ok">Music sent: ${esc(fmt(mine.duration))}</span>` : '<span class="chip muted">No music sent yet</span>';
+  let act;
+  if (st.mode === 'no') act = `<label for="rqn_${q.req_id}">Why is it not in? The school is emailed this.</label><textarea id="rqn_${q.req_id}" maxlength="1000" placeholder="For example: this was not on your entry form, and entries have closed">${esc(st.note || '')}</textarea>
+      <div class="row" style="margin-top:8px"><button class="btn danger" onclick="reqGo('${q.req_id}','rejected')">Tell the school it is not in</button><button class="btn" onclick="reqMode('${q.req_id}')">Back</button></div>`;
+  else if (st.mode === 'same') act = `<label for="rqs_${q.req_id}">Which routine already on their list is it?</label><select id="rqs_${q.req_id}">${others.map(r => `<option value="${r.routine_id}">${esc(r.title)}${r.file_name ? ' (has music)' : ''}</option>`).join('')}</select>
+      <p class="note">${mine.file_name ? 'The music they sent with this request moves to that routine (the older track is kept in the Replaced folder).' : 'The request is closed and the school is told.'}</p>
+      <div class="row" style="margin-top:8px"><button class="btn primary" onclick="reqGo('${q.req_id}','same')">Put them together</button><button class="btn" onclick="reqMode('${q.req_id}')">Back</button></div>`;
+  else act = `<p class="note" style="margin:10px 0 6px">Check it against their entry, then:</p>
+      <div class="choices">
+        <button class="btn primary" onclick="reqGo('${q.req_id}','approved')"><b>Add it</b><span>It is in the competition. It joins their list and is chased for music.</span></button>
+        ${others.length ? `<button class="btn" onclick="reqMode('${q.req_id}','same')"><b>It is already on their list</b><span>Same routine under another name. We put the two together.</span></button>` : ''}
+        <button class="btn" onclick="reqMode('${q.req_id}','no')"><b>It is not in the competition</b><span>You give the reason and the school is emailed.</span></button>
+      </div>
+      <p class="note" style="margin-top:8px">Not sure yet? Leave it here. It will not be chased, and it waits for you.</p>`;
+  return `<div class="card rq"><p class="kicker">${q.kind === 'team' ? 'Team' : 'Spotlight'} &middot; sent ${esc(nd(q.created_at))}</p>
+    <h3>${esc(q.title)}</h3><p class="note" style="margin:2px 0 8px">from <b>${esc(name)}</b>. They say it is missing from their list.</p>
+    ${q.note ? `<div class="alertbox info"><b>The school says:</b> ${esc(q.note)}</div>` : '<p class="note">They did not add a note.</p>'}
+    <p style="margin:8px 0">${music}</p>
+    ${others.length ? `<details><summary>Their ${q.kind === 'team' ? 'teams' : 'spotlights'} already on the list (${others.length})</summary><ul class="mini">${others.map(r => `<li>${esc(r.title)}${r.category ? ' &middot; ' + esc(r.category) : ''}${r.age_group ? ' &middot; ' + esc(r.age_group) : ''}</li>`).join('')}</ul></details>` : `<p class="note">They have no other ${q.kind === 'team' ? 'teams' : 'spotlights'} on the list.</p>`}
+    ${act}</div>`;
+}
+function reqMode(id, mode) { const n = document.getElementById('rqn_' + id); A.rq[id] = { mode, note: n ? n.value : (A.rq[id] || {}).note }; render(); const f = document.getElementById(mode === 'no' ? 'rqn_' + id : 'rqs_' + id); if (f) f.focus(); }
+async function reqGo(id, d) {
+  const note = d === 'rejected' ? (document.getElementById('rqn_' + id).value || '').trim() : '';
+  if (d === 'rejected' && note.length < 3) return toast('Please say why, so the school knows.');
+  const target = d === 'same' ? document.getElementById('rqs_' + id).value : '';
+  const r = await api('request', { req_id: id, decision: d, note, target }); if (!r.ok) return toast(esc(r.error));
+  delete A.rq[id];
+  toast(d === 'approved' ? 'Added. The school has been emailed.' : d === 'same' ? 'Put together. The school has been emailed.' : 'Done. The school has been emailed.'); refresh();
 }
 
 /* ---- Running order ---- */
