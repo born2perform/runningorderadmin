@@ -199,6 +199,7 @@ main.dim>*:not(.stats),main.dim .stat{opacity:.4;transition:opacity .15s}
 body[data-print="pJudges"] #pMusic,body[data-print="pMusic"] #pJudges{display:none}body[data-print] .card{box-shadow:none}}
 @media (pointer:coarse){.btn,.btn.small,.tabs button{min-height:44px}}
 @media (max-width:640px){.card>.row{flex-direction:column;align-items:stretch}.card>.row>div{width:100%}.rt thead{display:none}.rt tr{display:block;border-bottom:1px solid var(--line);padding:6px 0}.rt td{display:block;border:0;padding:2px 0}.rt .acts{text-align:left;white-space:normal}}
+.codebox{display:flex;gap:8px}.codebox input{flex:1;min-width:0;font-size:22px;letter-spacing:4px;font-weight:700}.codebox .btn{flex:none}
 </style>
 </head>
 <body>
@@ -1040,7 +1041,12 @@ function staffRequestCode(raw) {
   var code = newCode();
   cache.put('code:' + email, JSON.stringify({ code: code, ok: !!staff, tries: 0 }), CFG.CODE_TTL);
   if (staff) {
-    try { MailApp.sendEmail({ to: email, subject: 'B2P music admin code: ' + code, body: 'Your code for the B2P music admin page is ' + code + '. It works for 10 minutes.' }); }
+    try { MailApp.sendEmail({ to: email, subject: code + ' is your B2P music sign-in code',
+      body: 'Your sign-in code for the B2P music staff page is:\n\n' + code + '\n\nIt works for 10 minutes. If you did not ask for it, ignore this email.',
+      htmlBody: '<div style="font-family:Arial,sans-serif;color:#1a1a2e;max-width:420px">' +
+        '<p style="font-size:16px;margin:0 0 14px">Your sign-in code for the B2P music staff page:</p>' +
+        '<p style="margin:0 0 14px"><span style="display:inline-block;font-family:Menlo,Consolas,monospace;font-size:34px;font-weight:bold;letter-spacing:6px;color:#120d86;background:#f1f0fb;border-radius:10px;padding:10px 18px">' + code + '</span></p>' +
+        '<p style="font-size:14px;color:#555;margin:0">Press and hold the code to copy it. It works for 10 minutes.<br>If you did not ask for it, ignore this email.</p></div>' }); }
     catch (e) { log(email, '', '', '', 'staff code email FAILED', '', '', String(e.message || e)); throw userError('The code email could not be sent. Please try again in a minute.'); }
   }
   log(email, '', '', '', 'staff code asked for', '', '', staff ? 'code emailed' : 'NOT SENT: this address is not active on the Staff tab');
@@ -2575,7 +2581,7 @@ const fmt = s => Track.fmt(s);
 
 function signIn(step, email) {
   $('#who').innerHTML = '';
-  $('#main').innerHTML = `<div class="card" style="max-width:420px;margin:0 auto">${step === 2 ? `<h3>Check your email</h3><p class="note">We sent a code to <b>${esc(email)}</b>. It can take a minute, and may land in spam.</p><label for="code">Code</label><input id="code" inputmode="numeric" autocomplete="one-time-code"><div class="row" style="margin-top:10px"><button class="btn primary" id="go">Sign in</button></div>
+  $('#main').innerHTML = `<div class="card" style="max-width:420px;margin:0 auto">${step === 2 ? `<h3>Check your email</h3><p class="note">We sent a code to <b>${esc(email)}</b>. It can take a minute, and may land in spam.</p><label for="code">Code</label><div class="codebox"><input id="code" inputmode="numeric" autocomplete="one-time-code" maxlength="12"><button class="btn" id="paste" type="button" hidden>Paste</button></div><div class="row" style="margin-top:10px"><button class="btn primary" id="go">Sign in</button></div>
     <div class="row" style="margin-top:14px;gap:14px"><button class="btn link" id="resend" disabled>Resend code</button><button class="btn link" id="other">Use a different email</button></div>`
     : `<h3>Sign in</h3><label for="em">Your B2P email</label><input id="em" type="email" autocomplete="email"><div class="row" style="margin-top:10px"><button class="btn primary" id="go">Send me a code</button></div>`}</div>`;
   if (step === 2) {
@@ -2587,10 +2593,11 @@ function signIn(step, email) {
   }
   const inp = $(step === 2 ? '#code' : '#em');
   inp.addEventListener('keydown', e => { if (e.key === 'Enter') $('#go').click(); });
+  if (step === 2 && navigator.clipboard && navigator.clipboard.readText) { const pb = $('#paste'); pb.hidden = false; pb.onclick = async () => { try { const t = (await navigator.clipboard.readText()).replace(/\D/g, ''); if (t.length !== 6) return toast('Copy the 6-digit code from the email first, then press Paste.'); inp.value = t; inp.dispatchEvent(new Event('input')); } catch (e) { toast('Your phone did not allow pasting. Press and hold the box, then choose Paste.'); } }; }
   if (step === 2) inp.addEventListener('input', () => { if (inp.value.replace(/\D/g, '').length === 6 && !$('#go').classList.contains('busy')) $('#go').click(); });
   inp.focus();
   $('#go').onclick = async () => {
-    if (step === 2) { const r = await Net.call({ action: 'staff.verifyCode', email, code: $('#code').value }); if (!r.ok) return toast(esc(r.error)); A.t = r.t; try { sessionStorage.setItem('b2p-music-staff', r.t); } catch (e) {} start(); }
+    if (step === 2) { const r = await Net.call({ action: 'staff.verifyCode', email, code: $('#code').value.replace(/\D/g, '') }); if (!r.ok) return toast(esc(r.error)); A.t = r.t; try { sessionStorage.setItem('b2p-music-staff', r.t); } catch (e) {} start(); }
     else { const em = $('#em').value.trim(); const r = await Net.call({ action: 'staff.requestCode', email: em }); if (!r.ok) return toast(esc(r.error)); signIn(2, em); }
   };
 }
