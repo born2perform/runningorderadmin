@@ -750,7 +750,7 @@ function render() {
   const o = A.ov, c = o.comp, n = counts(), sync = syncState(o, n);
   const many = A.comps.length > 1;
   $('#band').innerHTML = `<p class="kicker">Music admin</p><h1><span class="pick">${esc(c.name)}${many ? `<span class="chev"><svg viewBox="0 0 16 16"><path d="M4 6l4 4 4-4"/></svg></span><select aria-label="Choose a competition" onchange="pickComp(this.value)">${A.comps.map(x => `<option value="${esc(x.comp_id)}"${x.comp_id === A.comp ? ' selected' : ''}>${esc(x.name)}, ${esc(nd(x.date))}</option>`).join('')}</select>` : ''}</span></h1>
-    <div class="meta"><span>${esc(nd(c.date))}</span><span>Music by <b>${c.music_deadline ? esc(nd(c.music_deadline)) : 'no deadline set'}</b></span><span>${c.request_sent_at ? 'Schools asked for music <b>' + esc(nd(c.request_sent_at)) + '</b>' : 'Schools not asked for music yet'}</span><button class="sync ${sync.c}" onclick="tab('export')" title="Open the Dropbox tab">${UPI}${esc(sync.s)}</button><span class="mode ${o.send_mode}" title="${o.send_mode === 'live' ? 'Emails go to schools' : 'Emails come to us, not schools'}">${o.send_mode === 'live' ? 'Live' : 'Test mode'}</span></div>`;
+    <div class="meta"><span>${esc(nd(c.date))}</span><span>Music by <b>${c.music_deadline ? esc(nd(c.music_deadline)) : 'no deadline set'}</b></span><button class="sync ${sync.c}" onclick="tab('export')" title="Open the Dropbox tab">${UPI}${esc(sync.s)}</button><span class="mode ${o.send_mode}" title="${o.send_mode === 'live' ? 'Emails go to schools' : 'Emails come to us, not schools'}">${o.send_mode === 'live' ? 'Live' : 'Test mode'}</span></div>`;
   const need = n.decide + n.requests;
   let h = `<div class="stats">
     <button class="stat${n.schools && n.complete === n.schools ? ' good' : ''}" onclick="tab('tracker')"><b>${n.complete}/${n.schools}</b>Schools done</button>
@@ -786,7 +786,8 @@ function tracker() {
   h += list.map(s => {
     const open = A.open[s.school_id] || (f && s.routines.some(hit));
     const dots = s.routines.filter(r => r.state !== 'withdrawn').map(r => `<span class="dot ${r.approved === 'pending' ? 'pending' : r.state}" title="${esc(r.title)}: ${esc((STATE[r.state] || [])[1] || r.state)}"></span>`).join('');
-    const tag = s.needed && !s.missing ? '<span class="chip ok">' + ic('check') + ' Complete</span>' : s.missing ? `<span class="chip bad">${s.missing} missing</span>` : '';
+    const toCheck = s.routines.filter(r => r.state !== 'withdrawn' && (r.approved === 'pending' || r.state === 'decision' || r.state === 'check')).length;
+    const tag = s.missing ? `<span class="chip bad">${s.missing} missing</span>` : s.needed && toCheck ? `<span class="chip warn">${ic('alert')} All in: ${toCheck} to check</span>` : s.needed ? '<span class="chip ok">' + ic('check') + ' Complete</span>' : '';
     return `<div class="srow"><div class="shead" onclick="A.open['${s.school_id}']=!A.open['${s.school_id}'];render()"><div><span class="nm">${esc(s.name)}</span><span class="note sl">${s.done} of ${s.needed} in${s.last_opened_at ? '. Page opened ' + esc(nd(s.last_opened_at)) : s.has_link ? '. Page not opened yet' : ''}</span>
       ${s.chasers ? '<span class="chip warn">Chasers held</span>' : ''}<div class="dots">${dots}</div></div><div>${tag}</div></div>
       ${open ? schoolBody(s) : ''}</div>`;
