@@ -2564,6 +2564,9 @@ function exportSig(compId) {
 /* 2am every night: once the running order is in and ticked off, send whatever has changed. Nobody has to remember the button. */
 function nightlyExport() {
   var today = todayISO();
+  /* Rows Claude adds to the Import tab at midnight (from the Excel entry forms) go in automatically here. */
+  try { if (Db.read('Import').some(function (r) { return str(r.comp_id) && !str(r.result); })) importRoutines('nightly import'); }
+  catch (e) { log('system', '', '', '', 'nightly import failed', '', '', String(e.userMessage || e.message)); }
   Db.read('Comps').forEach(function (comp) {
     if (/closed|done/i.test(str(comp.status))) return;
     var d = isoDate(comp.date); if (d && daysBetween(today, d) < -1) return;
@@ -2910,26 +2913,90 @@ async function sendTrack(base, prefix, routineId, file, secs, note, onProgress) 
 }
 </script>
 <script>
-/* Glints on the big star: one at a time (now and then two), random size, random spot on the star, random gaps */
+/* B2P sky: the one shared star effect for every B2P screen (entry form, music, staff page, running order, scoring).
+ * Made 1 Dec 2026 from the music upload tool's effect, so every screen moves the same way.
+ *
+ * How to use on a new screen: put the build marker for this file in a <script>, and give the page
+ *   <div class="top"> ... <span class="star-crop"></span> ... </div>   (the blue header band with the big star)
+ * It brings its own CSS. Nothing else is needed.
+ *
+ * What it does:
+ *  - glints: light catching the big star now and then (a soft flash with fine rays, about 1 in 3 big),
+ *    and once in a while a sheen of light sliding across the gold (changed 2 Dec 2026)
+ *  - sky show: every 20 to 45 seconds the blue band comes alive with one big comet whoosh or a shower
+ *    of shooting stars (sometimes two or three, sometimes a big shower), each leaving drifting sparkles
+ *  - never while the page is hidden; nothing at all for people whose phone asks for less motion
+ *
+ * Options (optional), set before this script runs:
+ *   window.B2P_SKY_OPTS = { full: () => true/false }   true = use the whole screen (e.g. a full-screen sign-in)
+ *   B2P_SKY('comet' | 'few' | 'big') shows one by hand; B2P_GLINT('big' | 'small' | 'sheen') for glints.
+ */
+(function skyCss() {
+  if (document.getElementById('b2p-sky-css')) return;
+  const st = document.createElement('style'); st.id = 'b2p-sky-css';
+  st.textContent = '.gl{position:absolute;width:0;height:0;pointer-events:none}'
+    + '.gl i{position:absolute;left:0;top:0;display:block;border-radius:50%}'
+    + '.gl .bl{background:radial-gradient(circle,rgba(255,255,248,1) 0,rgba(255,246,206,.95) 9%,rgba(255,216,120,.5) 28%,rgba(255,190,50,.16) 50%,rgba(255,180,40,0) 70%)}'
+    + '.gl .co{background:radial-gradient(circle,#fff 0,rgba(255,255,250,.95) 40%,rgba(255,250,230,0) 100%)}'
+    + '.gl .ry{background:radial-gradient(closest-side,rgba(255,255,250,1),rgba(255,240,190,.75) 25%,rgba(255,214,110,.28) 60%,rgba(255,200,80,0))}'
+    + '.sheen{position:absolute;inset:0;pointer-events:none;overflow:hidden;-webkit-mask:var(--bstar) center/contain no-repeat;mask:var(--bstar) center/contain no-repeat}'
+    + '.sheen b{position:absolute;top:-40%;left:0;width:34%;height:180%;display:block;background:linear-gradient(90deg,rgba(255,250,225,0) 0,rgba(255,250,225,.08) 25%,rgba(255,252,236,.7) 50%,rgba(255,250,225,.08) 75%,rgba(255,250,225,0) 100%)}'
+    + '@media (prefers-reduced-motion:reduce){.gl,.sheen,canvas.whoosh{display:none}}';
+  (document.head || document.documentElement).appendChild(st);
+})();
+
+/* Glints on the big star, drawn as real light rather than a star shape (Jeff, 2 Dec 2026):
+   - "lens catch" all the time: a soft warm bloom with hairline rays (long across, shorter up and down) that
+     flashes in fast and fades slowly. One at a time (now and then two), random spot, about 1 in 3 big.
+   - "sheen" once in a while (every 1 to 2.5 minutes): a band of light slides across the gold, clipped to the
+     star, and the edge it passes flares with a big lens catch.
+   Only opacity and transform animate, so phones stay smooth. Nothing for people who ask for less motion.
+   Try by hand in the browser console: B2P_GLINT('big' | 'small' | 'sheen'). */
 (function sparkle() {
   const P = [3,39,4,39,4,40,5,39,5,41,6,39,6,42,7,39,8,39,8,43,9,39,10,39,20,53,23,93,25,92,26,91,28,71,28,72,28,73,28,90,29,72,29,73,29,74,29,89,30,73,30,74,30,75,31,74,31,75,31,76,31,88,32,75,32,76,32,77,32,87,33,76,33,77,33,78,33,87,34,77,34,78,34,79,34,86,35,37,35,78,35,79,35,80,35,85,36,37,36,79,36,80,36,81,36,85,37,80,37,81,37,82,37,84,38,35,38,38,38,81,38,82,38,83,39,33,39,34,39,35,39,36,39,37,39,38,39,39,39,83,40,33,40,34,40,35,40,36,40,37,40,38,40,39,40,40,40,82,41,30,41,31,41,32,41,33,41,34,41,35,41,36,41,37,41,38,41,39,41,40,41,75,41,82,42,30,42,31,42,32,42,33,42,34,42,35,42,36,42,37,42,38,42,39,42,81,43,31,43,32,43,33,43,34,43,35,43,36,43,80,44,32,44,33,44,73,44,80,45,79,46,72,46,78,47,71,47,78,48,77,49,37,49,70,49,77,50,38,50,39,50,69,50,76,51,39,51,40,51,41,51,69,51,77,52,40,52,41,52,68,53,41,54,67,55,18,55,66,56,66,57,65,58,66,59,66,60,67,63,54,63,55,64,52,64,53,64,54,64,55,64,57,64,58,64,59,64,60,65,53,65,54,65,55,65,56,65,57,65,58,65,59,65,60,65,62,65,63,66,54,66,55,66,56,66,57,66,58,66,59,66,60,66,61,66,62,66,63,67,55,67,56,67,57,67,58,67,59,67,60,67,61,67,62,67,63,67,64,67,65,67,66,67,67,68,56,68,57,68,58,68,59,68,60,68,61,68,62,68,63,68,64,68,65,68,66,68,67,68,68,69,57,69,58,69,59,69,60,69,61,69,62,69,63,69,64,69,65,69,66,69,67,69,68,69,69,70,58,70,59,70,60,70,63,70,64,70,65,70,66,70,67,70,68,70,69,70,70,71,59,71,66,71,67,71,68,71,69,71,70,71,71,72,71,72,72,87,39,90,39];
-  const SVG = '<svg viewBox="0 0 20 20"><path d="M10 0C10.8 6.2 13.8 9.2 20 10C13.8 10.8 10.8 13.8 10 20C9.2 13.8 6.2 10.8 0 10C6.2 9.2 9.2 6.2 10 0Z"/></svg>';
+  const R = Math.random;
   let reduce = false; try { reduce = matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) {}
   if (reduce) return;
-  function glint() {
-    const host = document.querySelector('.star-crop');
-    if (host && !document.hidden) {
-      const r = host.getBoundingClientRect(), box = host.parentElement.getBoundingClientRect(), W = document.documentElement.clientWidth, ok = [];
-      for (let i = 0; i < P.length; i += 2) { const x = r.left + P[i] * r.width / 100, y = r.top + P[i + 1] * r.height / 100;
-        if (x > 10 && x < W - 14 && y > box.top + 10 && y < box.bottom - 14) ok.push(i); }
-      if (ok.length) { const i = ok[Math.floor(Math.random() * ok.length)], size = Math.round(Math.random() < 0.3 ? 44 + Math.random() * 30 : 12 + Math.random() * 22), el = document.createElement('i');
-        el.className = 'tw'; el.innerHTML = SVG;
-        el.style.cssText = `left:${P[i]}%;top:${P[i + 1]}%;width:${size}px;height:${size}px;margin:${-size / 2}px 0 0 ${-size / 2}px;--d:${(0.9 + Math.random() * 0.9).toFixed(2)}s`;
-        el.addEventListener('animationend', () => el.remove()); host.appendChild(el); }
-    }
-    setTimeout(glint, Math.random() < 0.15 ? 300 + Math.random() * 500 : 2200 + Math.random() * 5200);
+  const tf = (rot, sx, sy) => `translate(-50%,-50%) rotate(${rot}deg) scale(${sx},${sy === undefined ? 1 : sy})`;
+  function piece(g, cls, w, h, rot) {
+    const el = document.createElement('i'); el.className = cls;
+    el.style.cssText = `width:${w}px;height:${h}px;transform:${tf(rot || 0, 1)}`;
+    g.appendChild(el); return el;
   }
-  setTimeout(glint, 900 + Math.random() * 1500);
+  function spot(host) { // a point on the star that is actually on screen, inside its band
+    const r = host.getBoundingClientRect(), box = host.parentElement.getBoundingClientRect(), W = document.documentElement.clientWidth, ok = [];
+    for (let i = 0; i < P.length; i += 2) { const x = r.left + P[i] * r.width / 100, y = r.top + P[i + 1] * r.height / 100;
+      if (x > 10 && x < W - 14 && y > box.top + 10 && y < box.bottom - 14) ok.push(i); }
+    if (!ok.length) return null; const i = ok[Math.floor(R() * ok.length)]; return [P[i], P[i + 1]];
+  }
+  function lens(host, p, big) {
+    const g = document.createElement('span'); g.className = 'gl'; g.style.left = p[0] + '%'; g.style.top = p[1] + '%'; host.appendChild(g);
+    const L = big ? 230 + R() * 60 : 90 + R() * 40, D = big ? 1150 : 780, out = 'cubic-bezier(.2,.7,.3,1)', o = { duration: D, easing: out, fill: 'forwards' };
+    const bl = piece(g, 'bl', big ? 64 : 28, big ? 64 : 28), co = piece(g, 'co', big ? 9 : 5, big ? 9 : 5);
+    const h = piece(g, 'ry', L, big ? 3.2 : 2.2, 0), v = piece(g, 'ry', L * 0.5, big ? 2.6 : 1.8, 90);
+    g.animate([{ opacity: 0 }, { opacity: 1, offset: .1 }, { opacity: .75, offset: .32 }, { opacity: 0 }], { duration: D, easing: 'ease-out', fill: 'forwards' });
+    h.animate([{ transform: tf(0, .35) }, { transform: tf(0, 1), offset: .14 }, { transform: tf(0, 1.18, .7) }], o);
+    v.animate([{ transform: tf(90, .35) }, { transform: tf(90, 1), offset: .14 }, { transform: tf(90, 1.1, .7) }], o);
+    bl.animate([{ transform: tf(0, .5, .5) }, { transform: tf(0, 1, 1), offset: .12 }, { transform: tf(0, .8, .8) }], o);
+    co.animate([{ opacity: 0 }, { opacity: 1, offset: .08 }, { opacity: 0, offset: .6 }], { duration: D, fill: 'forwards' });
+    setTimeout(() => g.remove(), D + 60);
+  }
+  function sheen(host) {
+    const p = spot(host); if (!p) return;
+    const s = document.createElement('span'), b = document.createElement('b'); s.className = 'sheen'; s.appendChild(b); host.appendChild(s);
+    const D = 1500, ang = 18 + R() * 14, ltr = R() < .6, from = ltr ? -120 : 360, to = ltr ? 360 : -120;
+    b.animate([{ transform: `rotate(${ang}deg) translateX(${from}%)` }, { transform: `rotate(${ang}deg) translateX(${to}%)` }], { duration: D, easing: 'cubic-bezier(.45,.05,.4,1)', fill: 'forwards' });
+    s.animate([{ opacity: 0 }, { opacity: 1, offset: .15 }, { opacity: 1, offset: .85 }, { opacity: 0 }], { duration: D, fill: 'forwards' });
+    setTimeout(() => lens(host, p, true), D * .48);
+    setTimeout(() => s.remove(), D + 60);
+  }
+  const host = () => { const h = document.querySelector('.star-crop'); return h && !document.hidden && h.animate ? h : null; };
+  function glint(big) { const h = host(); if (!h) return; const p = spot(h); if (p) lens(h, p, big === undefined ? R() < 0.3 : big); }
+  function loop() { glint(); setTimeout(loop, R() < 0.15 ? 300 + R() * 500 : 2200 + R() * 5200); }
+  function sheenLoop() { const h = host(); if (h) sheen(h); setTimeout(sheenLoop, 60000 + R() * 90000); }
+  setTimeout(loop, 900 + R() * 1500);
+  setTimeout(sheenLoop, 25000 + R() * 35000); // first one within the first minute, then every 1 to 2.5 minutes
+  window.B2P_GLINT = k => { const h = host(); if (!h) return; if (k === 'sheen') sheen(h); else glint(k === 'big' ? true : k === 'small' ? false : undefined); };
 })();
 
 /* Now and then the blue band comes alive: either one big comet whooshing across, or a shower of
@@ -2941,12 +3008,19 @@ async function sendTrack(base, prefix, routineId, file, secs, note, onProgress) 
   if (reduce) return;
   const top = document.querySelector('.top'); if (!top) return;
   const cv = document.createElement('canvas'); cv.className = 'whoosh'; cv.setAttribute('aria-hidden', 'true');
-  cv.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:0';
-  top.prepend(cv);
+  const opts = window.B2P_SKY_OPTS || {}, isFull = () => { try { return !!(opts.full && opts.full()); } catch (e) { return false; } };
+  let full = null;
+  function place() { // in the blue band, or (full) fixed to the whole screen behind everything
+    const f = isFull(); if (f === full && cv.parentNode) return;
+    full = f; heads = []; parts = [];
+    cv.style.cssText = (f ? 'position:fixed;' : 'position:absolute;') + 'inset:0;width:100%;height:100%;pointer-events:none;z-index:0';
+    (f ? document.body : top).prepend(cv);
+  }
   const ctx = cv.getContext('2d'); if (!ctx) return;
   const R = Math.random;
   let W = 0, H = 0, dpr = 1, parts = [], heads = [], raf = 0;
-  function size() { const r = top.getBoundingClientRect(); dpr = Math.min(2, window.devicePixelRatio || 1); W = r.width; H = r.height; cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
+  const MAX_PARTS = 900; // keeps older phones smooth in a big shower
+  function size() { place(); const r = full ? { width: document.documentElement.clientWidth, height: window.innerHeight } : top.getBoundingClientRect(); dpr = Math.min(2, window.devicePixelRatio || 1); W = r.width; H = r.height; cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
   function star(x, y, r, a) { // four-point starburst, like the poster comet
     ctx.save(); ctx.translate(x, y); ctx.globalAlpha = a; ctx.beginPath();
     for (let i = 0; i < 8; i++) { const ang = i * Math.PI / 4, rr = i % 2 ? r * 0.16 : r; ctx.lineTo(Math.sin(ang) * rr, -Math.cos(ang) * rr); }
@@ -2974,7 +3048,9 @@ async function sendTrack(base, prefix, routineId, file, secs, note, onProgress) 
     if (!raf) raf = requestAnimationFrame(frame);
   }
   function frame(now) {
-    raf = 0; ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H);
+    raf = 0;
+    if (isFull() !== full) { heads = []; parts = []; ctx.clearRect(0, 0, cv.width, cv.height); place(); return; } // screen changed mid-show: stop cleanly
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H);
     ctx.fillStyle = '#fff'; ctx.shadowColor = 'rgba(200,210,255,.95)';
     heads = heads.filter(h => {
       if (now < h.t0) return true;
@@ -2982,7 +3058,7 @@ async function sendTrack(base, prefix, routineId, file, secs, note, onProgress) 
       const x = u * u * h.x0 + 2 * u * e * h.cx + e * e * h.x1, y = u * u * h.y0 + 2 * u * e * h.cy + e * e * h.y1;
       if (h.px === undefined) { h.px = x; h.py = y; }
       const steps = Math.max(1, Math.ceil(Math.hypot(x - h.px, y - h.py) / 6 * h.dust)), spread = 10 * h.dust;
-      for (let s = 0; s < steps; s++) { const k = (s + R()) / steps;
+      for (let s = 0; s < steps && parts.length < MAX_PARTS; s++) { const k = (s + R()) / steps;
         parts.push({ x: h.px + (x - h.px) * k + (R() - .5) * spread, y: h.py + (y - h.py) * k + (R() - .5) * spread, vx: (R() - .5) * .25, vy: .05 + R() * .25,
           r: (.6 + R() * 1.9) * (h.dust < 1 ? .75 : 1), life: 1, fade: (.006 + R() * .012) * (h.dust < 1 ? 1.8 : 1), burst: R() < .05 }); }
       h.px = x; h.py = y;
