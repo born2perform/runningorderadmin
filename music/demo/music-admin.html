@@ -886,7 +886,9 @@ function routinesFor(compId, schoolId) {
   return Db.read('Routines').filter(function (r) { return r.comp_id === compId && (!schoolId || r.school_id === schoolId); });
 }
 /* Running order numbers in order: 12, 12a, 12b, 13. Blank goes last. */
-function roOrder(v, d) { var m = /^0*(\d+)([a-z]?)$/i.exec(str(v)); return m ? Number(m[1]) * 27 + (m[2] ? m[2].toLowerCase().charCodeAt(0) - 96 : 0) : d; }
+/* Tim's numbers: 47, 47a, and half numbers like 23.5 (a routine slotted in between). */
+var RO_RE = /^\d{1,4}(?:[a-z]|\.\d{1,2})?$/i;
+function roOrder(v, d) { var m = /^0*(\d+)(?:([a-z])|\.(\d+))?$/i.exec(str(v)); return m ? Number(m[1]) * 27 + (m[2] ? m[2].toLowerCase().charCodeAt(0) - 96 : m[3] ? Number('0.' + m[3]) * 26 : 0) : d; }
 function normRo(v) { return str(v).toLowerCase().replace(/^0+(?=\d)/, ''); }
 /* Now, in UK time, the way people read it: 1 Dec 2026 at 14:05 */
 function ukStamp(d) { d = d || nowDate(); return folderDate(Utilities.formatDate(d, 'Europe/London', 'yyyy-MM-dd')) + ' at ' + Utilities.formatDate(d, 'Europe/London', 'HH:mm'); }
@@ -1126,7 +1128,7 @@ function fileName(r, school, ext) {
 }
 /* On Drive the name has no running order number, so renumbering never has to touch Drive; numbers go on in the export. */
 function driveName(r, school, ext) { return fileName({ title: r.title, school_id: r.school_id, ext: r.ext, ro_number: '' }, school, ext); }
-function pad3(n) { n = str(n); var m = /^(\d+)([a-z]?)$/i.exec(n); return m ? ('000' + m[1]).slice(-Math.max(3, m[1].length)) + m[2].toLowerCase() : n; }
+function pad3(n) { n = str(n); var m = /^(\d+)([a-z]?|\.\d+)$/i.exec(n); return m ? ('000' + m[1]).slice(-Math.max(3, m[1].length)) + m[2].toLowerCase() : n; }
 function fmtSecs(s) { s = Number(s); if (!isFinite(s) || s <= 0) return 'length unknown'; s = Math.round(s); return Math.floor(s / 60) + ':' + ('0' + s % 60).slice(-2); }
 
 /* ===================== Staff ===================== */
@@ -1278,7 +1280,7 @@ function editRoutine(who, id, patch) {
       if (k === 'school_id' && !schoolById(v)) throw userError('Unknown school');
       if (k === 'judging' && v && !JUDGING[v]) throw userError('Unknown judging choice');
       if (k === 'ro_number') v = normRo(v);
-      if (k === 'ro_number' && v && !/^\d{1,4}[a-z]?$/i.test(v)) throw userError('A running order number is a number, like 47 or 47a.');
+      if (k === 'ro_number' && v && !RO_RE.test(v)) throw userError('A running order number is a number, like 47, 47a or 47.5.');
       if (k === 'room' && v && roomsOf(compById(r.comp_id)).indexOf(v) < 0) throw userError('Choose one of this competition\'s rooms: ' + roomsOf(compById(r.comp_id)).join(', '));
       if (str(r[k]) !== v) clean[k] = v;
     });
@@ -1449,6 +1451,11 @@ function importRoutines(who) {
 }
 function normName(s) { return str(s).toLowerCase().replace(/&/g, ' and ').replace(/[^a-z0-9]+/g, ' ').replace(/\b(the|of|school|dance|dancing|academy|studio|studios|stage|arts|performing)\b/g, ' ').replace(/\s+/g, ' ').trim() || str(s).toLowerCase(); }
 /* Names as typed, give or take capitals, punctuation and "&" / "and". */
+/* Age groups as words: "2 - Junior (11 & Under)" and Tim's "3-Junior (11 & Under)" are the same group. */
+/* Tim's types: Spotlight, Spotlight Solo/Duet/Trio, and in a studio sheet just Solo, Duet or Trio. */
+var SPOT_RE = /spot|\bsolo|\bduet|\btrio/i;
+function roKind(t) { return SPOT_RE.test(str(t)) ? 'spotlight' : 'team'; }
+function ageKey(s) { return lightName(str(s).replace(/^\s*\d+\s*-\s*/, '')); }
 function lightName(s) { return str(s).toLowerCase().replace(/&/g, ' and ').replace(/[^a-z0-9]+/g, ' ').replace(/^the /, '').replace(/\s+/g, ' ').trim(); }
 /* The school with this name (or one of its ro_name spellings, separated by ;). null if none, or if more than one fits.
  * loose: also try the looser match (ignoring words like Dance, Academy), but only if exactly one school fits that. */
@@ -1479,7 +1486,7 @@ function importRunningOrder(who, compId, room, rows) {
       school: clip(x.school), title: clip(x.title), imported_at: t };
   }).filter(function (x) {
     if (!x.type) return false;                                    // warm up, awards, lunch
-    if (!x.title || !/^\d{1,4}[a-z]?$/.test(x.ro_number)) { skipped.push((x.ro_number || '?') + ' ' + (x.title || x.school || '(no name)')); return false; }
+    if (!x.title || !RO_RE.test(x.ro_number)) { skipped.push((x.ro_number || '?') + ' ' + (x.title || x.school || '(no name)')); return false; }
     if (seen[x.ro_number]) dup.push(x.ro_number); seen[x.ro_number] = true;
     return true;
   });
@@ -1516,17 +1523,17 @@ function crossCheck(who, compId, roChanged) {
     function schoolOf(name) { var k = lightName(name); if (!(k in schoolCache)) schoolCache[k] = findSchool(schools, name, true); return schoolCache[k]; }
     // manual links first, so an automatic match cannot take a routine someone linked by hand
     var order = ro.map(function (x, i) { return i; });
-    var keyOf = function (x) { var kind = /spot/i.test(x.type) ? 'spotlight' : 'team'; return normName(x.school) + '|' + normName(x.title) + '|' + kind + '|' + lightName(x.age); };
+    var keyOf = function (x) { var kind = roKind(x.type); return normName(x.school) + '|' + normName(x.title) + '|' + kind + '|' + lightName(x.age); };
     var linked = {}; live.forEach(function (r) { if (r.ro_key) linked[r.ro_key] = (linked[r.ro_key] || []).concat([r]); });
     order.sort(function (i, j) { return (linked[keyOf(ro[j])] ? 1 : 0) - (linked[keyOf(ro[i])] ? 1 : 0) || i - j; });
     order.forEach(function (i) {
-      var x = ro[i], s = schoolOf(x.school), kind = /spot/i.test(x.type) ? 'spotlight' : 'team', key = keyOf(x);
+      var x = ro[i], s = schoolOf(x.school), kind = roKind(x.type), key = keyOf(x);
       var mine = s ? live.filter(function (r) { return r.school_id === s.school_id && r.kind === kind && !used[r.routine_id]; }) : [];
       var hit = mine.filter(function (r) { return r.ro_key === key; })[0], why = '';
       if (!hit) {
         var same = mine.filter(function (r) { return normName(r.title) === normName(x.title) && !r.ro_key; });
         if (same.length > 1) {
-          var fit = same.filter(function (r) { return (!r.age_group || lightName(r.age_group) === lightName(x.age)) && (!r.category || lightName(r.category) === lightName(x.category)); });
+          var fit = same.filter(function (r) { return (!r.age_group || ageKey(r.age_group) === ageKey(x.age)) && (!r.category || lightName(r.category) === lightName(x.category)); });
           if (fit.length === 1) hit = fit[0];
           else why = same.length + ' routines from this school have this name. Choose which one this is. ';
         } else hit = same[0];
@@ -1611,7 +1618,7 @@ function resolveMismatch(who, mmId, how, req) {
   if (how === 'link') {
     var rid = str(req.routine_id) || m.suggest_id, r = Db.read('Routines').filter(function (x) { return x.routine_id === rid && x.comp_id === compId; })[0];
     if (!r || m.kind !== 'in_ro_not_music') throw userError('Choose the routine on the music list that this is.');
-    var kind = /spot/i.test(str(m.detail)) ? 'spotlight' : r.kind;
+    var kind = SPOT_RE.test(str(m.detail)) ? 'spotlight' : r.kind;
     var rox = Db.read('RunningOrder').filter(function (y) { return y.comp_id === compId && y.room === m.room && y.ro_number === m.ro_number; })[0] || {};
     withLock(function () { Db.update('Routines', function (x) { return x.routine_id === rid; }, { ro_key: normName(m.school) + '|' + normName(m.title) + '|' + kind + '|' + lightName(rox.age), updated_at: nowIso() }); });
     log(who, compId, r.school_id, rid, 'matched to running order', 'ro_key', '', m.room + ' ' + m.ro_number + ' ' + m.title);
@@ -1622,7 +1629,7 @@ function resolveMismatch(who, mmId, how, req) {
     var schools = Db.read('Schools'), s = findSchool(schools, m.school) || schoolById(str(req.school_id));
     if (!s) throw userError('Choose which school this is.');
     var x = Db.read('RunningOrder').filter(function (y) { return y.comp_id === compId && y.room === m.room && y.ro_number === m.ro_number; })[0] || {};
-    addRoutine(who, { comp_id: compId, school_id: s.school_id, kind: /spot/i.test(str(x.type || m.detail)) ? 'spotlight' : 'team', title: m.title, category: x.category, age_group: x.age });
+    addRoutine(who, { comp_id: compId, school_id: s.school_id, kind: roKind(x.type || m.detail), title: m.title, category: x.category, age_group: x.age });
     return crossCheck(who, compId);
   }
   if (how === 'withdraw') {
@@ -2929,7 +2936,11 @@ async function sendTrack(base, prefix, routineId, file, secs, note, onProgress) 
  *
  * Options (optional), set before this script runs:
  *   window.B2P_SKY_OPTS = { full: () => true/false }   true = use the whole screen (e.g. a full-screen sign-in)
- *   B2P_SKY('comet' | 'few' | 'big') shows one by hand; B2P_GLINT('big' | 'small' | 'sheen') for glints.
+ *     glints: () => true/false    false = no glints on the star right now (default: always on)
+ *     arrival: () => true/false   true = a welcoming meteor shower when the page first opens (default: off)
+ *   (3 Dec 2026, Jeff: on the full-screen sign-in the little flashes looked silly beside the long comet trail;
+ *    arrive with a massive shower instead.)
+ *   B2P_SKY('comet' | 'few' | 'big' | 'massive') shows one by hand; B2P_GLINT('big' | 'small' | 'sheen') for glints.
  */
 (function skyCss() {
   if (document.getElementById('b2p-sky-css')) return;
@@ -2990,7 +3001,8 @@ async function sendTrack(base, prefix, routineId, file, secs, note, onProgress) 
     setTimeout(() => lens(host, p, true), D * .48);
     setTimeout(() => s.remove(), D + 60);
   }
-  const host = () => { const h = document.querySelector('.star-crop'); return h && !document.hidden && h.animate ? h : null; };
+  const O = window.B2P_SKY_OPTS || {}, glintsOn = () => { try { return !O.glints || !!O.glints(); } catch (e) { return true; } };
+  const host = () => { const h = document.querySelector('.star-crop'); return h && !document.hidden && h.animate && glintsOn() ? h : null; };
   function glint(big) { const h = host(); if (!h) return; const p = spot(h); if (p) lens(h, p, big === undefined ? R() < 0.3 : big); }
   function loop() { glint(); setTimeout(loop, R() < 0.15 ? 300 + R() * 500 : 2200 + R() * 5200); }
   function sheenLoop() { const h = host(); if (h) sheen(h); setTimeout(sheenLoop, 60000 + R() * 90000); }
@@ -3013,13 +3025,13 @@ async function sendTrack(base, prefix, routineId, file, secs, note, onProgress) 
   function place() { // in the blue band, or (full) fixed to the whole screen behind everything
     const f = isFull(); if (f === full && cv.parentNode) return;
     full = f; heads = []; parts = [];
-    cv.style.cssText = (f ? 'position:fixed;' : 'position:absolute;') + 'inset:0;width:100%;height:100%;pointer-events:none;z-index:0';
+    cv.style.cssText = (f ? 'position:fixed;' : 'position:absolute;') + 'inset:0;width:100%;height:100%;pointer-events:none;z-index:' + (f ? 1 : 0); // full screen: above a background video, below the words
     (f ? document.body : top).prepend(cv);
   }
   const ctx = cv.getContext('2d'); if (!ctx) return;
   const R = Math.random;
   let W = 0, H = 0, dpr = 1, parts = [], heads = [], raf = 0;
-  const MAX_PARTS = 900; // keeps older phones smooth in a big shower
+  const MAX_PARTS = 1400; // keeps older phones smooth even in the arrival shower
   function size() { place(); const r = full ? { width: document.documentElement.clientWidth, height: window.innerHeight } : top.getBoundingClientRect(); dpr = Math.min(2, window.devicePixelRatio || 1); W = r.width; H = r.height; cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
   function star(x, y, r, a) { // four-point starburst, like the poster comet
     ctx.save(); ctx.translate(x, y); ctx.globalAlpha = a; ctx.beginPath();
@@ -3032,19 +3044,27 @@ async function sendTrack(base, prefix, routineId, file, secs, note, onProgress) 
     heads.push({ x0: ltr ? -40 : W + 40, y0, x1: ltr ? W + 40 : -40, y1, cx: W * (0.35 + R() * 0.3), cy: Math.min(y0, y1) - H * (0.25 + R() * 0.3),
       t0: now, dur: Math.min(2600, 1300 + W * 0.9), size: 13, dust: 1, ease });
   }
-  function shower(now, n) { // shooting stars falling the same way, staggered
+  function shower(now, n, spreadMs) { // shooting stars falling the same way, staggered
     const dir = R() < 0.5 ? 1 : -1, ang = (20 + R() * 25) * Math.PI / 180;
     for (let k = 0; k < n; k++) {
       const len = Math.max(W, H) * (0.35 + R() * 0.5), sx = R() * (W * 1.3) - W * 0.15, sy = -20 - R() * H * 0.4;
       const ex = sx + dir * Math.cos(ang) * len, ey = sy + Math.sin(ang) * len * 1.4;
-      heads.push({ x0: sx, y0: sy, x1: ex, y1: ey, cx: (sx + ex) / 2, cy: (sy + ey) / 2, t0: now + R() * (n > 6 ? 2600 : 1400),
+      heads.push({ x0: sx, y0: sy, x1: ex, y1: ey, cx: (sx + ex) / 2, cy: (sy + ey) / 2, t0: now + R() * (spreadMs || (n > 6 ? 2600 : 1400)),
         dur: 700 + R() * 700, size: 4 + R() * 6, dust: 0.45, ease: t => t });
     }
+  }
+  function stray(t0, yf) { // one shooting star crossing lower down the screen (after the arrival shower)
+    const dir = R() < 0.5 ? 1 : -1, sx = dir > 0 ? W * (0.05 + R() * 0.3) : W * (0.65 + R() * 0.3), sy = H * (yf + (R() - .5) * 0.12), len = Math.max(W, H) * (0.4 + R() * 0.25), ang = (22 + R() * 18) * Math.PI / 180;
+    const ex = sx + dir * Math.cos(ang) * len, ey = sy + Math.sin(ang) * len;
+    heads.push({ x0: sx, y0: sy, x1: ex, y1: ey, cx: (sx + ex) / 2, cy: (sy + ey) / 2, t0, dur: 900 + R() * 400, size: 8 + R() * 4, dust: 0.6, ease: t => t });
   }
   function launch(kind) {
     size(); if (W < 50 || H < 50) return;
     const now = performance.now(), roll = kind || (R() < 0.35 ? 'comet' : R() < 0.55 ? 'few' : 'big');
-    if (roll === 'comet') comet(now); else shower(now, roll === 'few' ? 2 + Math.floor(R() * 3) : 8 + Math.floor(R() * 10));
+    if (roll === 'comet') comet(now);
+    else if (roll === 'massive') { const n0 = heads.length; shower(now, 14 + Math.floor(R() * 6), 2600); heads.slice(n0).forEach(h => { h.size *= 1.2; h.dust = 0.6; });
+      stray(now + 1500, 0.35); stray(now + 2300, 0.62); } // then one or two strays further down, so the whole screen gets some // arrival: a welcoming meteor shower, all one way (toned down 3 Dec 2026) // arrival: a sky full of falling stars
+    else shower(now, roll === 'few' ? 2 + Math.floor(R() * 3) : 8 + Math.floor(R() * 10));
     if (!raf) raf = requestAnimationFrame(frame);
   }
   function frame(now) {
@@ -3075,7 +3095,8 @@ async function sendTrack(base, prefix, routineId, file, secs, note, onProgress) 
     if (heads.length || parts.length) raf = requestAnimationFrame(frame); else ctx.clearRect(0, 0, W, H);
   }
   function next(ms) { setTimeout(() => { if (!document.hidden) launch(); next(20000 + R() * 25000); }, ms); }
-  next(3000 + R() * 4000);
+  let arrive = false; try { arrive = !!(opts.arrival && opts.arrival()); } catch (e) {}
+  if (arrive) { setTimeout(() => { if (!document.hidden) launch('massive'); }, 450); next(22000 + R() * 15000); } else next(3000 + R() * 4000);
   window.B2P_SKY = launch; // B2P_SKY('comet' | 'few' | 'big') to see one by hand
 })();
 
@@ -3410,21 +3431,46 @@ async function resolve(id, how) {
   const r = await api('resolve', data); if (!r.ok) return toast(esc(r.error)); refresh();
 }
 /* Reads Tim's file in the browser: finds the heading row (Type ... School ... Team/Performer(s)); the number is the column before Time. */
+/* Tim's running orders come in a few shapes: number in a "No" column or in the blank column before Time,
+ * "Team/Performer(s)" or "Name 1", "School" or "Dance School", one sheet or one sheet per room (Ebbw Vale 2026). */
+function roSheet(ws) {
+  const grid = XLSX.utils.sheet_to_json(ws, { header: 1, raw: true, defval: '' }), S = v => String(v == null ? '' : v).trim();
+  const isTitle = h => /team\/performer|^performers?$|^name ?1$|^team$/.test(h);
+  const hi = grid.findIndex(r => r.some(v => /^type$/i.test(S(v))) && r.some(v => isTitle(S(v).toLowerCase())));
+  if (hi < 0) return null;
+  const H = grid[hi].map(v => S(v).toLowerCase()), col = re => H.findIndex(h => re.test(h));
+  const cT = col(/^time$/), cType = col(/^type$/), cCat = col(/^category$/), cAge = col(/^age/), cSch = col(/school/), cTit = H.findIndex(isTitle);
+  let cNo = col(/^(no\.?|number|ro|ro no\.?)$/); if (cNo < 0 && cT > 0 && !H[cT - 1]) cNo = cT - 1;
+  const tm = v => v instanceof Date ? String(v.getHours()).padStart(2, '0') + ':' + String(v.getMinutes()).padStart(2, '0') : typeof v === 'number' ? (m => String(Math.floor(m / 60) % 24).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0'))(Math.round(v * 1440)) : S(v);
+  const at = (r, c) => c < 0 ? '' : S(r[c]);
+  const rows = grid.slice(hi + 1).map(r => ({ ro_number: at(r, cNo), time: cT < 0 ? '' : tm(r[cT]), type: at(r, cType), category: at(r, cCat), age: at(r, cAge), school: at(r, cSch), title: at(r, cTit) }))
+    .filter(x => x.type && (x.title || x.ro_number));
+  return { rows, numbered: rows.filter(x => x.ro_number).length };
+}
+function chooseSheet(list, room) {
+  return new Promise(done => {
+    const ov = document.createElement('div');
+    ov.style.cssText = 'position:fixed;inset:0;background:rgba(10,20,60,.55);display:flex;align-items:center;justify-content:center;z-index:50;padding:16px';
+    ov.innerHTML = `<div class="card" style="max-width:420px;width:100%"><h3>Which sheet is ${esc(room)}?</h3><p class="note">This file has more than one running order in it.</p>${list.map((x, i) => `<button class="btn primary" style="display:block;width:100%;margin:8px 0" data-i="${i}">${esc(x.name)} (${x.rows.length} routines)</button>`).join('')}<button class="btn link" style="display:block;width:100%" data-i="-1">Cancel</button></div>`;
+    ov.onclick = e => { const b = e.target.closest('[data-i]'); if (!b && e.target !== ov) return; ov.remove(); done(b ? list[+b.dataset.i] || null : null); };
+    document.body.appendChild(ov);
+  });
+}
 async function readRO(input) {
   const file = input.files[0]; input.value = ''; if (!file) return;
   if (!window.XLSX) return toast('The Excel reader has not loaded. Check the internet connection and reload.');
-  const wb = XLSX.read(await file.arrayBuffer(), { cellDates: true }), ws = wb.Sheets[wb.SheetNames[0]];
-  const grid = XLSX.utils.sheet_to_json(ws, { header: 1, raw: true, defval: '' });
-  const hi = grid.findIndex(r => r.some(v => /^type$/i.test(String(v).trim())) && r.some(v => /team\/performer/i.test(String(v))));
-  if (hi < 0) return toast('This does not look like Tim\'s plain text running order (no Type / Team/Performer(s) headings).');
-  const H = grid[hi].map(v => String(v).trim().toLowerCase()), col = re => H.findIndex(h => re.test(h));
-  const cT = col(/^time$/), cType = col(/^type$/), cCat = col(/^category$/), cAge = col(/^age/), cSch = col(/^school/), cTit = col(/team\/performer/);
-  const tm = v => v instanceof Date ? String(v.getHours()).padStart(2, '0') + ':' + String(v.getMinutes()).padStart(2, '0') : typeof v === 'number' ? (h => String(Math.floor(h)).padStart(2, '0') + ':' + String(Math.round((h % 1) * 60)).padStart(2, '0'))(v * 24) : String(v);
-  const rows = grid.slice(hi + 1).map(r => ({ ro_number: String(r[cT - 1]).trim(), time: tm(r[cT]), type: String(r[cType]).trim(), category: String(r[cCat]).trim(), age: String(r[cAge]).trim(), school: String(r[cSch]).trim(), title: String(r[cTit]).trim() }))
-    .filter(x => x.type && (x.title || x.ro_number));
-  if (!rows.length) return toast('No routines found in that file.');
-  const room = $('#room').value;
-  if (!confirm(`Import ${rows.length} routines into ${room}?`)) return;
+  const wb = XLSX.read(await file.arrayBuffer()), room = $('#room').value;
+  const found = wb.SheetNames.map(name => Object.assign({ name }, roSheet(wb.Sheets[name]) || { rows: [] })).filter(x => x.rows.length);
+  if (!found.length) return toast('No routines found. This does not look like Tim\'s plain text running order (it needs Type and Team/Performer(s) headings, with routines under them).');
+  let pick = found[0];
+  if (found.length > 1) {
+    const words = room.toLowerCase().split(/[^a-z0-9]+/).filter(w => w.length > 2), byName = found.filter(x => words.some(w => x.name.toLowerCase().includes(w)));
+    pick = byName.length === 1 ? byName[0] : await chooseSheet(found, room);
+    if (!pick) return;
+  }
+  const rows = pick.rows;
+  if (!pick.numbered) return toast(`The sheet "${esc(pick.name)}" has no running order numbers in it, so nothing can be matched. Use the version of the running order that has the numbers down the left.`);
+  if (!confirm(`Import ${rows.length} routines into ${room}` + (found.length > 1 ? ` from the sheet "${pick.name}"?` : '?'))) return;
   const r = await api('importRO', { comp_id: A.comp, room, rows });
   if (!r.ok) return toast(esc(r.error));
   toast(`${r.matched} matched, ${r.open} mismatch${r.open === 1 ? '' : 'es'} to tick` +

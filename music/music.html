@@ -531,7 +531,11 @@ async function sendTrack(base, prefix, routineId, file, secs, note, onProgress) 
  *
  * Options (optional), set before this script runs:
  *   window.B2P_SKY_OPTS = { full: () => true/false }   true = use the whole screen (e.g. a full-screen sign-in)
- *   B2P_SKY('comet' | 'few' | 'big') shows one by hand; B2P_GLINT('big' | 'small' | 'sheen') for glints.
+ *     glints: () => true/false    false = no glints on the star right now (default: always on)
+ *     arrival: () => true/false   true = a welcoming meteor shower when the page first opens (default: off)
+ *   (3 Dec 2026, Jeff: on the full-screen sign-in the little flashes looked silly beside the long comet trail;
+ *    arrive with a massive shower instead.)
+ *   B2P_SKY('comet' | 'few' | 'big' | 'massive') shows one by hand; B2P_GLINT('big' | 'small' | 'sheen') for glints.
  */
 (function skyCss() {
   if (document.getElementById('b2p-sky-css')) return;
@@ -592,7 +596,8 @@ async function sendTrack(base, prefix, routineId, file, secs, note, onProgress) 
     setTimeout(() => lens(host, p, true), D * .48);
     setTimeout(() => s.remove(), D + 60);
   }
-  const host = () => { const h = document.querySelector('.star-crop'); return h && !document.hidden && h.animate ? h : null; };
+  const O = window.B2P_SKY_OPTS || {}, glintsOn = () => { try { return !O.glints || !!O.glints(); } catch (e) { return true; } };
+  const host = () => { const h = document.querySelector('.star-crop'); return h && !document.hidden && h.animate && glintsOn() ? h : null; };
   function glint(big) { const h = host(); if (!h) return; const p = spot(h); if (p) lens(h, p, big === undefined ? R() < 0.3 : big); }
   function loop() { glint(); setTimeout(loop, R() < 0.15 ? 300 + R() * 500 : 2200 + R() * 5200); }
   function sheenLoop() { const h = host(); if (h) sheen(h); setTimeout(sheenLoop, 60000 + R() * 90000); }
@@ -615,13 +620,13 @@ async function sendTrack(base, prefix, routineId, file, secs, note, onProgress) 
   function place() { // in the blue band, or (full) fixed to the whole screen behind everything
     const f = isFull(); if (f === full && cv.parentNode) return;
     full = f; heads = []; parts = [];
-    cv.style.cssText = (f ? 'position:fixed;' : 'position:absolute;') + 'inset:0;width:100%;height:100%;pointer-events:none;z-index:0';
+    cv.style.cssText = (f ? 'position:fixed;' : 'position:absolute;') + 'inset:0;width:100%;height:100%;pointer-events:none;z-index:' + (f ? 1 : 0); // full screen: above a background video, below the words
     (f ? document.body : top).prepend(cv);
   }
   const ctx = cv.getContext('2d'); if (!ctx) return;
   const R = Math.random;
   let W = 0, H = 0, dpr = 1, parts = [], heads = [], raf = 0;
-  const MAX_PARTS = 900; // keeps older phones smooth in a big shower
+  const MAX_PARTS = 1400; // keeps older phones smooth even in the arrival shower
   function size() { place(); const r = full ? { width: document.documentElement.clientWidth, height: window.innerHeight } : top.getBoundingClientRect(); dpr = Math.min(2, window.devicePixelRatio || 1); W = r.width; H = r.height; cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
   function star(x, y, r, a) { // four-point starburst, like the poster comet
     ctx.save(); ctx.translate(x, y); ctx.globalAlpha = a; ctx.beginPath();
@@ -634,19 +639,27 @@ async function sendTrack(base, prefix, routineId, file, secs, note, onProgress) 
     heads.push({ x0: ltr ? -40 : W + 40, y0, x1: ltr ? W + 40 : -40, y1, cx: W * (0.35 + R() * 0.3), cy: Math.min(y0, y1) - H * (0.25 + R() * 0.3),
       t0: now, dur: Math.min(2600, 1300 + W * 0.9), size: 13, dust: 1, ease });
   }
-  function shower(now, n) { // shooting stars falling the same way, staggered
+  function shower(now, n, spreadMs) { // shooting stars falling the same way, staggered
     const dir = R() < 0.5 ? 1 : -1, ang = (20 + R() * 25) * Math.PI / 180;
     for (let k = 0; k < n; k++) {
       const len = Math.max(W, H) * (0.35 + R() * 0.5), sx = R() * (W * 1.3) - W * 0.15, sy = -20 - R() * H * 0.4;
       const ex = sx + dir * Math.cos(ang) * len, ey = sy + Math.sin(ang) * len * 1.4;
-      heads.push({ x0: sx, y0: sy, x1: ex, y1: ey, cx: (sx + ex) / 2, cy: (sy + ey) / 2, t0: now + R() * (n > 6 ? 2600 : 1400),
+      heads.push({ x0: sx, y0: sy, x1: ex, y1: ey, cx: (sx + ex) / 2, cy: (sy + ey) / 2, t0: now + R() * (spreadMs || (n > 6 ? 2600 : 1400)),
         dur: 700 + R() * 700, size: 4 + R() * 6, dust: 0.45, ease: t => t });
     }
+  }
+  function stray(t0, yf) { // one shooting star crossing lower down the screen (after the arrival shower)
+    const dir = R() < 0.5 ? 1 : -1, sx = dir > 0 ? W * (0.05 + R() * 0.3) : W * (0.65 + R() * 0.3), sy = H * (yf + (R() - .5) * 0.12), len = Math.max(W, H) * (0.4 + R() * 0.25), ang = (22 + R() * 18) * Math.PI / 180;
+    const ex = sx + dir * Math.cos(ang) * len, ey = sy + Math.sin(ang) * len;
+    heads.push({ x0: sx, y0: sy, x1: ex, y1: ey, cx: (sx + ex) / 2, cy: (sy + ey) / 2, t0, dur: 900 + R() * 400, size: 8 + R() * 4, dust: 0.6, ease: t => t });
   }
   function launch(kind) {
     size(); if (W < 50 || H < 50) return;
     const now = performance.now(), roll = kind || (R() < 0.35 ? 'comet' : R() < 0.55 ? 'few' : 'big');
-    if (roll === 'comet') comet(now); else shower(now, roll === 'few' ? 2 + Math.floor(R() * 3) : 8 + Math.floor(R() * 10));
+    if (roll === 'comet') comet(now);
+    else if (roll === 'massive') { const n0 = heads.length; shower(now, 14 + Math.floor(R() * 6), 2600); heads.slice(n0).forEach(h => { h.size *= 1.2; h.dust = 0.6; });
+      stray(now + 1500, 0.35); stray(now + 2300, 0.62); } // then one or two strays further down, so the whole screen gets some // arrival: a welcoming meteor shower, all one way (toned down 3 Dec 2026) // arrival: a sky full of falling stars
+    else shower(now, roll === 'few' ? 2 + Math.floor(R() * 3) : 8 + Math.floor(R() * 10));
     if (!raf) raf = requestAnimationFrame(frame);
   }
   function frame(now) {
@@ -677,7 +690,8 @@ async function sendTrack(base, prefix, routineId, file, secs, note, onProgress) 
     if (heads.length || parts.length) raf = requestAnimationFrame(frame); else ctx.clearRect(0, 0, W, H);
   }
   function next(ms) { setTimeout(() => { if (!document.hidden) launch(); next(20000 + R() * 25000); }, ms); }
-  next(3000 + R() * 4000);
+  let arrive = false; try { arrive = !!(opts.arrival && opts.arrival()); } catch (e) {}
+  if (arrive) { setTimeout(() => { if (!document.hidden) launch('massive'); }, 450); next(22000 + R() * 15000); } else next(3000 + R() * 4000);
   window.B2P_SKY = launch; // B2P_SKY('comet' | 'few' | 'big') to see one by hand
 })();
 
