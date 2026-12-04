@@ -126,6 +126,8 @@ td{border-bottom:1px solid var(--line);padding:7px 6px;vertical-align:top}
   .sum .ring{width:80px;height:80px}
 }
 @media (prefers-reduced-motion:reduce){.ring .fg,.bar i{transition:none}.tw{display:none}}
+@media (max-width:640px){.row.miss{flex-direction:column;align-items:stretch}.row.miss>div{flex:none!important}.row.miss .btn{justify-content:center}}
+@media (max-width:520px){.limits{grid-template-columns:1fr 1fr}.limits div:nth-child(3){grid-column:1/-1}}
 
 main{max-width:1180px}
 .top header,.band{max-width:1180px}
@@ -144,7 +146,7 @@ main{max-width:1180px}
 .tabs button.act{background:#fff;color:var(--navy);box-shadow:inset 0 0 0 2px var(--gold),0 1px 3px rgba(20,12,110,.08);display:inline-flex;align-items:center;gap:6px}
 .tabs button.act.on{background:var(--gold);color:var(--ink);box-shadow:none}
 .upi{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round;flex:none}
-.dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:#b9bccb}.dot.good{background:#22a061}.dot.warn{background:#e8a200}.dot.bad{background:var(--red)}
+.sdot{display:inline-block;width:9px;height:9px;border-radius:50%;background:#b9bccb}.sdot.good{background:#22a061}.sdot.warn{background:#e8a200}.sdot.bad{background:var(--red)}
 .tabs.more-r{-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 44px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 44px),transparent)}
 .tabs.more-l.more-r{-webkit-mask-image:linear-gradient(90deg,transparent,#000 28px,#000 calc(100% - 44px),transparent);mask-image:linear-gradient(90deg,transparent,#000 28px,#000 calc(100% - 44px),transparent)}
 .tabs.more-l:not(.more-r){-webkit-mask-image:linear-gradient(90deg,transparent,#000 28px);mask-image:linear-gradient(90deg,transparent,#000 28px)}
@@ -155,9 +157,15 @@ main{max-width:1180px}
 .shead{display:grid;grid-template-columns:1fr auto;gap:6px 12px;padding:12px 14px;cursor:pointer;align-items:center}
 .shead .nm{font:700 16px var(--disp);color:var(--ink)}
 .dots{display:flex;gap:3px;flex-wrap:wrap;margin-top:4px}
-.dot{width:14px;height:14px;border-radius:4px;background:var(--line)}
-.dot.done{background:#22a061}.dot.missing,.dot.redo{background:var(--red)}.dot.decision,.dot.check,.dot.pending{background:#9fa2b4;color:#fff;display:inline-flex;align-items:center;justify-content:center;font:800 10px/1 Inter,Arial,sans-serif}.dot.decision::after,.dot.check::after,.dot.pending::after{content:'?'}.dot.optional{background:#cfd0dc;outline:1px dashed #8a8ca0}
-.sbody{border-top:1px solid var(--line);padding:6px 14px 14px}
+.dot{width:16px;height:16px;border-radius:4px;background:var(--line);color:#fff;display:inline-flex;align-items:center;justify-content:center;font:800 11px/1 Inter,Arial,sans-serif}.dot.done::after{content:'\2713'}.dot.missing::after,.dot.redo::after{content:'\2715';font-size:10px}
+.dot.done{background:#22a061}.dot.missing,.dot.redo{background:var(--red)}.dot.decision,.dot.check,.dot.pending{background:#9fa2b4}.dot.decision::after,.dot.check::after,.dot.pending::after{content:'?'}.dot.optional{background:#cfd0dc;outline:1px dashed #8a8ca0}
+.sbody{border-top:1px solid var(--line);padding:6px 14px 0}
+.stools{margin:12px -14px 0;padding:12px 14px 14px;background:var(--tint);border-top:1px solid var(--line);border-radius:0 0 16px 16px}
+.stools .kicker{margin:0 0 8px;font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--soft);font-weight:700}
+.stbtns,.pvb{display:flex;gap:8px;flex-wrap:wrap}.pvb{margin-bottom:6px}
+.stbtns .btn{background:#fff}
+.stmore{margin-top:10px;font-size:13px}.stmore summary{cursor:pointer;color:var(--soft)}.stmore[open] .btn{margin-top:6px}
+@media (max-width:640px){.stbtns{display:grid;grid-template-columns:1fr 1fr}.stbtns .btn{justify-content:center}}
 .rt{width:100%;font-size:14px}
 .rt td{vertical-align:middle;overflow-wrap:anywhere}
 .rt .acts{white-space:nowrap;text-align:right}
@@ -213,6 +221,7 @@ main.dim>*:not(.stats),main.dim .stat{opacity:.4;transition:opacity .15s}
 @media print{body[data-print] .top,body[data-print] .stats,body[data-print] .tabs,body[data-print] #demoBar,body[data-print] .noprint,body[data-print] .alertbox,body[data-print] main>#ovl>.note{display:none!important}
 body[data-print="pJudges"] #pMusic,body[data-print="pMusic"] #pJudges{display:none}body[data-print] .card{box-shadow:none}}
 @media (pointer:coarse){.btn,.btn.small,.tabs button{min-height:44px}}
+@media (max-width:640px){.tabs{flex-wrap:wrap;overflow:visible;-webkit-mask-image:none!important;mask-image:none!important}}
 @media (max-width:640px){.card>.row{flex-direction:column;align-items:stretch}.card>.row>div{width:100%}.rt thead{display:none}.rt tr{display:block;border-bottom:1px solid var(--line);padding:6px 0}.rt td{display:block;border:0;padding:2px 0}.rt .acts{text-align:left;white-space:normal}}
 .codebox{display:flex;gap:8px}.remember{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:12px 0 0;font-size:15px;color:var(--ink)}.remember input{width:20px;height:20px;margin:0;accent-color:var(--navy)}.remember span{color:var(--soft);font-size:13px}.codebox input{flex:1;min-width:0;font-size:22px;letter-spacing:4px;font-weight:700}.codebox .btn{flex:none}
 </style>
@@ -851,7 +860,7 @@ function render() {
     <button class="stat${n.needed && n.done === n.needed ? ' good' : ''}" onclick="tab('tracker')"><b>${n.done}/${n.needed}</b>Tracks in</button>
     <button class="stat${need ? ' alarm' : ''}" onclick="tab('needs')"><b>${need}</b>Need you</button>
     <button class="stat${n.mm ? ' alarm' : ''}" onclick="tab('ro')"><b>${o.running_order ? n.mm : '&ndash;'}</b>${o.running_order ? 'To tick' : 'Running order'}</button></div>
-    <div class="tabs">${[['tracker', 'Tracker'], ['needs', 'Needs you', need], ['ro', 'Running order', n.mm], ['over', 'Over-length lists'], ['emails', 'Emails']].map(t => `<button class="${A.tab === t[0] ? 'on' : ''}" onclick="tab('${t[0]}')">${t[1]}${t[2] ? '<span class="n">' + t[2] + '</span>' : ''}</button>`).join('')}<button class="act${A.tab === 'export' ? ' on' : ''}" onclick="tab('export')" aria-label="Send to Dropbox: ${esc(sync.t)}">${UPI}Dropbox<i class="dot ${sync.c}" aria-hidden="true"></i></button></div>`;
+    <div class="tabs" role="tablist" aria-label="Sections">${[['tracker', 'Tracker'], ['needs', 'Needs you', need], ['ro', 'Running order', n.mm], ['over', 'Over-length lists'], ['emails', 'Emails']].map(t => `<button role="tab" aria-selected="${A.tab === t[0]}" class="${A.tab === t[0] ? 'on' : ''}" onclick="tab('${t[0]}')">${t[1]}${t[2] ? '<span class="n">' + t[2] + '</span>' : ''}</button>`).join('')}<button role="tab" aria-selected="${A.tab === 'export'}" class="act${A.tab === 'export' ? ' on' : ''}" onclick="tab('export')" aria-label="Send to Dropbox: ${esc(sync.t)}">${UPI}Dropbox<i class="sdot ${sync.c}" aria-hidden="true"></i></button></div>`;
   h += ({ tracker, needs, ro, emails, exporter, over: overLists })[A.tab === 'export' ? 'exporter' : A.tab]();
   if (A.tab === 'over') loadOver();
   $('#main').innerHTML = h;
@@ -879,7 +888,7 @@ function tracker() {
   if (!list.length) h += f ? `<div class="empty">Nothing matches "${esc(A.filter)}".</div>` : '<div class="empty">No schools yet. Put the entries on the Import tab of the sheet, then press Import entries.</div>';
   h += list.map(s => {
     const open = A.open[s.school_id] || (f && s.routines.some(hit));
-    const dots = s.routines.filter(r => r.state !== 'withdrawn').map(r => `<span class="dot ${r.approved === 'pending' ? 'pending' : r.state}" title="${esc(r.title)}: ${esc((STATE[r.state] || [])[1] || r.state)}"></span>`).join('');
+    const dots = s.routines.filter(r => r.state !== 'withdrawn').map(r => `<span class="dot ${r.approved === 'pending' ? 'pending' : r.state}" role="img" aria-label="${esc(r.title)}: ${esc((STATE[r.state] || [])[1] || r.state)}" title="${esc(r.title)}: ${esc((STATE[r.state] || [])[1] || r.state)}"></span>`).join('');
     const toCheck = s.routines.filter(r => r.state !== 'withdrawn' && (r.approved === 'pending' || r.state === 'decision' || r.state === 'check')).length;
     const tag = s.missing ? `<span class="chip bad">${s.missing} missing</span>` : s.needed && toCheck ? `<span class="chip ask"><span class="qi">?</span> ${toCheck} to check</span>` : s.needed ? '<span class="chip ok">' + ic('check') + ' Complete</span>' : '';
     return `<div class="srow"><div class="shead" onclick="A.open['${s.school_id}']=!A.open['${s.school_id}'];render()"><div><span class="nm">${esc(s.name)}</span><span class="note sl">${s.done} of ${s.needed} in${s.last_opened_at ? '. Page opened ' + esc(nd(s.last_opened_at)) : s.has_link ? '. Page not opened yet' : ''}</span>
@@ -892,18 +901,19 @@ function schoolBody(s) {
   const rows = s.routines.map(r => {
     const busy = A.busy[r.routine_id];
     const editing = A.edit && A.edit.id === r.routine_id;
-    return `<tr><td>${r.ro_number ? '<b>' + esc(r.ro_number) + '</b>' : ''}</td><td><b>${esc(r.title)}</b><br><span class="note">${r.kind === 'team' ? 'Team' : 'Spotlight'}${r.choice === 'second' ? ' (2nd choice)' : ''} &middot; ${esc(r.category)} ${esc(r.age_group)}${r.room ? ' &middot; ' + esc(r.room) : ''}${r.source !== 'entry form' ? ' &middot; added by ' + esc(r.source) : ''}</span>
+    return `<tr><td>${r.ro_number ? '<b>' + esc(r.ro_number) + '</b>' : ''}</td><td><b>${esc(r.title)}</b><br><span class="note">${r.kind === 'team' ? 'Team' : 'Spotlight'}${r.choice === 'second' ? ' (2nd choice)' : ''}, ${esc(r.category)} ${esc(r.age_group)}${r.room ? ', ' + esc(r.room) : ''}${r.source !== 'entry form' ? ', added by ' + esc(r.source) : ''}</span>
       ${r.school_note ? '<br><span class="note">School says: ' + esc(r.school_note) + '</span>' : ''}${r.notes ? '<br><span class="note">Note: ' + esc(r.notes) + '</span>' : ''}</td>
-      <td>${chip(r)}${r.export_stale ? ' <span class="chip warn">Changed since export</span>' : ''}<br><span class="note">${r.duration ? fmt(r.duration) : ''}${r.uploaded_at ? ' &middot; ' + esc(nd(r.uploaded_at)) + (r.uploaded_by !== 'school' ? ' by B2P' : '') : ''}</span>
+      <td>${chip(r)}${r.export_stale ? ' <span class="chip warn">Changed since export</span>' : ''}<br><span class="note">${r.duration ? fmt(r.duration) : ''}${r.uploaded_at ? ', ' + esc(nd(r.uploaded_at)) + (r.uploaded_by !== 'school' ? ' by B2P' : '') : ''}</span>
       ${busy ? `<div class="bar" id="bar-${r.routine_id}"><i style="width:${Math.round(busy.f * 100)}%"></i></div><span class="note" id="bt-${r.routine_id}">${esc(busy.text)}</span>` : ''}</td>
       <td class="acts">${r.state === 'decision' || r.state === 'check' ? acceptButtons(r, true) : ''}${r.judging === 'stop' ? '<span class="chip warn">Judges stop at the limit</span> ' : r.judging === 'fade' ? '<span class="chip warn">Fade at the limit</span> ' : ''}
       ${busy ? '' : `<label class="btn small" style="margin:0" tabindex="0" role="button" aria-label="Upload a track for ${esc(r.title)}" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();this.querySelector('input').click()}">${ic('up')} Upload<input type="file" hidden accept=".mp3,.m4a,.wav" onchange="staffUpload('${r.routine_id}',this)"></label>`}
       <button class="btn small" onclick="A.edit={id:'${r.routine_id}'};render()">${ic('edit')} Edit</button></td></tr>${editing ? `<tr><td colspan="4">${editBox(r)}</td></tr>` : ''}`;
   }).join('');
-  return `<div class="sbody"><p class="note">${esc(s.contact_name)} &middot; ${esc(s.email || 'no email address')}${s.chasers ? ' &middot; ' + esc(s.chasers) : ''}${s.chasers_sent ? ' &middot; chasers sent: ' + esc(chSent(s.chasers_sent)) : ''}</p>
+  return `<div class="sbody"><p class="note">${esc(s.contact_name)}, ${esc(s.email || 'no email address')}${s.chasers ? ', ' + esc(s.chasers) : ''}${s.chasers_sent ? ', chasers sent: ' + esc(chSent(s.chasers_sent)) : ''}</p>
     <table class="rt"><thead><tr><th>No.</th><th>Routine</th><th>Music</th><th></th></tr></thead><tbody>${rows}</tbody></table>
-    <div class="row" style="margin-top:8px"><button class="btn small" onclick="addForm('${s.school_id}')">${ic('plus')} Add routine</button><button class="btn small" onclick="copyLink('${s.school_id}')">${ic('link')} Copy their link</button>
-    <button class="btn small" onclick="hold('${s.school_id}', ${s.chasers ? 1 : 0})">${s.chasers ? 'Turn chasers back on' : 'Hold chasers'}</button><button class="btn small link" onclick="copyLink('${s.school_id}',1)">New link (old one stops)</button></div></div>`;
+    <div class="stools"><p class="kicker">For ${esc(s.name)}</p><div class="stbtns"><button class="btn small" onclick="addForm('${s.school_id}')">${ic('plus')} Add routine</button><button class="btn small" onclick="copyLink('${s.school_id}')">${ic('link')} Copy their link</button>
+    <button class="btn small" onclick="hold('${s.school_id}', ${s.chasers ? 1 : 0})">${s.chasers ? 'Turn chasers back on' : 'Hold chasers'}</button></div>
+    <details class="stmore"><summary>Link lost or sent to the wrong person?</summary><p class="note">This makes a brand new link. Their old link stops working at once, so send them the new one.</p><button class="btn small" onclick="copyLink('${s.school_id}',1)">Make a new link</button></details></div></div>`;
 }
 const FIELDS = [['judging', 'Over the limit: full, stop (judges stop) or fade', ['', 'full', 'stop', 'fade']], ['title', 'Name'], ['kind', 'Team or spotlight', ['team', 'spotlight']], ['category', 'Category'], ['age_group', 'Age group'], ['level', 'Level'], ['choice', 'Choice', ['first', 'second']],
   ['status', 'Status', ['required', 'optional', 'dropped', 'withdrawn']], ['approved', 'Approved', ['yes', 'pending', 'no']], ['ro_number', 'Running order no.'], ['room', 'Room'], ['notes', 'Note']];
@@ -1009,11 +1019,11 @@ function reqCard(q) {
         <button class="btn" onclick="reqMode('${q.req_id}','no')"><b>It is not in the competition</b><span>You give the reason and the school is emailed.</span></button>
       </div>
       <p class="note" style="margin-top:8px">Not sure yet? Leave it here. It will not be chased, and it waits for you.</p>`;
-  return `<div class="card rq"><p class="kicker">${q.kind === 'team' ? 'Team' : 'Spotlight'} &middot; sent ${esc(nd(q.created_at))}</p>
+  return `<div class="card rq"><p class="kicker">${q.kind === 'team' ? 'Team' : 'Spotlight'}, sent ${esc(nd(q.created_at))}</p>
     <h3>${esc(q.title)}</h3><p class="note" style="margin:2px 0 8px">from <b>${esc(name)}</b>. They say it is missing from their list.</p>
     ${q.note ? `<div class="alertbox info"><b>The school says:</b> ${esc(q.note)}</div>` : '<p class="note">They did not add a note.</p>'}
     <p style="margin:8px 0">${music}</p>
-    ${others.length ? `<details><summary>Their ${q.kind === 'team' ? 'teams' : 'spotlights'} already on the list (${others.length})</summary><ul class="mini">${others.map(r => `<li>${esc(r.title)}${r.category ? ' &middot; ' + esc(r.category) : ''}${r.age_group ? ' &middot; ' + esc(r.age_group) : ''}</li>`).join('')}</ul></details>` : `<p class="note">They have no other ${q.kind === 'team' ? 'teams' : 'spotlights'} on the list.</p>`}
+    ${others.length ? `<details><summary>Their ${q.kind === 'team' ? 'teams' : 'spotlights'} already on the list (${others.length})</summary><ul class="mini">${others.map(r => `<li>${esc(r.title)}${r.category ? ', ' + esc(r.category) : ''}${r.age_group ? ', ' + esc(r.age_group) : ''}</li>`).join('')}</ul></details>` : `<p class="note">They have no other ${q.kind === 'team' ? 'teams' : 'spotlights'} on the list.</p>`}
     ${act}</div>`;
 }
 function reqMode(id, mode) { const n = document.getElementById('rqn_' + id); A.rq[id] = { mode, note: n ? n.value : (A.rq[id] || {}).note }; render(); const f = document.getElementById((mode === 'no' ? 'rqn_' : mode === 'add' ? 'rqt_' : 'rqs_') + id); if (f) f.focus(); }
@@ -1051,7 +1061,7 @@ function ro() {
   };
   const byHand = rs.filter(r => r.linked_by_hand);
   return h + open.map(card).join('') + (done.length ? '<h2>Ticked</h2>' + done.map(card).join('') : '') +
-    (byHand.length ? '<h2>Matched by hand</h2><p class="sub">Matched to a running order row with "Same routine". Undo one if it was matched to the wrong row.</p>' + byHand.map(r => `<div class="card mm"><div><h3>${r.ro_number ? esc(r.room) + ' ' + esc(r.ro_number) + '. ' : ''}${esc(r.school)}: ${esc(r.title)}</h3><p class="note">${r.kind === 'team' ? 'Team' : 'Spotlight'} &middot; ${esc(r.category)} ${esc(r.age_group)}${r.ro_title ? ' &middot; running order says "' + esc(r.ro_title) + '"' : ''}</p></div><button class="btn small" onclick="unlink('${r.routine_id}')">Undo match</button></div>`).join('') : '');
+    (byHand.length ? '<h2>Matched by hand</h2><p class="sub">Matched to a running order row with "Same routine". Undo one if it was matched to the wrong row.</p>' + byHand.map(r => `<div class="card mm"><div><h3>${r.ro_number ? esc(r.room) + ' ' + esc(r.ro_number) + '. ' : ''}${esc(r.school)}: ${esc(r.title)}</h3><p class="note">${r.kind === 'team' ? 'Team' : 'Spotlight'}, ${esc(r.category)} ${esc(r.age_group)}${r.ro_title ? ', running order says "' + esc(r.ro_title) + '"' : ''}</p></div><button class="btn small" onclick="unlink('${r.routine_id}')">Undo match</button></div>`).join('') : '');
 }
 async function unlink(id) {
   if (!confirm('Undo this match? The routine goes back to being matched by name.')) return;
@@ -1077,7 +1087,10 @@ function roSheet(ws) {
   const tm = v => v instanceof Date ? String(v.getHours()).padStart(2, '0') + ':' + String(v.getMinutes()).padStart(2, '0') : typeof v === 'number' ? (m => String(Math.floor(m / 60) % 24).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0'))(Math.round(v * 1440)) : S(v);
   const at = (r, c) => c < 0 ? '' : S(r[c]);
   const rows = grid.slice(hi + 1).map(r => ({ ro_number: at(r, cNo), time: cT < 0 ? '' : tm(r[cT]), type: at(r, cType), category: at(r, cCat), age: at(r, cAge), school: at(r, cSch), title: at(r, cTit) }))
-    .filter(x => x.type && (x.title || x.ro_number));
+    .filter(x => x.type && !/^type$/i.test(x.type) && (x.title || x.ro_number));   // a repeated heading row is not a routine
+  // Two tables side by side (the 2025 "Printable Running Orders" sheets) put dancers' names under Type: refuse rather than guess.
+  const looksRight = rows.filter(x => /team|spot|solo|duet|trio|quartet|novice|experienced|sparks|flames/i.test(x.type)).length;
+  if (rows.length && looksRight < rows.length * 0.8) return { rows: [], odd: true };
   return { rows, numbered: rows.filter(x => x.ro_number).length };
 }
 function chooseSheet(list, room) {
@@ -1094,6 +1107,7 @@ async function readRO(input) {
   if (!window.XLSX) return toast('The Excel reader has not loaded. Check the internet connection and reload.');
   const wb = XLSX.read(await file.arrayBuffer()), room = $('#room').value;
   const found = wb.SheetNames.map(name => Object.assign({ name }, roSheet(wb.Sheets[name]) || { rows: [] })).filter(x => x.rows.length);
+  if (!found.length && wb.SheetNames.some(n => (roSheet(wb.Sheets[n]) || {}).odd)) return toast('This running order is laid out in a way the music tool cannot read safely (two tables side by side). Use Tim\'s plain text running order instead.');
   if (!found.length) return toast('No routines found. This does not look like Tim\'s plain text running order (it needs Type and Team/Performer(s) headings, with routines under them).');
   let pick = found[0];
   if (found.length > 1) {
@@ -1140,14 +1154,26 @@ function emails() {
 }
 async function preview(kind) {
   const r = await api('preview', { comp_id: A.comp, kind }); if (!r.ok) return toast(esc(r.error));
-  $('#pv').innerHTML = `<div class="card"><h3>${r.to.length} email${r.to.length === 1 ? '' : 's'}</h3>${r.warnings.map(w => `<div class="alertbox bad" role="alert">${esc(w)}</div>`).join('')}
-    <div style="overflow-x:auto"><table><thead><tr><th>School</th><th>Email</th><th>Routines</th><th>Missing</th></tr></thead><tbody>${r.to.map(x => `<tr><td>${esc(x.name)}${x.held ? ' <span class="chip warn">held</span>' : ''}</td><td>${x.email ? esc(x.email) : '<b style="color:var(--red)">NO EMAIL</b>'}</td><td>${x.routines}</td><td>${x.missing}</td></tr>`).join('')}</tbody></table></div>
+  A.pv = { kind, mode: r.mode, to: r.to };
+  const pick = kind !== 'ro_out';   // the "running order is out" email goes to everyone together
+  $('#pv').innerHTML = `<div class="card"><h3>${r.to.length} school${r.to.length === 1 ? '' : 's'}</h3>${r.warnings.map(w => `<div class="alertbox bad" role="alert">${esc(w)}</div>`).join('')}
+    ${pick && r.to.length ? `<p class="note">Only the ticked schools get it.${kind === 'request' ? ' Schools already sent the request show the date and start unticked.' : ''}</p><div class="pvb"><button class="btn small" onclick="pvTick(1)">Tick all</button><button class="btn small" onclick="pvTick(0)">Untick all</button></div>` : ''}
+    <div style="overflow-x:auto"><table><thead><tr>${pick ? '<th><span class="sr">Send</span></th>' : ''}<th>School</th><th>Email</th><th>Routines</th><th>Missing</th></tr></thead><tbody>${r.to.map((x, i) => `<tr>${pick ? `<td><input type="checkbox" class="pvck" data-i="${i}" aria-label="Send to ${esc(x.name)}" ${x.email && !(kind === 'request' && x.requested) ? 'checked' : ''} ${x.email ? '' : 'disabled'} onchange="pvCount()" style="width:22px;height:22px"></td>` : ''}<td>${esc(x.name)}${x.held ? ' <span class="chip warn">held</span>' : ''}${x.requested ? ` <span class="chip">sent ${esc(nd(x.requested))}</span>` : ''}</td><td>${x.email ? esc(x.email) : '<b style="color:var(--red)">NO EMAIL</b>'}</td><td>${x.routines}</td><td>${x.missing}</td></tr>`).join('')}</tbody></table></div>
     ${r.sample ? `<h3 style="margin-top:14px">What the first one says</h3><p><b>${esc(r.sample.subject)}</b></p><div class="preview">${r.sample.html}</div>` : ''}
-    <div class="row" style="margin-top:12px"><button class="btn primary" ${r.to.length && !(kind === 'ro_out' && r.warnings.length) ? '' : 'disabled'} onclick="send('${kind}', ${r.to.length})">Send ${r.to.length} now${r.mode === 'live' ? '' : ' (test)'}</button></div></div>`;
+    <div class="row" style="margin-top:12px"><button class="btn primary" id="pvSend" ${r.to.length && !(kind === 'ro_out' && r.warnings.length) ? '' : 'disabled'} onclick="send()">Send</button></div></div>`;
+  pvCount();
 }
-async function send(kind, n) {
-  if (!confirm(`Send ${n} email${n === 1 ? '' : 's'} now${A.ov.send_mode === 'live' ? ' TO SCHOOLS' : ' (test mode)'}?`)) return;
-  const r = await api('send', { comp_id: A.comp, kind }); if (!r.ok) return toast(esc(r.error));
+function pvPicked() { const p = A.pv; if (p.kind === 'ro_out') return p.to; return [...document.querySelectorAll('.pvck')].filter(c => c.checked).map(c => p.to[+c.dataset.i]); }
+function pvTick(on) { document.querySelectorAll('.pvck').forEach(c => { if (!c.disabled) c.checked = !!on; }); pvCount(); }
+function pvCount() {
+  const b = $('#pvSend'); if (!b || !A.pv) return; const n = pvPicked().length;
+  b.textContent = `Send ${n} now${A.pv.mode === 'live' ? '' : ' (test)'}`; if (A.pv.kind !== 'ro_out') b.disabled = !n;
+}
+async function send() {
+  const p = A.pv, list = pvPicked(), n = list.length; if (!n) return;
+  if (!confirm(`Send ${n} email${n === 1 ? '' : 's'} now${p.mode === 'live' ? ' TO SCHOOLS' : ' (test mode)'}?` + (p.kind !== 'ro_out' && n <= 8 ? '\n\n' + list.map(x => x.name).join('\n') : ''))) return;
+  const r = await api('send', Object.assign({ comp_id: A.comp, kind: p.kind }, p.kind === 'ro_out' ? {} : { school_ids: list.map(x => x.school_id) }));
+  if (!r.ok) return toast(esc(r.error));
   toast(`${r.sent} sent${r.failed.length ? '. <b>Not sent:</b> ' + esc(r.failed.join('; ')) : ''}`); refresh();
 }
 
@@ -1167,7 +1193,7 @@ function playList() { return A.ov.schools.flatMap(s => s.routines.map(r => Objec
 function playBox() {
   const rs = playList(), ok = rs.filter(r => r.play === 'yes').length, bad = rs.filter(r => r.play === 'no'), todo = rs.length - ok - bad.length;
   return `<div class="card"><h3>Check every track plays</h3><p class="note">This computer plays every track right through (it does not make a sound) and checks the length. Do it after the deadline and again after any late changes. A track that is replaced is checked again. Big competitions take a while: leave this page open.</p>
-    <p class="big"><b style="color:var(--green,#127a45)">${ok}</b> play &middot; <b style="color:var(--red)">${bad.length}</b> failed &middot; <b>${todo}</b> not checked yet</p>
+    <p class="big"><b style="color:var(--green,#127a45)">${ok}</b> play, <b style="color:var(--red)">${bad.length}</b> failed, <b>${todo}</b> not checked yet</p>
     ${bad.length ? `<div class="alertbox bad" role="alert"><b>These did not play properly. Ask the school for a new file (MP3 is safest):</b><ul>${bad.map(r => `<li>${r.ro_number ? esc(r.ro_number) + '. ' : ''}${esc(r.school)}: ${esc(r.title)}. ${esc(r.play_err)}</li>`).join('')}</ul></div>` : ''}
     <div class="row"><button class="btn gold" id="pcGo" onclick="playCheckAll(false)" ${todo ? '' : 'disabled'}>Check ${todo} not checked</button><button class="btn" onclick="playCheckAll(true)">Check them all again</button></div>
     <p class="note" id="pcs" aria-live="polite"></p></div>`;

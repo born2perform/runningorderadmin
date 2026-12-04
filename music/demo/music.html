@@ -120,6 +120,8 @@ td{border-bottom:1px solid var(--line);padding:7px 6px;vertical-align:top}
   .sum .ring{width:80px;height:80px}
 }
 @media (prefers-reduced-motion:reduce){.ring .fg,.bar i{transition:none}.tw{display:none}}
+@media (max-width:640px){.row.miss{flex-direction:column;align-items:stretch}.row.miss>div{flex:none!important}.row.miss .btn{justify-content:center}}
+@media (max-width:520px){.limits{grid-template-columns:1fr 1fr}.limits div:nth-child(3){grid-column:1/-1}}
 
 /* While a track is sending: a screen of its own, so nobody thinks it has frozen or that they can close the page */
 .sending{position:fixed;inset:0;z-index:60;background:rgba(12,8,96,.72);backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px);display:flex;align-items:center;justify-content:center;padding:16px}
@@ -1704,7 +1706,7 @@ function previewEmails(compId, kind) {
   if (!deadlineOf(comp)) warn.push(str(comp.music_deadline) ? 'The music deadline "' + str(comp.music_deadline) + '" cannot be read. Please type it like 15/01/2027.' : 'There is no music deadline on the Comps tab.');
   b.forEach(function (x) { if (!x.school.email) warn.push(x.school.name + ' has no email address, so it will not get this.'); });
   var sample = b[0] ? Mails[kind === 'ro_out' ? 'roOut' : kind](comp, b[0].school, b[0], b[0].link || { link_id: 'PREVIEW0000', nonce: 'x' }, 7) : null;
-  return { mode: sendMode(), to: b.map(function (x) { return { school_id: x.school.school_id, name: x.school.name, email: x.school.email || '', routines: x.routines.length, missing: x.missing.length, held: x.held }; }),
+  return { mode: sendMode(), to: b.map(function (x) { return { school_id: x.school.school_id, name: x.school.name, email: x.school.email || '', routines: x.routines.length, missing: x.missing.length, held: x.held, requested: /^live/.test(x.requested) ? isoTime(x.requested.replace(/^live\s*/, '')) : '' }; }),
     warnings: warn, sample: sample ? { subject: sample.subject, html: sample.html } : null };
 }
 
@@ -3152,7 +3154,7 @@ function render() {
 
 function card(r, multiRoom) {
   const id = r.routine_id, busy = S.busy[id], p = S.pending[id];
-  const meta = [KIND(r), r.category, r.age_group, r.ro_number && multiRoom && r.room ? r.room : ''].filter(Boolean).map(esc).join(' &middot; ');
+  const meta = [KIND(r), r.category, r.age_group, r.ro_number && multiRoom && r.room ? r.room : ''].filter(Boolean).map(esc).join(', ');
   const has = r.state !== 'missing' && r.state !== 'optional';
   let file = '';
   if (has && !busy) file = `<div class="file">${ic('note')} Track received${r.duration ? ', ' + Track.fmt(r.duration) : ''}${r.versions > 1 ? ' (replaced ' + (r.versions - 1) + 'x)' : ''}</div>`;
@@ -3204,7 +3206,7 @@ function overBox(r, p) {
 }
 
 function missingBlock() {
-  if (!S.open.missing) return `<div class="card" style="margin-top:20px"><div class="row"><div style="flex:1"><h3>Something missing?</h3><p class="note" style="margin:0">A routine not on this list, or something wrong with it? Tell us and we will check.</p></div><button class="btn" onclick="S.open.missing=1;render()">${ic('plus')} Something missing?</button></div></div>`;
+  if (!S.open.missing) return `<div class="card" style="margin-top:20px"><div class="row miss"><div style="flex:1 1 220px"><h3>Something missing?</h3><p class="note" style="margin:0">A routine not on this list, or something wrong with it? Tell us and we will check.</p></div><button class="btn" onclick="S.open.missing=1;render()">${ic('plus')} Something missing?</button></div></div>`;
   return `<div class="card" style="margin-top:20px"><h3>Something missing?</h3><p class="note">B2P will check this with your entry. You can upload the music straight away.</p>
     <label for="mk">Team or spotlight</label><select id="mk"><option value="team">Team</option><option value="spotlight">Spotlight</option></select>
     <label for="mt">Routine name (for a spotlight, the dancer's name)</label><input id="mt" maxlength="120" autocomplete="off">
