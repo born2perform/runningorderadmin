@@ -175,6 +175,8 @@ main{max-width:1180px}
 .pvh{margin:-6px 0 2px}.pvh .btn{padding-left:0}.pvc h3{margin:0 0 4px}.pvb{margin:0!important}.pvb .btn{padding-left:0}
 .pvl{list-style:none;margin:8px 0;padding:0}.pvl li{border-top:1px solid var(--line)}.pvl label{display:flex;gap:12px;align-items:flex-start;padding:10px 0;margin:0;color:var(--ink);font-size:15px;cursor:pointer}
 .pvl input{width:22px;height:22px;flex:none;margin-top:1px;accent-color:var(--navy)}
+.pvnl{margin:14px 0 4px;color:var(--ink);font-weight:600;font-size:14px}.pvnl span{color:var(--soft);font-weight:400}
+#pvNote{width:100%;font:inherit;font-size:15px;border:1.5px solid var(--line);border-radius:12px;padding:10px 12px;resize:vertical}
 .pvmail{margin:8px 0 0}.pvmail summary{cursor:pointer;font-weight:600;color:var(--navy);padding:8px 0}
 .pvsend{position:sticky;bottom:0;background:#fff;display:flex;align-items:center;gap:12px;padding:12px 0 4px;margin-top:8px;border-top:1px solid var(--line)}
 @media (max-width:640px){.ems>.btn.primary,.ems>.btn:not(.link){width:100%;justify-content:center}.pvsend{flex-direction:column;align-items:stretch;text-align:center}.pvsend .btn{justify-content:center}}
@@ -764,7 +766,7 @@ function route(req) {
       case 'staff.resolve': return resolveMismatch(who, str(req.mm_id), str(req.how), req);
       case 'staff.unlink': return unlinkRoutine(who, str(req.routine_id));
       case 'staff.preview': return previewEmails(str(req.comp_id), str(req.kind));
-      case 'staff.send': return sendBatch(who, str(req.comp_id), str(req.kind), req.school_ids);
+      case 'staff.send': return sendBatch(who, str(req.comp_id), str(req.kind), req.school_ids, req.note);
       case 'staff.hold': return holdChasers(who, str(req.comp_id), str(req.school_id), req.reason);
       case 'staff.export': return exportStart(who, str(req.comp_id), req.force_drive === true);
       case 'staff.exportStatus': return { status: compById(str(req.comp_id)).export_status };
@@ -1769,12 +1771,12 @@ function previewEmails(compId, kind) {
   if (!deadlineOf(comp)) warn.push(str(comp.music_deadline) ? 'The music deadline "' + str(comp.music_deadline) + '" cannot be read. Please type it like 15/01/2027.' : 'There is no music deadline on the Comps tab.');
   b.forEach(function (x) { if (!x.school.email) warn.push(x.school.name + ' has no email address, so it will not get this.'); });
   var sample = b[0] ? Mails[kind === 'ro_out' ? 'roOut' : kind](comp, b[0].school, b[0], b[0].link || { link_id: 'PREVIEW0000', nonce: 'x' }, 7) : null;
-  return { mode: sendMode(), to: b.map(function (x) { return { school_id: x.school.school_id, name: x.school.name, email: x.school.email || '', routines: x.routines.length, missing: x.missing.length, held: x.held, requested: /^live/.test(x.requested) ? isoTime(x.requested.replace(/^live\s*/, '')) : '' }; }),
+  return { mode: sendMode(), note_ok: true, to: b.map(function (x) { return { school_id: x.school.school_id, name: x.school.name, email: x.school.email || '', routines: x.routines.length, missing: x.missing.length, held: x.held, requested: /^live/.test(x.requested) ? isoTime(x.requested.replace(/^live\s*/, '')) : '' }; }),
     warnings: warn, sample: sample ? { subject: sample.subject, html: sample.html } : null };
 }
 
 /* Staff press Send. Nothing goes without that press (and SEND_MODE live). */
-function sendBatch(who, compId, kind, onlyIds) {
+function sendBatch(who, compId, kind, onlyIds, note) {
   if (['request', 'chaser', 'ro_out'].indexOf(kind) < 0) throw userError('Unknown email');
   var comp = compById(compId), dl = deadlineOf(comp);
   if (!dl) throw userError('Please put a music deadline that can be read (like 15/01/2027) on the Comps tab first. Nothing was sent.');
@@ -1784,6 +1786,7 @@ function sendBatch(who, compId, kind, onlyIds) {
     if (openMismatches(compId).length) throw userError('Tick every running order mismatch first, so schools get the right list.');
   }
   var b = batchFor(compId, kind), sent = 0, failed = [], mode = sendMode();
+  Mails.setNote(note);
   if (kind === 'chaser') b = b.filter(chaseable);
   if (Array.isArray(onlyIds) && onlyIds.length) b = b.filter(function (x) { return onlyIds.indexOf(x.school.school_id) >= 0; });
   b.forEach(function (x) {
@@ -1801,7 +1804,8 @@ function sendBatch(who, compId, kind, onlyIds) {
   if (kind === 'request' && mode === 'live' && sent && !comp.request_sent_at) p.request_sent_at = nowIso();
   if (kind === 'ro_out' && mode === 'live' && sent) p.ro_out_sent_at = nowIso();
   if (Object.keys(p).length) Db.update('Comps', function (c) { return c.comp_id === compId; }, p);
-  log(who, compId, '', '', 'emails sent (' + mode + ')', kind, '', sent + ' sent' + (failed.length ? ', ' + failed.length + ' failed' : ''));
+  Mails.setNote('');
+  log(who, compId, '', '', 'emails sent (' + mode + ')', kind, '', sent + ' sent' + (failed.length ? ', ' + failed.length + ' failed' : '') + (str(note).trim() ? ', with note: ' + str(note).trim().slice(0, 200) : ''));
   return { sent: sent, failed: failed, mode: mode };
 }
 
@@ -1934,11 +1938,14 @@ var Mails = (function () {
     html = wrap(html).split('\u0001SCHOOL\u0001').join(esc(school ? school.name : ''));
     return { subject: subject, html: html, text: text(html), detail: detail || '' };
   }
-  function hi(school) { return '<p>Hi ' + esc(firstName(school.contact_name) || 'there') + ',</p>'; }
+  function hi(school) { return '<p>Hi ' + esc(firstName(school.contact_name) || 'there') + ',</p>' + noteBlock(); }
+  /* Staff can add their own note to one send (e.g. "we are testing a new system"). It goes straight after Hi. */
+  var note = ''; function noteBlock() { return note ? '<div style="background:#fff4d6;border-radius:10px;padding:12px 14px;margin:0 0 14px">' + esc(note).replace(/\n/g, '<br>') + '</div>' : ''; }
   function compLine(comp) { return 'Born2Perform ' + esc(comp.name) + ' (' + niceDate(isoDate(comp.date)).replace(/^\w+ /, '') + ')'; }
   function deadline(comp) { return niceDate(isoDate(comp.music_deadline)); }
   function setMany(comp) { many = roomsOf(comp).length > 1; }
   return {
+    setNote: function (v) { note = str(v).slice(0, 1500).trim(); },
     request: function (comp, school, x, link) {
       setMany(comp);
       var opt = x.routines.filter(function (r) { return r.status === 'optional'; }), req = x.routines.filter(function (r) { return r.status !== 'optional'; });
@@ -3566,9 +3573,16 @@ async function preview(kind) {
     ${pick && r.to.length > 1 ? `<div class="pvb"><button class="btn small link" id="pvAll" onclick="pvTick()">Tick all</button></div>` : ''}
     <ul class="pvl">${r.to.map((x, i) => `<li><label>${pick ? `<input type="checkbox" class="pvck" data-i="${i}" ${x.email ? '' : 'disabled'} onchange="pvCount()">` : ''}
       <span><b>${esc(x.name)}</b>${x.requested && kind === 'request' ? ` <span class="chip">sent ${esc(nd(x.requested))}</span>` : ''}${x.held ? ' <span class="chip warn">reminders held</span>' : ''}<br><span class="note">${x.email ? esc(x.email) : '<b style="color:var(--red)">No email address</b>'}${kind === 'chaser' ? `, ${x.missing} missing` : ''}</span></span></label></li>`).join('') || '<li class="note">No schools to send this to.</li>'}</ul>
-    ${r.sample ? `<details class="pvmail"><summary>See the email</summary><p><b>${esc(r.sample.subject)}</b></p><div class="preview">${r.sample.html}</div></details>` : ''}
+    ${r.note_ok ? '' : '<!--'}<label for="pvNote" class="pvnl">Your own note at the top <span>(optional)</span></label><textarea id="pvNote" rows="3" maxlength="1500" placeholder="For example: We are trying out a new music system. If anything does not work, just reply to this email." oninput="pvNoteShow()"></textarea>${r.note_ok ? '' : '-->'}
+    ${r.sample ? `<details class="pvmail"><summary>See the email</summary><p><b>${esc(r.sample.subject)}</b></p><div class="preview" id="pvHtml">${r.sample.html}</div></details>` : ''}
     <div class="pvsend"><button class="btn primary" id="pvSend" onclick="send()">Send</button><span class="note">${r.mode === 'live' ? 'Goes to the schools' : 'Test mode: comes to you'}</span></div></div>`;
   const em = $('.emcard'); if (em) em.hidden = true; pvCount(); scrollTo({ top: $('#pvCard').getBoundingClientRect().top + scrollY - 12 });
+}
+function pvNoteShow() {
+  const el = $('#pvHtml'), v = $('#pvNote').value.trim(); if (!el) return;
+  const old = el.querySelector('.pvnote'); if (old) old.remove(); if (!v) return;
+  const d = document.createElement('div'); d.className = 'pvnote'; d.style.cssText = 'background:#fff4d6;border-radius:10px;padding:12px 14px;margin:0 0 14px'; d.innerText = v;
+  const hi = [...el.querySelectorAll('p')].find(p => /^Hi /.test(p.textContent)); if (hi) hi.after(d); else el.prepend(d);
 }
 function pvClose() { A.pv = null; $('#pv').innerHTML = ''; const em = $('.emcard'); if (em) em.hidden = false; }
 function pvPicked() { const p = A.pv; if (p.kind === 'ro_out') return p.to; return [...document.querySelectorAll('.pvck')].filter(c => c.checked).map(c => p.to[+c.dataset.i]); }
@@ -3580,8 +3594,9 @@ function pvCount() {
 }
 async function send() {
   const p = A.pv, list = pvPicked(), n = list.length; if (!n) return;
-  if (!confirm(`Send to ${n} school${n === 1 ? '' : 's'}${p.mode === 'live' ? '' : ' (test mode: it comes to you)'}?` + (n <= 8 ? '\n\n' + list.map(x => x.name).join('\n') : ''))) return;
-  const r = await api('send', Object.assign({ comp_id: A.comp, kind: p.kind }, p.kind === 'ro_out' ? {} : { school_ids: list.map(x => x.school_id) }));
+  if (!confirm(`Send to ${n} school${n === 1 ? '' : 's'}${p.mode === 'live' ? '' : ' (test mode: it comes to you)'}?` + (n <= 8 ? '\n\n' + list.map(x => x.name).join('\n') : '') + ((($('#pvNote') || {}).value || '').trim() ? '\n\nWith your note at the top.' : ''))) return;
+  const note = ($('#pvNote') || {}).value || '';
+  const r = await api('send', Object.assign({ comp_id: A.comp, kind: p.kind, note }, p.kind === 'ro_out' ? {} : { school_ids: list.map(x => x.school_id) }));
   if (!r.ok) return toast(esc(r.error));
   toast(`${r.sent} sent${r.failed.length ? '. <b>Not sent:</b> ' + esc(r.failed.join('; ')) : ''}`); A.pv = null; A.emSt = null; refresh();
 }

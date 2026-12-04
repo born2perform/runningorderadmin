@@ -701,7 +701,7 @@ function route(req) {
       case 'staff.resolve': return resolveMismatch(who, str(req.mm_id), str(req.how), req);
       case 'staff.unlink': return unlinkRoutine(who, str(req.routine_id));
       case 'staff.preview': return previewEmails(str(req.comp_id), str(req.kind));
-      case 'staff.send': return sendBatch(who, str(req.comp_id), str(req.kind), req.school_ids);
+      case 'staff.send': return sendBatch(who, str(req.comp_id), str(req.kind), req.school_ids, req.note);
       case 'staff.hold': return holdChasers(who, str(req.comp_id), str(req.school_id), req.reason);
       case 'staff.export': return exportStart(who, str(req.comp_id), req.force_drive === true);
       case 'staff.exportStatus': return { status: compById(str(req.comp_id)).export_status };
@@ -1706,12 +1706,12 @@ function previewEmails(compId, kind) {
   if (!deadlineOf(comp)) warn.push(str(comp.music_deadline) ? 'The music deadline "' + str(comp.music_deadline) + '" cannot be read. Please type it like 15/01/2027.' : 'There is no music deadline on the Comps tab.');
   b.forEach(function (x) { if (!x.school.email) warn.push(x.school.name + ' has no email address, so it will not get this.'); });
   var sample = b[0] ? Mails[kind === 'ro_out' ? 'roOut' : kind](comp, b[0].school, b[0], b[0].link || { link_id: 'PREVIEW0000', nonce: 'x' }, 7) : null;
-  return { mode: sendMode(), to: b.map(function (x) { return { school_id: x.school.school_id, name: x.school.name, email: x.school.email || '', routines: x.routines.length, missing: x.missing.length, held: x.held, requested: /^live/.test(x.requested) ? isoTime(x.requested.replace(/^live\s*/, '')) : '' }; }),
+  return { mode: sendMode(), note_ok: true, to: b.map(function (x) { return { school_id: x.school.school_id, name: x.school.name, email: x.school.email || '', routines: x.routines.length, missing: x.missing.length, held: x.held, requested: /^live/.test(x.requested) ? isoTime(x.requested.replace(/^live\s*/, '')) : '' }; }),
     warnings: warn, sample: sample ? { subject: sample.subject, html: sample.html } : null };
 }
 
 /* Staff press Send. Nothing goes without that press (and SEND_MODE live). */
-function sendBatch(who, compId, kind, onlyIds) {
+function sendBatch(who, compId, kind, onlyIds, note) {
   if (['request', 'chaser', 'ro_out'].indexOf(kind) < 0) throw userError('Unknown email');
   var comp = compById(compId), dl = deadlineOf(comp);
   if (!dl) throw userError('Please put a music deadline that can be read (like 15/01/2027) on the Comps tab first. Nothing was sent.');
@@ -1721,6 +1721,7 @@ function sendBatch(who, compId, kind, onlyIds) {
     if (openMismatches(compId).length) throw userError('Tick every running order mismatch first, so schools get the right list.');
   }
   var b = batchFor(compId, kind), sent = 0, failed = [], mode = sendMode();
+  Mails.setNote(note);
   if (kind === 'chaser') b = b.filter(chaseable);
   if (Array.isArray(onlyIds) && onlyIds.length) b = b.filter(function (x) { return onlyIds.indexOf(x.school.school_id) >= 0; });
   b.forEach(function (x) {
@@ -1738,7 +1739,8 @@ function sendBatch(who, compId, kind, onlyIds) {
   if (kind === 'request' && mode === 'live' && sent && !comp.request_sent_at) p.request_sent_at = nowIso();
   if (kind === 'ro_out' && mode === 'live' && sent) p.ro_out_sent_at = nowIso();
   if (Object.keys(p).length) Db.update('Comps', function (c) { return c.comp_id === compId; }, p);
-  log(who, compId, '', '', 'emails sent (' + mode + ')', kind, '', sent + ' sent' + (failed.length ? ', ' + failed.length + ' failed' : ''));
+  Mails.setNote('');
+  log(who, compId, '', '', 'emails sent (' + mode + ')', kind, '', sent + ' sent' + (failed.length ? ', ' + failed.length + ' failed' : '') + (str(note).trim() ? ', with note: ' + str(note).trim().slice(0, 200) : ''));
   return { sent: sent, failed: failed, mode: mode };
 }
 
@@ -1871,11 +1873,14 @@ var Mails = (function () {
     html = wrap(html).split('\u0001SCHOOL\u0001').join(esc(school ? school.name : ''));
     return { subject: subject, html: html, text: text(html), detail: detail || '' };
   }
-  function hi(school) { return '<p>Hi ' + esc(firstName(school.contact_name) || 'there') + ',</p>'; }
+  function hi(school) { return '<p>Hi ' + esc(firstName(school.contact_name) || 'there') + ',</p>' + noteBlock(); }
+  /* Staff can add their own note to one send (e.g. "we are testing a new system"). It goes straight after Hi. */
+  var note = ''; function noteBlock() { return note ? '<div style="background:#fff4d6;border-radius:10px;padding:12px 14px;margin:0 0 14px">' + esc(note).replace(/\n/g, '<br>') + '</div>' : ''; }
   function compLine(comp) { return 'Born2Perform ' + esc(comp.name) + ' (' + niceDate(isoDate(comp.date)).replace(/^\w+ /, '') + ')'; }
   function deadline(comp) { return niceDate(isoDate(comp.music_deadline)); }
   function setMany(comp) { many = roomsOf(comp).length > 1; }
   return {
+    setNote: function (v) { note = str(v).slice(0, 1500).trim(); },
     request: function (comp, school, x, link) {
       setMany(comp);
       var opt = x.routines.filter(function (r) { return r.status === 'optional'; }), req = x.routines.filter(function (r) { return r.status !== 'optional'; });

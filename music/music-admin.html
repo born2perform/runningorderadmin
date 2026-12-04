@@ -175,6 +175,8 @@ main{max-width:1180px}
 .pvh{margin:-6px 0 2px}.pvh .btn{padding-left:0}.pvc h3{margin:0 0 4px}.pvb{margin:0!important}.pvb .btn{padding-left:0}
 .pvl{list-style:none;margin:8px 0;padding:0}.pvl li{border-top:1px solid var(--line)}.pvl label{display:flex;gap:12px;align-items:flex-start;padding:10px 0;margin:0;color:var(--ink);font-size:15px;cursor:pointer}
 .pvl input{width:22px;height:22px;flex:none;margin-top:1px;accent-color:var(--navy)}
+.pvnl{margin:14px 0 4px;color:var(--ink);font-weight:600;font-size:14px}.pvnl span{color:var(--soft);font-weight:400}
+#pvNote{width:100%;font:inherit;font-size:15px;border:1.5px solid var(--line);border-radius:12px;padding:10px 12px;resize:vertical}
 .pvmail{margin:8px 0 0}.pvmail summary{cursor:pointer;font-weight:600;color:var(--navy);padding:8px 0}
 .pvsend{position:sticky;bottom:0;background:#fff;display:flex;align-items:center;gap:12px;padding:12px 0 4px;margin-top:8px;border-top:1px solid var(--line)}
 @media (max-width:640px){.ems>.btn.primary,.ems>.btn:not(.link){width:100%;justify-content:center}.pvsend{flex-direction:column;align-items:stretch;text-align:center}.pvsend .btn{justify-content:center}}
@@ -1199,9 +1201,16 @@ async function preview(kind) {
     ${pick && r.to.length > 1 ? `<div class="pvb"><button class="btn small link" id="pvAll" onclick="pvTick()">Tick all</button></div>` : ''}
     <ul class="pvl">${r.to.map((x, i) => `<li><label>${pick ? `<input type="checkbox" class="pvck" data-i="${i}" ${x.email ? '' : 'disabled'} onchange="pvCount()">` : ''}
       <span><b>${esc(x.name)}</b>${x.requested && kind === 'request' ? ` <span class="chip">sent ${esc(nd(x.requested))}</span>` : ''}${x.held ? ' <span class="chip warn">reminders held</span>' : ''}<br><span class="note">${x.email ? esc(x.email) : '<b style="color:var(--red)">No email address</b>'}${kind === 'chaser' ? `, ${x.missing} missing` : ''}</span></span></label></li>`).join('') || '<li class="note">No schools to send this to.</li>'}</ul>
-    ${r.sample ? `<details class="pvmail"><summary>See the email</summary><p><b>${esc(r.sample.subject)}</b></p><div class="preview">${r.sample.html}</div></details>` : ''}
+    ${r.note_ok ? '' : '<!--'}<label for="pvNote" class="pvnl">Your own note at the top <span>(optional)</span></label><textarea id="pvNote" rows="3" maxlength="1500" placeholder="For example: We are trying out a new music system. If anything does not work, just reply to this email." oninput="pvNoteShow()"></textarea>${r.note_ok ? '' : '-->'}
+    ${r.sample ? `<details class="pvmail"><summary>See the email</summary><p><b>${esc(r.sample.subject)}</b></p><div class="preview" id="pvHtml">${r.sample.html}</div></details>` : ''}
     <div class="pvsend"><button class="btn primary" id="pvSend" onclick="send()">Send</button><span class="note">${r.mode === 'live' ? 'Goes to the schools' : 'Test mode: comes to you'}</span></div></div>`;
   const em = $('.emcard'); if (em) em.hidden = true; pvCount(); scrollTo({ top: $('#pvCard').getBoundingClientRect().top + scrollY - 12 });
+}
+function pvNoteShow() {
+  const el = $('#pvHtml'), v = $('#pvNote').value.trim(); if (!el) return;
+  const old = el.querySelector('.pvnote'); if (old) old.remove(); if (!v) return;
+  const d = document.createElement('div'); d.className = 'pvnote'; d.style.cssText = 'background:#fff4d6;border-radius:10px;padding:12px 14px;margin:0 0 14px'; d.innerText = v;
+  const hi = [...el.querySelectorAll('p')].find(p => /^Hi /.test(p.textContent)); if (hi) hi.after(d); else el.prepend(d);
 }
 function pvClose() { A.pv = null; $('#pv').innerHTML = ''; const em = $('.emcard'); if (em) em.hidden = false; }
 function pvPicked() { const p = A.pv; if (p.kind === 'ro_out') return p.to; return [...document.querySelectorAll('.pvck')].filter(c => c.checked).map(c => p.to[+c.dataset.i]); }
@@ -1213,8 +1222,9 @@ function pvCount() {
 }
 async function send() {
   const p = A.pv, list = pvPicked(), n = list.length; if (!n) return;
-  if (!confirm(`Send to ${n} school${n === 1 ? '' : 's'}${p.mode === 'live' ? '' : ' (test mode: it comes to you)'}?` + (n <= 8 ? '\n\n' + list.map(x => x.name).join('\n') : ''))) return;
-  const r = await api('send', Object.assign({ comp_id: A.comp, kind: p.kind }, p.kind === 'ro_out' ? {} : { school_ids: list.map(x => x.school_id) }));
+  if (!confirm(`Send to ${n} school${n === 1 ? '' : 's'}${p.mode === 'live' ? '' : ' (test mode: it comes to you)'}?` + (n <= 8 ? '\n\n' + list.map(x => x.name).join('\n') : '') + ((($('#pvNote') || {}).value || '').trim() ? '\n\nWith your note at the top.' : ''))) return;
+  const note = ($('#pvNote') || {}).value || '';
+  const r = await api('send', Object.assign({ comp_id: A.comp, kind: p.kind, note }, p.kind === 'ro_out' ? {} : { school_ids: list.map(x => x.school_id) }));
   if (!r.ok) return toast(esc(r.error));
   toast(`${r.sent} sent${r.failed.length ? '. <b>Not sent:</b> ' + esc(r.failed.join('; ')) : ''}`); A.pv = null; A.emSt = null; refresh();
 }
