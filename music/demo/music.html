@@ -123,6 +123,9 @@ td{border-bottom:1px solid var(--line);padding:7px 6px;vertical-align:top}
 @media (max-width:640px){.row.miss{flex-direction:column;align-items:stretch}.row.miss>div{flex:none!important}.row.miss .btn{justify-content:center}}
 @media (max-width:520px){.limits{grid-template-columns:1fr 1fr}.limits div:nth-child(3){grid-column:1/-1}}
 .whyh{color:var(--red);font-weight:600;font-size:14px;margin:6px 0 0}
+a{overflow-wrap:anywhere}
+/* Text at 200% on a small phone (about 195 px wide): stack everything, nothing sideways (review 4 Dec 2026) */
+@media (max-width:300px){.sum{flex-direction:column;align-items:flex-start}.limits{grid-template-columns:1fr}.limits div:nth-child(3){grid-column:auto}.row.miss>*{min-width:0;flex:1 1 100%}.card{overflow-wrap:anywhere}.rlist>*{min-width:0}}
 
 /* While a track is sending: a screen of its own, so nobody thinks it has frozen or that they can close the page */
 .sending{position:fixed;inset:0;z-index:60;background:rgba(12,8,96,.72);backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px);display:flex;align-items:center;justify-content:center;padding:16px}
@@ -239,6 +242,21 @@ var Audio_ = (function () {
     2: { 1: [0, 32, 48, 56, 64, 80, 96, 112, 128, 144, 160, 176, 192, 224, 256], 2: [0, 8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 144, 160], 3: [0, 8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 144, 160] }
   };
   var SR = { 3: [44100, 48000, 32000], 2: [22050, 24000, 16000], 0: [11025, 12000, 8000] };
+  /* Walks MPEG frames from i through the bytes we have: does the bit rate change, how long are they, and did we reach the end of them. */
+  function frames(b, i) {
+    var first = -1, vbr = false, secs = 0, start = i;
+    while (i + 4 <= b.length) {
+      if (u8(b, i) !== 255 || (u8(b, i + 1) & 0xE0) !== 0xE0) return { vbr: vbr, secs: secs, all: false, bytes: i - start };
+      var h1 = u8(b, i + 1), h2 = u8(b, i + 2), ver = (h1 >> 3) & 3, layer = 4 - ((h1 >> 1) & 3), bri = h2 >> 4, sri = (h2 >> 2) & 3;
+      if (ver === 1 || layer === 4 || bri === 0 || bri === 15 || sri === 3) return { vbr: vbr, secs: secs, all: false, bytes: i - start };
+      var v = ver === 3 ? 1 : 2, kbps = BR[v][layer][bri], sr = SR[ver][sri], spf = layer === 1 ? 384 : (layer === 3 && v === 2 ? 576 : 1152);
+      var flen = layer === 1 ? Math.floor((12 * kbps * 1000 / sr + ((h2 >> 1) & 1)) * 4) : Math.floor(spf / 8 * kbps * 1000 / sr) + ((h2 >> 1) & 1);
+      if (first < 0) first = bri; else if (bri !== first) vbr = true;
+      if (flen < 4) break;
+      secs += spf / sr; i += flen;
+    }
+    return { vbr: vbr, secs: secs, all: true, bytes: i - start };
+  }
   function mp3(b, total) {
     var i = 0;
     if (str(b, 0, 3) === 'ID3') i = 10 + ((u8(b, 6) & 127) << 21 | (u8(b, 7) & 127) << 14 | (u8(b, 8) & 127) << 7 | (u8(b, 9) & 127)) + ((u8(b, 5) & 16) ? 10 : 0);
@@ -268,12 +286,23 @@ var Audio_ = (function () {
       // Constant bit rate: size of the audio over the bit rate. Check a second frame follows, so a stray 0xFF is not trusted.
       var flen = layer === 1 ? Math.floor((12 * kbps * 1000 / sr + ((h2 >> 1) & 1)) * 4) : Math.floor(spf / 8 * kbps * 1000 / sr) + ((h2 >> 1) & 1);
       if (i + flen + 1 < b.length && !(u8(b, i + flen) === 255 && (u8(b, i + flen + 1) & 0xE0) === 0xE0)) continue;
+      // Variable bit rate with no Xing/VBRI header: the first frame's rate says nothing about the rest (a quiet intro read 3:00 as 13:50).
+      // Walk the frames we have; if the rate changes, the length is unknown rather than wrong (review 4 Dec 2026).
+      var walk = frames(b, i);
+      if (walk.vbr) return walk.all && i + walk.bytes >= total - 4096 ? walk.secs : null;
       return (total - i) * 8 / (kbps * 1000);
     }
     return null;
   }
 
   function m4a(b, total) {
+    // a half-downloaded file: a top-level box (usually the audio, mdat) runs past the end of the file. Unknown, not a wrong length (review 4 Dec 2026)
+    for (var o = 0, n = 0; o + 8 <= b.length && n < 64; n++) {
+      var bs = be32(b, o); if (bs === 1 && o + 16 <= b.length) bs = be32(b, o + 8) * 4294967296 + be32(b, o + 12);
+      if (bs === 0) break; if (bs < 8) return null;
+      if (total && o + bs > total) return null;
+      o += bs;
+    }
     for (var i = 4; i + 24 < b.length; i++) {
       if (str(b, i, 4) !== 'mvhd') continue;
       var v = u8(b, i + 4);
@@ -305,7 +334,29 @@ var Audio_ = (function () {
     } catch (e) {}
     return '';
   }
-  return { duration: duration, sniff: sniff };
+  /* True when the file promises more audio than it holds: half-downloaded or cut off (review 4 Dec 2026). */
+  function cut(b, total, ext) {
+    try {
+      ext = String(ext || '').toLowerCase();
+      if (ext === 'm4a') {
+        for (var o = 0, n = 0; o + 8 <= b.length && n < 64; n++) {
+          var bs = be32(b, o); if (bs === 1 && o + 16 <= b.length) bs = be32(b, o + 8) * 4294967296 + be32(b, o + 12);
+          if (bs === 0 || bs < 8) return false;
+          if (o + bs > total) return true;
+          o += bs;
+        }
+      }
+      if (ext === 'wav' && str(b, 0, 4) === 'RIFF') {
+        for (var i = 12; i + 8 <= b.length;) {
+          var id = str(b, i, 4), size = le32(b, i + 4);
+          if (id === 'data') return size !== 0 && size !== 0xFFFFFFFF && i + 8 + size > total + 1;
+          i += 8 + size + (size % 2);
+        }
+      }
+    } catch (e) {}
+    return false;
+  }
+  return { duration: duration, sniff: sniff, cut: cut };
 })();
 if (typeof module !== 'undefined') module.exports = Audio_;
 </script>
@@ -628,7 +679,7 @@ var SHEETS = {
   Schools: ['school_id', 'name', 'ro_name', 'contact_name', 'email', 'cc_email', 'active', 'notes'],
   // One personal link per school per competition. Only a random part is kept here; the link itself is worked out with a
   // secret held in the script properties, so a copy of this sheet cannot be used to open a school's page.
-  Links: ['link_id', 'comp_id', 'school_id', 'nonce', 'created_at', 'revoked_at', 'last_opened_at', 'chasers', 'chasers_sent', 'complete_sent_at', 'request_sent_at'],
+  Links: ['link_id', 'comp_id', 'school_id', 'nonce', 'created_at', 'revoked_at', 'last_opened_at', 'chasers', 'chasers_sent', 'complete_sent_at', 'request_sent_at', 'last_sent_at'],
   Routines: ['routine_id', 'comp_id', 'school_id', 'kind', 'title', 'category', 'age_group', 'level', 'choice', 'status', 'approved',
     'source', 'ro_number', 'room', 'ro_title', 'ro_key', 'added_at', 'added_by', 'updated_at', 'notes',
     'file_id', 'file_name', 'ext', 'bytes', 'duration_secs', 'length_check', 'over_by', 'school_note', 'decision', 'decision_note', 'judging', 'decided_by', 'decided_at',
@@ -685,7 +736,7 @@ function route(req) {
     var who = staffFor(req.t);
     switch (a) {
       case 'staff.signOut': CacheService.getScriptCache().remove('staff:' + req.t); Db.update('Sessions', function (x) { return x.hash === tokHash(req.t); }, { expires_at: nowIso() }); return {};
-      case 'staff.comps': return { comps: Db.read('Comps').map(publicComp) };
+      case 'staff.comps': return { comps: Db.read('Comps').map(publicComp), problems: setupProblems() };
       case 'staff.overview': return overview(str(req.comp_id));
       case 'staff.addRoutine': return addRoutine(who, req);
       case 'staff.editRoutine': return editRoutine(who, str(req.routine_id), req.patch || {});
@@ -735,9 +786,17 @@ function withLock(fn) {
 
 /* ===================== Personal links ===================== */
 
+/* Made once by setup(). If it goes missing after links were sent, a new one would silently break every school's link,
+ * so that is refused and staff are emailed instead (review 4 Dec 2026). */
 function linkSecret() {
   var s = props().getProperty('LINK_SECRET');
-  if (!s) { s = (Utilities.getUuid() + Utilities.getUuid()).replace(/-/g, ''); props().setProperty('LINK_SECRET', s); }
+  if (s) return s;
+  if (Db.read('Links').length) {
+    var c = CacheService.getScriptCache();
+    if (!c.get('nosecret')) { c.put('nosecret', '1', 3600); try { sendMail('staff problem', null, null, Mails.staffText(null, 'School music links are not working', 'The LINK_SECRET script property is missing, so no school link can open. Put the old value back in Project Settings > Script properties (it is in the property history or your notes). Do not make a new one: that would break every link already sent.')); } catch (e) {} }
+    throw new Error('LINK_SECRET is missing from the script properties');
+  }
+  s = (Utilities.getUuid() + Utilities.getUuid()).replace(/-/g, ''); props().setProperty('LINK_SECRET', s);
   return s;
 }
 function signLink(linkId, nonce) {
@@ -799,8 +858,15 @@ function pageUrl(link) {
 function staffLink(who, compId, schoolId, reset) {
   return withLock(function () {
     if (reset) {
+      // The new link keeps what the old one knew: request sent, reminders sent, reminders held (review 4 Dec 2026)
+      var old = Db.read('Links').filter(function (r) { return r.comp_id === compId && r.school_id === schoolId && !r.revoked_at; })[0];
       Db.update('Links', function (r) { return r.comp_id === compId && r.school_id === schoolId && !r.revoked_at; }, { revoked_at: nowIso() });
       log(who, compId, schoolId, '', 'link reset', '', '', '');
+      if (old) {
+        var fresh = ensureLink(compId, schoolId), keep = {};
+        ['request_sent_at', 'chasers', 'chasers_sent', 'last_sent_at'].forEach(function (k) { if (str(old[k])) keep[k] = old[k]; });
+        if (Object.keys(keep).length) Db.update('Links', function (r) { return r.link_id === fresh.link_id; }, keep);
+      }
     }
     return { url: pageUrl(ensureLink(compId, schoolId)) };
   });
@@ -963,7 +1029,7 @@ function heldUpload(L, who, id) {
 function saveHeld(up) { CacheService.getScriptCache().put('up:' + up.upload_id, JSON.stringify(up), CFG.UPLOAD_TTL); }
 function doneAnswer(up) {
   var r = Db.read('Routines').filter(function (x) { return x.routine_id === up.routine_id; })[0];
-  return { offset: up.bytes, done: true, routine: up.routine || (r ? publicRoutine(r, up.by !== 'school') : null) };
+  return { offset: up.bytes, done: true, routine: up.routine || (r ? publicRoutine(r, up.by !== 'school') : null), same_as: up.same_as || '' };
 }
 
 function uploadStatus(L, who, req) {
@@ -1006,6 +1072,10 @@ function putChunk(L, who, req) {
         Db.update('Uploads', function (x) { return x.upload_id === up.upload_id; }, { status: 'refused: not audio', finished_at: nowIso() });
         throw userError('This does not look like a music file we can use. Please export it again as MP3, M4A or WAV.', 'type');
       }
+      if (Audio_.cut && Audio_.cut(data, up.bytes, kind)) {
+        Db.update('Uploads', function (x) { return x.upload_id === up.upload_id; }, { status: 'refused: cut short', finished_at: nowIso() });
+        throw userError('This file stops part way through (it may not have finished downloading). Please download or export it again, then choose it.', 'type');
+      }
       if (kind !== up.ext) up.real_ext = kind;
       up.file_secs = Audio_.duration(data, up.bytes, kind); up.sniffed = true;
     }
@@ -1031,6 +1101,12 @@ function finishUpload(up, fileId) {
         up.done = false; saveHeld(up);
         throw userError('This does not look like a music file we can use. Please export it again as MP3, M4A or WAV.', 'type');
       }
+      if (Audio_.cut && Audio_.cut(head, up.bytes, kind)) {
+        try { DriveApp.getFileById(fileId).setTrashed(true); } catch (e) {}
+        Db.update('Uploads', function (x) { return x.upload_id === up.upload_id; }, { status: 'refused: cut short', file_id: fileId, finished_at: nowIso() });
+        up.done = false; saveHeld(up);
+        throw userError('This file stops part way through (it may not have finished downloading). Please download or export it again, then choose it.', 'type');
+      }
       if (kind !== up.ext) up.real_ext = kind;
       up.file_secs = Audio_.duration(head, up.bytes, kind);
     }
@@ -1041,6 +1117,13 @@ function finishUpload(up, fileId) {
     var r = Db.read('Routines').filter(function (x) { return x.routine_id === up.routine_id; })[0];
     if ((row && row.status === 'done') || r.file_id === fileId) { up.done = true; saveHeld(up); return { answer: doneAnswer(up) }; }
     var comp = compById(up.comp_id), school = schoolById(up.school_id);
+    // B2P took the routine off the list while the school was sending it: the track is not kept, and the school is told why (review 4 Dec 2026)
+    if (up.by === 'school' && (r.status === 'withdrawn' || r.status === 'dropped' || r.approved === 'no')) {
+      try { DriveApp.getFileById(fileId).setTrashed(true); } catch (e) {}
+      Db.update('Uploads', function (x) { return x.upload_id === up.upload_id; }, { status: 'refused: routine withdrawn', file_id: fileId, finished_at: nowIso() });
+      up.done = false; saveHeld(up);
+      throw userError('B2P has just taken "' + r.title + '" off your list, so this track was not kept. If that is a mistake, please email ' + CFG.INFO + '.', 'reload');
+    }
     var ext = up.real_ext || up.ext;
     var secs = up.file_secs || up.page_secs || null;
     var lim = limits(comp), max = r.kind === 'team' ? lim.team : lim.spotlight;
@@ -1056,18 +1139,21 @@ function finishUpload(up, fileId) {
     Db.update('Uploads', function (x) { return x.upload_id === up.upload_id; }, { status: 'done', file_id: fileId, finished_at: t, file_secs: up.file_secs || '' });
     if (check !== 'ok') clearComplete(up.comp_id, up.school_id);
     Object.keys(patch).forEach(function (k) { r[k] = patch[k]; });
-    up.done = true; up.routine = publicRoutine(r, up.by !== 'school'); saveHeld(up);
-    return { r: r, comp: comp, school: school, check: check, oldId: oldId, oldName: oldName, name: name, secs: secs };
+    // the very same file already on another of this school's routines: probably the wrong track picked (review 4 Dec 2026)
+    var twin = Db.read('Routines').filter(function (x) { return x.comp_id === r.comp_id && x.school_id === r.school_id && x.routine_id !== r.routine_id && x.file_id && num(x.bytes, -1) === num(up.bytes, -2); })[0];
+    up.done = true; up.routine = publicRoutine(r, up.by !== 'school'); up.same_as = twin ? twin.title : ''; saveHeld(up);
+    return { twin: twin, r: r, comp: comp, school: school, check: check, oldId: oldId, oldName: oldName, name: name, secs: secs };
   });
   if (res.answer) return res.answer;
   var r = res.r;
   try { Store.rename(fileId, res.name); } catch (e) { log('system', r.comp_id, r.school_id, r.routine_id, 'could not name track', '', fileId, String(e.message)); }
   if (res.oldId) Store.retire(res.oldId, res.comp, res.oldName);
   log(up.by, up.comp_id, up.school_id, r.routine_id, res.oldId ? 'music replaced' : 'music uploaded', 'file_name', res.oldName || '', res.name + ' (' + fmtSecs(res.secs) + ')');
+  if (res.twin) log(up.by, up.comp_id, up.school_id, r.routine_id, 'same file as another routine', 'file_name', '', 'identical to the track for ' + res.twin.title);
   if (res.check === 'over') alertStaff('over', res.comp, res.school, [r], up.note);
   if (res.check === 'unknown') alertStaff('unknown', res.comp, res.school, [r], up.note);
   maybeComplete(res.comp, res.school);
-  return { offset: up.bytes, done: true, routine: up.routine };
+  return { offset: up.bytes, done: true, routine: up.routine, same_as: up.same_as || '' };
 }
 
 /* The page could not read the length, so the school was not asked why it is over: it can say why afterwards. */
@@ -1308,6 +1394,9 @@ function somethingMissing(L, req) {
     var kindNow = /spot|solo|duet|trio/i.test(str(req.kind)) ? 'spotlight' : 'team';
     var dup = open.filter(function (q) { return lightName(q.title) === lightName(title) && q.kind === kindNow; })[0];
     if (dup) { var dr = Db.read('Routines').filter(function (x) { return x.routine_id === dup.routine_id; })[0]; if (dr) return { r: dr, q: dup, dup: true }; }
+    // a routine already on their list: the school is telling us something about it, so no second card (review 4 Dec 2026)
+    var same = Db.read('Routines').filter(function (x) { return x.comp_id === L.comp.comp_id && x.school_id === L.school.school_id && x.approved !== 'no' && x.status !== 'withdrawn' && lightName(x.title) === lightName(title); })[0];
+    if (same) { log('school', L.comp.comp_id, L.school.school_id, same.routine_id, 'something wrong with a routine', '', '', title + (str(req.note) ? ' - ' + clip(req.note, CFG.NOTE_MAX) : '')); return { r: same, q: { note: 'About this routine, already on their list: ' + clip(req.note, CFG.NOTE_MAX) }, existing: true }; }
     var r = newRoutine(L.comp.comp_id, L.school.school_id, { kind: req.kind, title: title, category: req.category, age_group: req.age_group, approved: 'pending' }, 'school', 'school');
     var q = { req_id: 'Q' + randomCode(10), comp_id: L.comp.comp_id, school_id: L.school.school_id, routine_id: r.routine_id, kind: r.kind, title: title,
       category: r.category, age_group: r.age_group, note: clip(req.note, CFG.NOTE_MAX), created_at: nowIso(), status: 'pending' };
@@ -1316,7 +1405,7 @@ function somethingMissing(L, req) {
     return { r: r, q: q };
   });
   if (!out.dup) alertStaff('missing', L.comp, L.school, [out.r], out.q.note);
-  return { routine: publicRoutine(out.r, false) };
+  return { routine: publicRoutine(out.r, false), existing: !!out.existing || !!out.dup };
 }
 
 /* B2P answers a "Something missing?":
@@ -1415,14 +1504,16 @@ function importRoutines(who) {
     return { added: addR.length, schools_added: addS.length, rows: done, problems: problems };
   });
 }
-function normName(s) { return str(s).toLowerCase().replace(/&/g, ' and ').replace(/[^a-z0-9]+/g, ' ').replace(/\b(the|of|school|dance|dancing|academy|studio|studios|stage|arts|performing)\b/g, ' ').replace(/\s+/g, ' ').trim() || str(s).toLowerCase(); }
+function normName(s) { return str(s).toLowerCase().replace(/&/g, ' and ').replace(/[^a-z0-9]+/g, ' ').replace(/\b([a-z]) (?=[a-z]\b)/g, '$1').replace(/\b(the|of|school|dance|dancing|academy|studio|studios|stage|arts|performing|company|co|ltd|limited)\b/g, ' ').replace(/\s+/g, ' ').trim() || str(s).toLowerCase(); }
 /* Names as typed, give or take capitals, punctuation and "&" / "and". */
 /* Age groups as words: "2 - Junior (11 & Under)" and Tim's "3-Junior (11 & Under)" are the same group. */
 /* Tim's types: Spotlight, Spotlight Solo/Duet/Trio, and in a studio sheet just Solo, Duet or Trio. */
 var SPOT_RE = /spot|\bsolo|\bduet|\btrio/i;
+/* Sparks or Flames (Novice / Experienced), from Tim's type column or the routine's level; '' if not said. */
+function levelOf(t) { t = str(t); return /spark|novice/i.test(t) ? 'sparks' : /flame|experienced/i.test(t) ? 'flames' : ''; }
 function roKind(t) { return SPOT_RE.test(str(t)) ? 'spotlight' : 'team'; }
 function ageKey(s) { return lightName(str(s).replace(/^\s*\d+\s*-\s*/, '')); }
-function lightName(s) { return str(s).toLowerCase().replace(/&/g, ' and ').replace(/[^a-z0-9]+/g, ' ').replace(/^the /, '').replace(/\s+/g, ' ').trim(); }
+function lightName(s) { return str(s).toLowerCase().replace(/\b([a-z])\.(?=[a-z]\b)/g, '$1').replace(/&/g, ' and ').replace(/[^a-z0-9]+/g, ' ').replace(/^the /, '').replace(/\s+/g, ' ').trim(); }
 /* The school with this name (or one of its ro_name spellings, separated by ;). null if none, or if more than one fits.
  * loose: also try the looser match (ignoring words like Dance, Academy), but only if exactly one school fits that. */
 function findSchool(schools, name, loose) {
@@ -1485,19 +1576,31 @@ function crossCheck(who, compId, roChanged) {
     var waiting = roomsWaiting(comp), allIn = !waiting.length;
     var used = {}, found = [], t = nowIso(), patches = {}, logs = [];
     var live = routines.filter(function (r) { return r.status !== 'withdrawn' && r.approved !== 'no'; });
+    var gone = routines.filter(function (r) { return r.status === 'withdrawn' && r.approved !== 'no'; });
     var schoolCache = {};
     function schoolOf(name) { var k = lightName(name); if (!(k in schoolCache)) schoolCache[k] = findSchool(schools, name, true); return schoolCache[k]; }
     // manual links first, so an automatic match cannot take a routine someone linked by hand
     var order = ro.map(function (x, i) { return i; });
-    var keyOf = function (x) { var kind = roKind(x.type); return normName(x.school) + '|' + normName(x.title) + '|' + kind + '|' + lightName(x.age); };
+    // a row's key: school, title, kind, age group and, when Tim says it, Sparks or Flames (review 4 Dec 2026: same-named teams swapped music)
+    var keyOf = function (x) { var kind = roKind(x.type), lv = levelOf(x.type); return normName(x.school) + '|' + normName(x.title) + '|' + kind + '|' + lightName(x.age) + (lv ? '|' + lv : ''); };
     var linked = {}; live.forEach(function (r) { if (r.ro_key) linked[r.ro_key] = (linked[r.ro_key] || []).concat([r]); });
+    var present = {}; ro.forEach(function (x) { present[keyOf(x)] = true; present[keyOf(x) + '#' + x.ro_number] = true; });
+    // a hand match whose row has gone (Tim fixed the spelling or moved the age group) falls back to matching by name
+    var handOn = function (r) { return r.ro_key && present[r.ro_key]; };
     order.sort(function (i, j) { return (linked[keyOf(ro[j])] ? 1 : 0) - (linked[keyOf(ro[i])] ? 1 : 0) || i - j; });
     order.forEach(function (i) {
       var x = ro[i], s = schoolOf(x.school), kind = roKind(x.type), key = keyOf(x);
       var mine = s ? live.filter(function (r) { return r.school_id === s.school_id && r.kind === kind && !used[r.routine_id]; }) : [];
-      var hit = mine.filter(function (r) { return r.ro_key === key; })[0], why = '';
+      // a hand match is honoured whatever the school spelling or kind (staff chose it), review 4 Dec 2026
+      // a hand match to one of two identical rows carries the row number (#9), so the other row cannot take it
+      var hit = live.filter(function (r) { return r.ro_key === key + '#' + x.ro_number && !used[r.routine_id]; })[0] || live.filter(function (r) { return r.ro_key === key && !used[r.routine_id]; })[0], why = '', lv = levelOf(x.type);
+      if (!hit) {   // Tim moved a hand-matched row to another age group: same school, title and kind, and only one such
+        var head3 = function (k) { return str(k).split('|').slice(0, 3).join('|'); };
+        var moved = live.filter(function (r) { return r.ro_key && !present[r.ro_key] && !used[r.routine_id] && head3(r.ro_key) === head3(key); });
+        if (moved.length === 1 && ro.filter(function (y) { return head3(keyOf(y)) === head3(key); }).length === 1) hit = moved[0];
+      }
       if (!hit) {
-        var same = mine.filter(function (r) { return normName(r.title) === normName(x.title) && !r.ro_key; });
+        var same = mine.filter(function (r) { return normName(r.title) === normName(x.title) && !handOn(r) && (!lv || !levelOf(r.level) || levelOf(r.level) === lv); });
         if (same.length > 1) {
           var fit = same.filter(function (r) { return (!r.age_group || ageKey(r.age_group) === ageKey(x.age)) && (!r.category || lightName(r.category) === lightName(x.category)); });
           if (fit.length === 1) hit = fit[0];
@@ -1506,7 +1609,10 @@ function crossCheck(who, compId, roChanged) {
       }
       if (hit) { used[hit.routine_id] = true; x.routine_id = hit.routine_id; x.match = 'yes'; return; }
       var best = null, bestScore = 0;
-      (s ? mine : live.filter(function (r) { return r.kind === kind && !used[r.routine_id]; })).forEach(function (r) {
+      // a withdrawn routine with this exact name is offered first: Tim may have put it back (review 4 Dec 2026)
+      var back = s ? gone.filter(function (r) { return r.school_id === s.school_id && r.kind === kind && normName(r.title) === normName(x.title); })[0] : null;
+      if (back) { best = back; bestScore = 1; why += 'This routine was withdrawn. If Tim has put it back, press Same routine to bring it back with its music. '; }
+      else (s ? mine : live.filter(function (r) { return r.kind === kind && !used[r.routine_id]; })).forEach(function (r) {
         var sc = similar(r.title, x.title) * (s ? 1 : 0.9 * similar(nameOfSchool(schools, r.school_id), x.school));
         if (sc > bestScore) { bestScore = sc; best = r; }
       });
@@ -1541,8 +1647,12 @@ function crossCheck(who, compId, roChanged) {
     if (Object.keys(patches).length) Db.updateMany('Routines', 'routine_id', patches);
     if (logs.length) Db.append('Log', logs);
     // Keep ticks on mismatches that are still the same. A tick on "not in the running order" is asked again when Tim's file changes.
+    var taken = {};
     var rows = found.map(function (m) {
-      var was = old.filter(function (o) { return o.key === m.key; })[0];
+      // one old mismatch per new one, same number first, so ticking one of two lookalike rows does not tick both (review 4 Dec 2026)
+      var cands = old.filter(function (o) { return o.key === m.key && !taken[o.mm_id]; });
+      var was = cands.filter(function (o) { return !m.ro_number || str(o.ro_number) === str(m.ro_number); })[0] || cands[0];
+      if (was) taken[was.mm_id] = true;
       m.mm_id = was ? was.mm_id : 'M' + randomCode(8); m.comp_id = compId; m.found_at = was ? was.found_at : t;
       var keep = was && isTrue(was.resolved, false) && was.how !== 'link' && !(roChanged && m.kind === 'in_music_not_ro');
       if (keep) { m.resolved = 'yes'; m.how = was.how; m.resolved_by = was.resolved_by; m.resolved_at = was.resolved_at; m.note = was.note; }
@@ -1584,15 +1694,20 @@ function resolveMismatch(who, mmId, how, req) {
   if (how === 'link') {
     var rid = str(req.routine_id) || m.suggest_id, r = Db.read('Routines').filter(function (x) { return x.routine_id === rid && x.comp_id === compId; })[0];
     if (!r || m.kind !== 'in_ro_not_music') throw userError('Choose the routine on the music list that this is.');
-    var kind = SPOT_RE.test(str(m.detail)) ? 'spotlight' : r.kind;
     var rox = Db.read('RunningOrder').filter(function (y) { return y.comp_id === compId && y.room === m.room && y.ro_number === m.ro_number; })[0] || {};
-    withLock(function () { Db.update('Routines', function (x) { return x.routine_id === rid; }, { ro_key: normName(m.school) + '|' + normName(m.title) + '|' + kind + '|' + lightName(rox.age), updated_at: nowIso() }); });
+    var kind = rox.type ? roKind(rox.type) : SPOT_RE.test(str(m.detail)) ? 'spotlight' : r.kind, lv = levelOf(rox.type);
+    var key = normName(m.school) + '|' + normName(m.title) + '|' + kind + '|' + lightName(rox.age) + (lv ? '|' + lv : '');
+    var twins = Db.read('RunningOrder').filter(function (y) { return y.comp_id === compId && normName(y.school) === normName(m.school) && normName(y.title) === normName(m.title) && roKind(y.type) === kind && lightName(y.age) === lightName(rox.age) && levelOf(y.type) === lv; }).length;
+    var p = { ro_key: key + (twins > 1 ? '#' + m.ro_number : ''), updated_at: nowIso() };
+    if (r.status === 'withdrawn') p.status = 'required';   // Tim put it back: it returns with its music
+    withLock(function () { Db.update('Routines', function (x) { return x.routine_id === rid; }, p); });
     log(who, compId, r.school_id, rid, 'matched to running order', 'ro_key', '', m.room + ' ' + m.ro_number + ' ' + m.title);
+    if (p.status) log(who, compId, r.school_id, rid, 'routine back in', 'status', 'withdrawn', 'required');
     return crossCheck(who, compId);
   }
   if (how === 'add') {
     if (m.kind !== 'in_ro_not_music') throw userError('Only a running order row can be added.');
-    var schools = Db.read('Schools'), s = findSchool(schools, m.school) || schoolById(str(req.school_id));
+    var schools = Db.read('Schools'), s = schoolById(str(req.school_id)) || findSchool(schools, m.school, true) || (m.suggest_id ? schoolById(str((Db.read('Routines').filter(function (y) { return y.routine_id === m.suggest_id; })[0] || {}).school_id)) : null);
     if (!s) throw userError('Choose which school this is.');
     var x = Db.read('RunningOrder').filter(function (y) { return y.comp_id === compId && y.room === m.room && y.ro_number === m.ro_number; })[0] || {};
     addRoutine(who, { comp_id: compId, school_id: s.school_id, kind: roKind(x.type || m.detail), title: m.title, category: x.category, age_group: x.age });
@@ -1624,7 +1739,7 @@ function sendMode() { return props().getProperty('SEND_MODE') === 'live' ? 'live
 function sendMail(kind, comp, school, m) {
   var mode = sendMode(), p = props();
   var alias = p.getProperty('FROM_ALIAS') || CFG.INFO;
-  var to = m.to || (school ? [school.email, school.cc_email].filter(String).join(',') : '');
+  var to = m.to || (school ? addrs(school).join(',') : '');
   if (!to) { log('system', comp ? comp.comp_id : '', school ? school.school_id : '', '', 'email not sent: no address', kind, '', ''); return false; }
   var subject = clip(m.subject, 250), html = m.html, text = m.text;
   if (mode !== 'live') {
@@ -1642,6 +1757,8 @@ function sendMail(kind, comp, school, m) {
   Db.append('Emails', [{ time: nowIso(), comp_id: comp ? comp.comp_id : '', school_id: school ? school.school_id : '', kind: kind, to: to, subject: subject, detail: m.detail || '', mode: mode }]);
   return true;
 }
+/* A school's addresses: email and cc_email, either may hold several split by , or ; */
+function addrs(school) { return [school.email, school.cc_email].map(str).join(',').split(/[,;]/).map(function (a) { return a.trim(); }).filter(String); }
 function staffTo() { return props().getProperty('STAFF_EMAIL') || CFG.INFO; }
 
 /* At most three alerts per routine and kind an hour, so a link cannot flood B2P's inbox. */
@@ -1706,9 +1823,15 @@ function previewEmails(compId, kind) {
     var open = openMismatches(compId).length; if (open) warn.push(open + ' running order mismatch' + (open > 1 ? 'es are' : ' is') + ' not ticked yet.');
   }
   if (!deadlineOf(comp)) warn.push(str(comp.music_deadline) ? 'The music deadline "' + str(comp.music_deadline) + '" cannot be read. Please type it like 15/01/2027.' : 'There is no music deadline on the Comps tab.');
-  b.forEach(function (x) { if (!x.school.email) warn.push(x.school.name + ' has no email address, so it will not get this.'); });
-  var sample = b[0] ? Mails[kind === 'ro_out' ? 'roOut' : kind](comp, b[0].school, b[0], b[0].link || { link_id: 'PREVIEW0000', nonce: 'x' }, 7) : null;
-  return { mode: sendMode(), note_ok: true, to: b.map(function (x) { return { school_id: x.school.school_id, name: x.school.name, email: x.school.email || '', routines: x.routines.length, missing: x.missing.length, held: x.held, requested: /^live/.test(x.requested) ? isoTime(x.requested.replace(/^live\s*/, '')) : '' }; }),
+  var dl = deadlineOf(comp), left = dl ? daysBetween(todayISO(), dl) : 7;
+  if (dl && left < 0 && kind !== 'ro_out') warn.push('The music deadline (' + niceDate(dl) + ') has already passed. Check it on the Comps tab before sending.');
+  b.forEach(function (x) {
+    var to = addrs(x.school);
+    if (!to.length) warn.push(x.school.name + ' has no email address, so it will not get this.');
+    to.filter(function (a) { return !/^[^@\s,;]+@[^@\s,;]+\.[^@\s,;]+$/.test(a); }).forEach(function (a) { warn.push(x.school.name + ': "' + a + '" does not look like an email address.'); });
+  });
+  var sample = b[0] ? Mails[kind === 'ro_out' ? 'roOut' : kind](comp, b[0].school, b[0], b[0].link || { link_id: 'PREVIEW0000', nonce: 'x' }, left) : null;
+  return { mode: sendMode(), note_ok: true, to: b.map(function (x) { return { school_id: x.school.school_id, name: x.school.name, email: addrs(x.school).join(', '), routines: x.routines.length, missing: x.missing.length, held: x.held, requested: /^live/.test(x.requested) ? isoTime(x.requested.replace(/^live\s*/, '')) : '', test_sent: /^test/.test(x.requested) ? isoTime(x.requested.replace(/^test\s*/, '')) : '' }; }),
     warnings: warn, sample: sample ? { subject: sample.subject, html: sample.html } : null };
 }
 
@@ -1725,15 +1848,30 @@ function sendBatch(who, compId, kind, onlyIds, note) {
   var b = batchFor(compId, kind), sent = 0, failed = [], mode = sendMode();
   Mails.setNote(note);
   if (kind === 'chaser') b = b.filter(chaseable);
-  if (Array.isArray(onlyIds) && onlyIds.length) b = b.filter(function (x) { return onlyIds.indexOf(x.school.school_id) >= 0; });
+  // The page always sends the ticked schools. An empty list sends to nobody (review 4 Dec 2026: [] used to mean everyone).
+  if (typeof onlyIds === 'string') onlyIds = onlyIds ? [onlyIds] : [];
+  if (onlyIds !== undefined && onlyIds !== null) { var only = Array.isArray(onlyIds) ? onlyIds.map(String) : []; b = b.filter(function (x) { return only.indexOf(x.school.school_id) >= 0; }); }
+  var already = [], days = daysBetween(todayISO(), dl);
   b.forEach(function (x) {
     try {
       var link = ensureLink(compId, x.school.school_id);
-      var m = Mails[kind === 'ro_out' ? 'roOut' : kind](comp, x.school, x, link, Math.max(0, daysBetween(todayISO(), dl)));
+      // Two staff (or a double press) sending the same email to the same school within 30 minutes: the second is skipped and said (review 4 Dec 2026).
+      var mine = withLock(function () {
+        var c = CacheService.getScriptCache(), k = 'sending:' + sendMode() + ':' + compId + ':' + kind + ':' + x.school.school_id;
+        var l = Db.read('Links').filter(function (y) { return y.link_id === link.link_id; })[0] || link;
+        var last = kind === 'request' ? str(l.request_sent_at).replace(/^(live|test)\s*/, '') : kind === 'chaser' ? str(l.last_sent_at) : '';
+        var sameMode = kind !== 'request' || str(l.request_sent_at).indexOf(sendMode()) === 0;
+        if (c.get(k) || (last && sameMode && nowDate().getTime() - Date.parse(last) < 30 * 60000)) return false;
+        c.put(k, '1', 600); return true;
+      });
+      if (!mine) { already.push(x.school.name); return; }
+      var m = Mails[kind === 'ro_out' ? 'roOut' : kind](comp, x.school, x, link, days);
+      var used = sendMode();   // the mode this email really went in (it can be switched while a batch runs)
       if (sendMail(kind, comp, x.school, m)) {
-        sent++;
-        if (kind === 'request' && !/^live/.test(str(link.request_sent_at)))
-          Db.update('Links', function (l) { return l.link_id === link.link_id; }, { request_sent_at: mode + ' ' + nowIso() });
+        sent++; mode = used;
+        var p1 = kind !== 'ro_out' ? { last_sent_at: nowIso() } : {};
+        if (kind === 'request' && !/^live/.test(str(link.request_sent_at))) p1.request_sent_at = used + ' ' + nowIso();
+        if (Object.keys(p1).length) Db.update('Links', function (l) { return l.link_id === link.link_id; }, p1);
       } else failed.push(x.school.name + ' (no email address)');
     } catch (e) { failed.push(x.school.name + ': ' + (e.userMessage || e.message)); }
   });
@@ -1742,8 +1880,8 @@ function sendBatch(who, compId, kind, onlyIds, note) {
   if (kind === 'ro_out' && mode === 'live' && sent) p.ro_out_sent_at = nowIso();
   if (Object.keys(p).length) Db.update('Comps', function (c) { return c.comp_id === compId; }, p);
   Mails.setNote('');
-  log(who, compId, '', '', 'emails sent (' + mode + ')', kind, '', sent + ' sent' + (failed.length ? ', ' + failed.length + ' failed' : '') + (str(note).trim() ? ', with note: ' + str(note).trim().slice(0, 200) : ''));
-  return { sent: sent, failed: failed, mode: mode };
+  log(who, compId, '', '', 'emails sent (' + mode + ')', kind, '', sent + ' sent' + (failed.length ? ', ' + failed.length + ' failed' : '') + (already.length ? ', ' + already.length + ' skipped (sent in the last 30 minutes)' : '') + (str(note).trim() ? ', with note: ' + str(note).trim().slice(0, 200) : ''));
+  return { sent: sent, failed: failed, mode: mode, already: already };
 }
 
 function holdChasers(who, compId, schoolId, reason) {
@@ -1785,8 +1923,15 @@ function dailyMusic() {
         if (sent.indexOf(tag) >= 0) return;
         try {
           var link = ensureLink(comp.comp_id, x.school.school_id);
-          if (sendMail('chaser', comp, x.school, Mails.chaser(comp, x.school, x, link, d)))
+          // Not a round the school was asked after (late request), and never within 20 hours of the request or another reminder (review 4 Dec 2026).
+          var asked = str(link.request_sent_at).replace(/^(live|test)\s*/, ''), last = Math.max(Date.parse(asked) || 0, Date.parse(str(link.last_sent_at)) || 0);
+          var roundDay = isoDate(new Date(Date.parse(dl + 'T12:00:00Z') - round * 864e5));
+          if ((asked && roundDay < todayIn(asked)) || (last && nowDate().getTime() - last < 20 * 36e5)) {
             Db.update('Links', function (l) { return l.link_id === link.link_id; }, { chasers_sent: sent.concat([tag]).join(',') });
+            return;
+          }
+          if (sendMail('chaser', comp, x.school, Mails.chaser(comp, x.school, x, link, d)))
+            Db.update('Links', function (l) { return l.link_id === link.link_id; }, { chasers_sent: sent.concat([tag]).join(','), last_sent_at: nowIso() });
         } catch (e) { log('system', comp.comp_id, x.school.school_id, '', 'chaser failed', '', '', String(e.userMessage || e.message)); }
       });
     }
@@ -1837,6 +1982,7 @@ function healthCheck() {
   p.setProperty('HEALTH_SENT', today);
 }
 function daysBetween(a, b) { return Math.round((Date.parse(b + 'T12:00:00Z') - Date.parse(a + 'T12:00:00Z')) / 864e5); }
+function todayIn(iso) { return Utilities.formatDate(new Date(Date.parse(iso)), 'Europe/London', 'yyyy-MM-dd'); }
 function todayISO() { return Utilities.formatDate(nowDate(), 'Europe/London', 'yyyy-MM-dd'); }
 var DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 var MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
@@ -1882,7 +2028,7 @@ var Mails = (function () {
   function deadline(comp) { return niceDate(isoDate(comp.music_deadline)); }
   function setMany(comp) { many = roomsOf(comp).length > 1; }
   return {
-    setNote: function (v) { note = str(v).slice(0, 1500).trim(); },
+    setNote: function (v) { note = Array.from(str(v)).slice(0, 1500).join('').trim(); },   // whole characters, so an emoji is never cut in half
     request: function (comp, school, x, link) {
       setMany(comp);
       var opt = x.routines.filter(function (r) { return r.status === 'optional'; }), req = x.routines.filter(function (r) { return r.status !== 'optional'; });
@@ -1898,9 +2044,9 @@ var Mails = (function () {
     },
     chaser: function (comp, school, x, link, d) {
       setMany(comp);
-      var when = d === 0 ? 'today' : d === 1 ? 'tomorrow' : 'in ' + d + ' days';
-      return finish((d <= 1 ? 'LAST CALL: ' : 'Reminder: ') + x.missing.length + ' music track' + (x.missing.length > 1 ? 's' : '') + ' still needed for ' + comp.name,
-        hi(school) + '<p>The music deadline for ' + compLine(comp) + ' is <b>' + when + ' (' + deadline(comp) + ')</b>.</p>' +
+      var when = d < 0 ? 'was' : d === 0 ? 'today' : d === 1 ? 'tomorrow' : 'in ' + d + ' days';
+      return finish((d < 0 ? 'Overdue: ' : d <= 1 ? 'LAST CALL: ' : 'Reminder: ') + x.missing.length + ' music track' + (x.missing.length > 1 ? 's' : '') + ' still needed for ' + comp.name,
+        hi(school) + (d < 0 ? '<p>The music deadline for ' + compLine(comp) + ' was <b>' + deadline(comp) + '</b>. Please upload your music as soon as you can.</p>' : '<p>The music deadline for ' + compLine(comp) + ' is <b>' + when + ' (' + deadline(comp) + ')</b>.</p>') +
         '<p>We still need music for:</p>' + list(x.missing, true) + button(pageUrl(link), 'Upload your music') +
         (x.routines.some(function (r) { return isNeeded(r) && musicState(r) === 'done'; }) ? '<p>Everything else is in. Thank you!</p>' : '') + limitsBlock(comp), school, x.missing.map(function (r) { return r.title; }).join('; '));
     },
@@ -2024,7 +2170,9 @@ function exportContinue() {
   var jobs = Db.read('Comps').filter(function (c) { return props().getProperty('EXPORT_' + c.comp_id); });
   if (!jobs.length) return;
   ensureExportTrigger();
-  jobs.forEach(function (c) { try { exportRun(c.comp_id, CFG.EXPORT_SECONDS); } catch (e) { log('system', c.comp_id, '', '', 'export run failed', '', '', String(e.message)); } });
+  // one time budget shared by every competition in this run, so two exports never pass Apps Script's 6 minutes (review 4 Dec 2026)
+  var t0 = Date.now();
+  jobs.forEach(function (c) { var left = CFG.EXPORT_SECONDS - (Date.now() - t0) / 1000; if (left < 30) return; try { exportRun(c.comp_id, left); } catch (e) { log('system', c.comp_id, '', '', 'export run failed', '', '', String(e.message)); } });
   if (!Db.read('Comps').some(function (c) { return props().getProperty('EXPORT_' + c.comp_id); })) dropExportTriggers();
 }
 /* One run at a time per competition: a run marks itself with a heartbeat; a mark older than 7 minutes is from a run that died. */
@@ -2096,6 +2244,10 @@ function exportRun(compId, budget) {
           p.exported_path = path; p.exported_file_id = r.file_id;
         } catch (e) {
           var em = String(e.userMessage || e.message);
+          // a replacement that failed must not leave the OLD track playing under this number: it goes to _Removed and staff are told
+          if (r.exported_path && r.exported_file_id && r.exported_file_id !== r.file_id) {
+            try { Dbx.move(r.exported_path, exportRoot(comp) + '/_Removed/OLD ' + r.exported_path.split('/').pop(), true); p.exported_path = ''; p.exported_file_id = ''; em += ' (the old version was taken out, so the music team do not play it)'; } catch (e2) {}
+          }
           if (/insufficient_space/.test(em)) dbxFull = 'Dropbox is full: it ran out of space at ' + name + '.';
           else warn.push(name + ' (Dropbox): ' + em);
         }
@@ -2277,7 +2429,11 @@ var Dbx = {
     if (json) { o.contentType = 'application/json'; o.payload = JSON.stringify(json); }
     else { o.contentType = 'application/octet-stream'; o.headers['Dropbox-API-Arg'] = JSON.stringify(arg).replace(/[\u007f-￿]/g, function (c) { return '\\u' + ('000' + c.charCodeAt(0).toString(16)).slice(-4); }); o.payload = payload || ''; }
     var res = UrlFetchApp.fetch(url, o), code = res.getResponseCode();
-    if (code === 429 || code >= 500) { Utilities.sleep(3000); res = UrlFetchApp.fetch(url, o); code = res.getResponseCode(); }
+    // busy or rate-limited: wait as long as Dropbox asks (Retry-After), up to three more tries (review 4 Dec 2026)
+    for (var tries = 0; (code === 429 || code >= 500) && tries < 3; tries++) {
+      var wait = 3; try { var h = res.getHeaders ? res.getHeaders() : {}; wait = Math.min(20, Math.max(1, Number(h['Retry-After'] || h['retry-after']) || 3 * (tries + 1))); } catch (e) {}
+      Utilities.sleep(wait * 1000); res = UrlFetchApp.fetch(url, o); code = res.getResponseCode();
+    }
     if (code !== 200) throw new Error('Dropbox ' + code + ': ' + res.getContentText().slice(0, 200));
     var txt = res.getContentText(); return txt ? JSON.parse(txt) : {};
   },
@@ -2310,6 +2466,8 @@ var Dbx = {
 
 /* ===================== Database (the tabs) ===================== */
 
+/* Words people may type by hand with a capital (Sheets capitalises the first letter): read in lower case (review 4 Dec 2026). */
+var NORM_COLS = ['status', 'approved', 'decision', 'length_check'];
 var ID_COLS = ['comp_id', 'school_id', 'routine_id', 'link_id', 'upload_id', 'req_id', 'mm_id', 'ro_number', 'suggest_id'];
 var Db = (function () {
   var book = null;
@@ -2325,16 +2483,34 @@ var Db = (function () {
     if (miss.length) { sh.getRange(1, h.filter(String).length + 1, 1, miss.length).setValues([miss]); h = h.filter(String).concat(miss); } // a column added in a later version
     return h;
   }
-  function read(name) {
-    var sh = sheet(name), h = head(sh, name), n = sh.getLastRow();
-    if (n < 2) return [];
-    return sh.getRange(2, 1, n - 1, h.length).getValues().filter(function (r) { return r.some(function (v) { return v !== '' && v !== null; }); }).map(function (r) {
-      var o = {}; h.forEach(function (k, i) { if (k) o[k] = typeof r[i] === 'string' ? r[i].trim() : r[i]; });
+  /* Every non-empty row with its sheet row number and the raw cells, so a change writes back only the rows it touched
+   * (review 4 Dec 2026: rewriting whole tabs held the lock for seconds and undid hand edits made meanwhile). */
+  function rowsOf(name) {
+    var sh = sheet(name), h = head(sh, name), n = sh.getLastRow(), w = Math.max(h.length, sh.getLastColumn ? sh.getLastColumn() : h.length), out = [];
+    if (n < 2) return { sh: sh, h: h, w: w, rows: out };
+    sh.getRange(2, 1, n - 1, w).getValues().forEach(function (r, i) {
+      if (!r.some(function (v) { return v !== '' && v !== null; })) return;
+      var o = {}; h.forEach(function (k, j) { if (k) o[k] = typeof r[j] === 'string' ? r[j].trim() : r[j]; });
       ID_COLS.forEach(function (k) { if (o[k] !== undefined && o[k] !== null && typeof o[k] !== 'string') o[k] = String(o[k]); });
-      return o;
+      NORM_COLS.forEach(function (k) { if (typeof o[k] === 'string' && o[k]) o[k] = o[k].toLowerCase(); });
+      out.push({ o: o, raw: r, at: i + 2 });
     });
+    return { sh: sh, h: h, w: w, rows: out };
   }
-  function cell(v) { if (v === null || v === undefined) return ''; if (typeof v === 'number' || typeof v === 'boolean' || v instanceof Date) return v; v = String(v); return /^[=+\-@]/.test(v) ? "'" + v : v; }
+  function read(name) { return rowsOf(name).rows.map(function (x) { return x.o; }); }
+  /* Writes the touched rows back, in runs of neighbouring rows; cells in columns with no heading are kept as they were. */
+  function writeRows(t, hits) {
+    hits.sort(function (a, b) { return a.at - b.at; });
+    var line = function (x) { var r = x.raw.slice(); while (r.length < t.w) r.push(''); t.h.forEach(function (k, j) { if (k) r[j] = cell(x.o[k]); }); return r.slice(0, t.w); };
+    for (var i = 0; i < hits.length;) {
+      var j = i; while (j + 1 < hits.length && hits[j + 1].at === hits[j].at + 1) j++;
+      t.sh.getRange(hits[i].at, 1, j - i + 1, t.w).setValues(hits.slice(i, j + 1).map(line));
+      i = j + 1;
+    }
+  }
+  /* Text always goes in as text: Sheets would otherwise turn a title like "24/7" or "1999" into a date or a number,
+   * "012" into 12, and eat a leading apostrophe (review 4 Dec 2026). The quote is not stored. */
+  function cell(v) { if (v === null || v === undefined) return ''; if (typeof v === 'number' || typeof v === 'boolean' || v instanceof Date) return v; v = String(v); return v === '' ? '' : "'" + v; }
   function room(sh, upTo, w) { var max = sh.getMaxRows(); if (upTo > max && sh.insertRowsAfter) sh.insertRowsAfter(max, Math.max(upTo - max, 500)); }
   function writeAll(name, objs) {
     var sh = sheet(name), h = head(sh, name), last = sh.getLastRow();
@@ -2349,9 +2525,11 @@ var Db = (function () {
       room(sh, sh.getLastRow() + rows.length, h.length);
       sh.getRange(sh.getLastRow() + 1, 1, rows.length, h.length).setValues(rows.map(function (o) { return h.map(function (k) { return cell(o[k]); }); })); });
     },
-    update: function (name, pred, patch) { return withLock(function () { var all = read(name), hit = 0; all.forEach(function (r) { if (pred(r)) { hit++; Object.keys(patch).forEach(function (k) { r[k] = patch[k]; }); } }); if (hit) writeAll(name, all); return hit; }); },
+    update: function (name, pred, patch) { return withLock(function () { var t = rowsOf(name), hits = t.rows.filter(function (x) { return pred(x.o); });
+      hits.forEach(function (x) { Object.keys(patch).forEach(function (k) { x.o[k] = patch[k]; }); }); if (hits.length) writeRows(t, hits); return hits.length; }); },
     /* Many different changes to one tab in one write: patches = { key: {field: value} } matched on keyField. */
-    updateMany: function (name, keyField, patches) { return withLock(function () { var all = read(name), hit = 0; all.forEach(function (r) { var p = patches[r[keyField]]; if (p) { hit++; Object.keys(p).forEach(function (k) { r[k] = p[k]; }); } }); if (hit) writeAll(name, all); return hit; }); },
+    updateMany: function (name, keyField, patches) { return withLock(function () { var t = rowsOf(name), hits = t.rows.filter(function (x) { return patches[x.o[keyField]]; });
+      hits.forEach(function (x) { var p = patches[x.o[keyField]]; Object.keys(p).forEach(function (k) { x.o[k] = p[k]; }); }); if (hits.length) writeRows(t, hits); return hits.length; }); },
     replace: function (name, pred, rows) { withLock(function () { writeAll(name, read(name).filter(function (r) { return !pred(r); }).concat(rows)); }); },
     reset: function () { book = null; }
   };
@@ -2405,6 +2583,7 @@ function setup() {
   if (!p.getProperty('MUSIC_FOLDER_ID')) p.setProperty('MUSIC_FOLDER_ID', DriveApp.createFolder('B2P Music uploads').getId());
   if (!p.getProperty('SEND_MODE')) p.setProperty('SEND_MODE', 'test');
   linkSecret();
+  try { installTriggers(); } catch (e) { console.log('Timers not set up: run installTriggers. ' + e); }
   console.log('Data: ' + ss2.getUrl() + '\nMusic folder id: ' + p.getProperty('MUSIC_FOLDER_ID') + '\nEmails are in TEST mode. Set TEST_TO, STAFF_EMAIL and PAGE_URL in Script properties.');
 }
 
@@ -2487,6 +2666,20 @@ function installTriggers() {
   ScriptApp.newTrigger('dailyMusic').timeBased().everyDays(1).atHour(9).inTimezone('Europe/London').create();
   ScriptApp.newTrigger('unfinishedUploads').timeBased().everyHours(1).create();
   ensureHourly();
+}
+/* Things that stop the system working by itself, shown at the top of the staff page; missing timers are put back (review 4 Dec 2026). */
+function setupProblems() {
+  var out = [], c = CacheService.getScriptCache(), p = props();
+  if (!c.get('trigok')) {
+    try {
+      var have = ScriptApp.getProjectTriggers().map(function (t) { return t.getHandlerFunction(); });
+      if (have.indexOf('dailyMusic') < 0) ScriptApp.newTrigger('dailyMusic').timeBased().everyDays(1).atHour(9).inTimezone('Europe/London').create();
+      ensureHourly(); c.put('trigok', '1', 3600);
+    } catch (e) { out.push('The daily and hourly timers are not set up, so no reminders or night exports will happen. Run installTriggers once in the script editor.'); }
+  }
+  if (!p.getProperty('PAGE_URL')) out.push('PAGE_URL is missing from the script properties, so school uploads go the slow way.');
+  if (!p.getProperty('LINK_SECRET')) out.push('LINK_SECRET is missing from the script properties, so school links will not open.');
+  return out;
 }
 function ensureHourly() {
   var have = ScriptApp.getProjectTriggers().map(function (t) { return t.getHandlerFunction(); });
@@ -2702,6 +2895,13 @@ const Net = (function () {
   return { call };
 })();
 
+/* A file's bytes; older iPhones (iOS 14.0 and before) have no Blob.arrayBuffer, so FileReader is used there (review 4 Dec 2026). */
+function blobBytes(blob) {
+  if (blob.arrayBuffer) return blob.arrayBuffer();
+  return new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = () => rej(r.error); r.readAsArrayBuffer(blob); });
+}
+/* The name sent to B2P: some Android pickers give "msf:1000001234" with no ending, so the type found in the bytes is added. */
+function trackName(name, kind) { const e = String(name || '').split('.').pop().toLowerCase(); return ['mp3', 'm4a', 'wav'].indexOf(e) >= 0 || !kind ? name : String(name || 'track') + '.' + kind; }
 const Track = (function () {
   const TYPES = { mp3: 1, m4a: 1, wav: 1 };
   function ext(name) { return String(name || '').split('.').pop().toLowerCase(); }
@@ -2726,16 +2926,19 @@ const Track = (function () {
     });
   }
   async function viaBytes(file) {
-    try { const buf = new Uint8Array(await file.slice(0, 2 * 1048576).arrayBuffer()); return { secs: Audio_.duration(buf, file.size, Audio_.sniff(buf) || ext(file.name)), kind: Audio_.sniff(buf) }; }
+    try { const buf = new Uint8Array(await blobBytes(file.slice(0, 2 * 1048576))); const k = Audio_.sniff(buf); return { secs: Audio_.duration(buf, file.size, k || ext(file.name)), kind: k, cut: !!(k && Audio_.cut && Audio_.cut(buf, file.size, k)) }; }
     catch (e) { return { secs: null, kind: '' }; }
   }
   /* Checks a chosen file. Returns {ok, secs, plays, error}. */
   async function check(file, maxBytes) {
-    const e = ext(file.name);
+    let e = ext(file.name);
+    const byType = { 'audio/mpeg': 'mp3', 'audio/mp3': 'mp3', 'audio/mp4': 'm4a', 'audio/x-m4a': 'm4a', 'audio/aac': 'm4a', 'audio/wav': 'wav', 'audio/x-wav': 'wav', 'audio/wave': 'wav' }[String(file.type || '').toLowerCase()];
+    if (!TYPES[e] && (byType || !/\.[a-z0-9]{1,5}$/i.test(file.name))) e = byType || 'mp3';   // no ending: judged by the bytes below
     if (!TYPES[e]) return { ok: false, error: 'Please choose an MP3, M4A or WAV file. This one is ' + (e && e.length < 6 ? '.' + e : 'a different kind of file') + '.' };
     if (file.size < 20480) return { ok: false, error: 'This file is too small to be a music track. Please check it is the right file.' };
     if (file.size > maxBytes) return { ok: false, error: 'This file is ' + mb(file.size) + ', which is too big (the most is ' + mb(maxBytes) + '). Please save it as an MP3 and try again, or email info@born2performevents.co.uk.' };
     const b = await viaBytes(file);
+    if (b.cut) return { ok: false, error: 'This file stops part way through (it may not have finished downloading). Please download or export it again, then choose it.' };
     if (!b.kind) return { ok: false, error: 'This does not look like a music file we can use, even though its name ends .' + e + '. Please export it again as MP3, M4A or WAV.' };
     const el = await viaElement(file);
     const secs = el || b.secs;
@@ -2793,11 +2996,13 @@ const Direct = (function () {
     });
   }
   async function where(st, base, prefix) {   // ask the script how far Drive has got (and finish it if it is all there)
-    for (let a = 0; a < 6; a++) {
+    // keeps asking for about 5 minutes, and waits while the phone has no signal (review 4 Dec 2026: gave up after 42 seconds)
+    for (let a = 0; a < 24; a++) {
+      if (navigator.onLine === false) await new Promise(res => window.addEventListener('online', res, { once: true }));
       const s = await Net.call(Object.assign({ action: prefix + 'status', upload_id: st.upload_id }, base));
       if (s.ok) return s;
       if (s.code !== 'net' && s.code !== 'retry') throw s;
-      await wait(2000 * (a + 1));
+      await wait(Math.min(15000, 2000 * (a + 1)));
     }
     throw { error: 'We could not reach Born2Perform. Please try again when the signal is better.', code: 'net' };
   }
@@ -2818,7 +3023,7 @@ const Direct = (function () {
         off = s.offset; continue;
       }
       if (r.status === 308) { sentAny = true; fails = 0; off = end; continue; }
-      if (r.status === 0 && !sentAny) { giveUp(); const s = await where(st, base, prefix); if (s.done) return { done: true, result: s }; return { offset: s.offset || 0 }; }   // the browser refused: use the old way
+      if (r.status === 0 && !sentAny && navigator.onLine !== false) { giveUp(); const s = await where(st, base, prefix); if (s.done) return { done: true, result: s }; return { offset: s.offset || 0 }; }   // the browser refused: use the old way
       if (r.status === 404 || r.status === 410) throw { error: 'This upload has timed out. Please choose the file again.', code: 'restart' };
       if (++fails > 8) { const s = await where(st, base, prefix); if (s.done) return { done: true, result: s }; return { offset: s.offset || 0 }; }
       onProgress(off / file.size, navigator.onLine === false ? 'No signal: waiting to carry on' : 'Connection dropped: carrying on');
@@ -2836,13 +3041,14 @@ const Direct = (function () {
 async function sendTrack(base, prefix, routineId, file, secs, note, onProgress) {
   const wait = ms => new Promise(r => setTimeout(r, ms));
   const online = () => navigator.onLine !== false ? Promise.resolve() : new Promise(r => window.addEventListener('online', r, { once: true }));
-  const b64 = async blob => { const buf = new Uint8Array(await blob.arrayBuffer()); let s = ''; for (let i = 0; i < buf.length; i += 32768) s += String.fromCharCode.apply(null, buf.subarray(i, i + 32768)); return btoa(s); };
+  const b64 = async blob => { const buf = new Uint8Array(await blobBytes(blob)); let s = ''; for (let i = 0; i < buf.length; i += 32768) s += String.fromCharCode.apply(null, buf.subarray(i, i + 32768)); return btoa(s); };
   await Awake.on();
   try {
     onProgress(0, 'Starting');
-    let st;
+    let st, kind = ''; try { kind = Audio_.sniff(new Uint8Array(await blobBytes(file.slice(0, 16)))); } catch (e) {}
+    const name = trackName(file.name, kind);
     for (let a = 0; ; a++) {
-      st = await Net.call(Object.assign({ action: prefix + 'start', routine_id: routineId, name: file.name, bytes: file.size, duration: secs, note, direct: Direct.ok() }, base));
+      st = await Net.call(Object.assign({ action: prefix + 'start', routine_id: routineId, name, bytes: file.size, duration: secs, note, direct: Direct.ok() }, base));
       if (st.ok || st.code !== 'net' && st.code !== 'retry' || a >= 5) break;
       await online(); await wait(1500 * (a + 1));
     }
@@ -3155,7 +3361,12 @@ function render() {
   h += `<h2>Good to know</h2><div class="card"><div class="limits"><div><b>${Track.fmt(l.team)}</b>Teams: the longest a track can be</div><div><b>${Track.fmt(l.spotlight)}</b>Spotlights: the longest a track can be</div><div><b>MP3 M4A WAV</b>The files we can use</div></div>
     <p class="note">A few seconds over is fine for a natural ending. If a track is longer, we will ask you why before it is sent, and B2P will decide. We cannot edit your music.</p>
     <p class="note">Large files can take a few minutes on a phone. Keep this page open until it says <b>Received</b>. Problems? Email <a href="mailto:info@born2performevents.co.uk">info@born2performevents.co.uk</a>.</p></div>`;
+  // keep anything half typed (and where the cursor was) when the page redraws, e.g. after another track is sent (review 4 Dec 2026)
+  const typed = {}, fo = document.activeElement && document.activeElement.id;
+  document.querySelectorAll('#main textarea[id], #main input[type=text][id]').forEach(x => { if (x.value) typed[x.id] = x.value; });
   $('#main').innerHTML = h;
+  Object.keys(typed).forEach(k => { const x = document.getElementById(k); if (x && !x.value) x.value = typed[k]; });
+  if (fo && document.getElementById(fo) && document.getElementById(fo) !== document.activeElement) try { document.getElementById(fo).focus({ preventScroll: true }); } catch (e) {}
   bindDrops();
 }
 
@@ -3227,7 +3438,8 @@ async function sendMissing(b) {
   const r = await Net.call({ action: 'school.missing', k: K, kind: $('#mk').value, title, note: $('#mn').value });
   b.disabled = false; b.innerHTML = was; b.removeAttribute('aria-busy');
   if (!r.ok) { toast(esc(r.error)); return; }
-  S.open.missing = 0; S.data.routines.push(r.routine); render(); toast('Sent. B2P will check it and email you.');
+  S.open.missing = 0; if (!S.data.routines.some(x => x.routine_id === r.routine.routine_id)) S.data.routines.push(r.routine); render();
+  toast(r.existing ? `Sent. "${esc(r.routine.title)}" is already on your list, so B2P will look at what you said and email you.` : 'Sent. B2P will check it and email you.');
 }
 
 async function pick(id, input) {
@@ -3297,7 +3509,7 @@ const Player = (function () {
     await new Promise(r => setTimeout(r, 1500));   // let the sending get going first
     try {
       const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
-      const ctx = new AC(), buf = await new Promise((res, rej) => { file.arrayBuffer().then(ab => { const p = ctx.decodeAudioData(ab, res, rej); if (p && p.then) p.then(res, rej); }, rej); });
+      const ctx = new AC(), buf = await new Promise((res, rej) => { blobBytes(file).then(ab => { const p = ctx.decodeAudioData(ab, res, rej); if (p && p.then) p.then(res, rej); }, rej); });
       const ch = buf.getChannelData(0), step = Math.floor(ch.length / bars), out = [];
       for (let i = 0; i < bars; i++) { let m = 0; for (let j = i * step; j < (i + 1) * step; j += 64) { const v = Math.abs(ch[j]); if (v > m) m = v; } out.push(m); }
       try { ctx.close(); } catch (e) {}
@@ -3325,8 +3537,9 @@ function sheet(st) {
   document.body.style.overflow = 'hidden'; el.hidden = false;
   if (st.done) {
     Player.stop(); el.dataset.key = '';
-    el.innerHTML = `<div class="box">${starHtml(1, true)}<h2 id="sendHead">Received!</h2><p class="tt">${esc(st.title)}</p>
+    el.innerHTML = `<div class="box" role="status" tabindex="-1">${starHtml(1, true)}<h2 id="sendHead">Received!</h2><p class="tt">${esc(st.title)}</p>
       <p class="st">${st.decision ? 'B2P will look at the length and let you know.' : 'We have got it. Thank you!'}</p>${st.next ? `<p class="more">Now sending the next one&hellip;</p>` : `<button class="btn primary" style="width:100%" onclick="sheet(null)">Done</button>`}</div>`;
+    const d = el.querySelector('button') || el.querySelector('.box'); if (d) try { d.focus({ preventScroll: true }); } catch (e) {}
     return;
   }
   // Never 100% until it says Received: the last step (checking the track) happens after the last byte is sent.
@@ -3344,6 +3557,7 @@ function sheet(st) {
       <div class="keep">${PHONE}<div><b>Keep this page open until it says Received</b><span id="sKeep"></span></div></div>
       <div id="sBack"></div><p class="more" id="sMore"></p></div>`;
     if (cur && cur.file && cur.r) Player.bind(cur);
+    const bx = el.querySelector('.box'); bx.tabIndex = -1; try { bx.focus({ preventScroll: true }); } catch (e) {}   // screen readers start in the dialog
   }
   el.querySelector('.star .full').style.clipPath = `inset(${(100 - pct * 100).toFixed(1)}% 0 0 0)`;
   el.querySelector('.star .pct').textContent = Math.round(pct * 100) + '%';
@@ -3366,6 +3580,8 @@ async function pump() {
       const res = await sendTrack({ k: K }, 'school.', id, q.file, q.secs, q.note, (f, text) => { S.busy[id] = { f, text, title: q.r.title }; sheet({ f, text, title: q.r.title, left: S.queue.length }); });
       const i = S.data.routines.findIndex(x => x.routine_id === id);
       if (res.routine) S.data.routines[i] = res.routine;
+      // the same file as another routine: probably the wrong track picked (review 4 Dec 2026)
+      if (res.same_as) { S.err = S.err || {}; S.err[id] = `This is the same file you sent for "${res.same_as}". If that is not right, choose the right track for this routine.`; }
       delete S.busy[id]; render();
       sheet({ done: true, title: q.r.title, decision: res.routine && res.routine.state === 'decision', next: S.queue.length > 0 });
       if (S.queue.length) await new Promise(r => setTimeout(r, 1800));

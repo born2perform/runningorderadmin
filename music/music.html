@@ -123,6 +123,9 @@ td{border-bottom:1px solid var(--line);padding:7px 6px;vertical-align:top}
 @media (max-width:640px){.row.miss{flex-direction:column;align-items:stretch}.row.miss>div{flex:none!important}.row.miss .btn{justify-content:center}}
 @media (max-width:520px){.limits{grid-template-columns:1fr 1fr}.limits div:nth-child(3){grid-column:1/-1}}
 .whyh{color:var(--red);font-weight:600;font-size:14px;margin:6px 0 0}
+a{overflow-wrap:anywhere}
+/* Text at 200% on a small phone (about 195 px wide): stack everything, nothing sideways (review 4 Dec 2026) */
+@media (max-width:300px){.sum{flex-direction:column;align-items:flex-start}.limits{grid-template-columns:1fr}.limits div:nth-child(3){grid-column:auto}.row.miss>*{min-width:0;flex:1 1 100%}.card{overflow-wrap:anywhere}.rlist>*{min-width:0}}
 
 /* While a track is sending: a screen of its own, so nobody thinks it has frozen or that they can close the page */
 .sending{position:fixed;inset:0;z-index:60;background:rgba(12,8,96,.72);backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px);display:flex;align-items:center;justify-content:center;padding:16px}
@@ -239,6 +242,21 @@ var Audio_ = (function () {
     2: { 1: [0, 32, 48, 56, 64, 80, 96, 112, 128, 144, 160, 176, 192, 224, 256], 2: [0, 8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 144, 160], 3: [0, 8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 144, 160] }
   };
   var SR = { 3: [44100, 48000, 32000], 2: [22050, 24000, 16000], 0: [11025, 12000, 8000] };
+  /* Walks MPEG frames from i through the bytes we have: does the bit rate change, how long are they, and did we reach the end of them. */
+  function frames(b, i) {
+    var first = -1, vbr = false, secs = 0, start = i;
+    while (i + 4 <= b.length) {
+      if (u8(b, i) !== 255 || (u8(b, i + 1) & 0xE0) !== 0xE0) return { vbr: vbr, secs: secs, all: false, bytes: i - start };
+      var h1 = u8(b, i + 1), h2 = u8(b, i + 2), ver = (h1 >> 3) & 3, layer = 4 - ((h1 >> 1) & 3), bri = h2 >> 4, sri = (h2 >> 2) & 3;
+      if (ver === 1 || layer === 4 || bri === 0 || bri === 15 || sri === 3) return { vbr: vbr, secs: secs, all: false, bytes: i - start };
+      var v = ver === 3 ? 1 : 2, kbps = BR[v][layer][bri], sr = SR[ver][sri], spf = layer === 1 ? 384 : (layer === 3 && v === 2 ? 576 : 1152);
+      var flen = layer === 1 ? Math.floor((12 * kbps * 1000 / sr + ((h2 >> 1) & 1)) * 4) : Math.floor(spf / 8 * kbps * 1000 / sr) + ((h2 >> 1) & 1);
+      if (first < 0) first = bri; else if (bri !== first) vbr = true;
+      if (flen < 4) break;
+      secs += spf / sr; i += flen;
+    }
+    return { vbr: vbr, secs: secs, all: true, bytes: i - start };
+  }
   function mp3(b, total) {
     var i = 0;
     if (str(b, 0, 3) === 'ID3') i = 10 + ((u8(b, 6) & 127) << 21 | (u8(b, 7) & 127) << 14 | (u8(b, 8) & 127) << 7 | (u8(b, 9) & 127)) + ((u8(b, 5) & 16) ? 10 : 0);
@@ -268,12 +286,23 @@ var Audio_ = (function () {
       // Constant bit rate: size of the audio over the bit rate. Check a second frame follows, so a stray 0xFF is not trusted.
       var flen = layer === 1 ? Math.floor((12 * kbps * 1000 / sr + ((h2 >> 1) & 1)) * 4) : Math.floor(spf / 8 * kbps * 1000 / sr) + ((h2 >> 1) & 1);
       if (i + flen + 1 < b.length && !(u8(b, i + flen) === 255 && (u8(b, i + flen + 1) & 0xE0) === 0xE0)) continue;
+      // Variable bit rate with no Xing/VBRI header: the first frame's rate says nothing about the rest (a quiet intro read 3:00 as 13:50).
+      // Walk the frames we have; if the rate changes, the length is unknown rather than wrong (review 4 Dec 2026).
+      var walk = frames(b, i);
+      if (walk.vbr) return walk.all && i + walk.bytes >= total - 4096 ? walk.secs : null;
       return (total - i) * 8 / (kbps * 1000);
     }
     return null;
   }
 
   function m4a(b, total) {
+    // a half-downloaded file: a top-level box (usually the audio, mdat) runs past the end of the file. Unknown, not a wrong length (review 4 Dec 2026)
+    for (var o = 0, n = 0; o + 8 <= b.length && n < 64; n++) {
+      var bs = be32(b, o); if (bs === 1 && o + 16 <= b.length) bs = be32(b, o + 8) * 4294967296 + be32(b, o + 12);
+      if (bs === 0) break; if (bs < 8) return null;
+      if (total && o + bs > total) return null;
+      o += bs;
+    }
     for (var i = 4; i + 24 < b.length; i++) {
       if (str(b, i, 4) !== 'mvhd') continue;
       var v = u8(b, i + 4);
@@ -305,7 +334,29 @@ var Audio_ = (function () {
     } catch (e) {}
     return '';
   }
-  return { duration: duration, sniff: sniff };
+  /* True when the file promises more audio than it holds: half-downloaded or cut off (review 4 Dec 2026). */
+  function cut(b, total, ext) {
+    try {
+      ext = String(ext || '').toLowerCase();
+      if (ext === 'm4a') {
+        for (var o = 0, n = 0; o + 8 <= b.length && n < 64; n++) {
+          var bs = be32(b, o); if (bs === 1 && o + 16 <= b.length) bs = be32(b, o + 8) * 4294967296 + be32(b, o + 12);
+          if (bs === 0 || bs < 8) return false;
+          if (o + bs > total) return true;
+          o += bs;
+        }
+      }
+      if (ext === 'wav' && str(b, 0, 4) === 'RIFF') {
+        for (var i = 12; i + 8 <= b.length;) {
+          var id = str(b, i, 4), size = le32(b, i + 4);
+          if (id === 'data') return size !== 0 && size !== 0xFFFFFFFF && i + 8 + size > total + 1;
+          i += 8 + size + (size % 2);
+        }
+      }
+    } catch (e) {}
+    return false;
+  }
+  return { duration: duration, sniff: sniff, cut: cut };
 })();
 if (typeof module !== 'undefined') module.exports = Audio_;
 </script>
@@ -329,6 +380,13 @@ const Net = (function () {
   return { call };
 })();
 
+/* A file's bytes; older iPhones (iOS 14.0 and before) have no Blob.arrayBuffer, so FileReader is used there (review 4 Dec 2026). */
+function blobBytes(blob) {
+  if (blob.arrayBuffer) return blob.arrayBuffer();
+  return new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = () => rej(r.error); r.readAsArrayBuffer(blob); });
+}
+/* The name sent to B2P: some Android pickers give "msf:1000001234" with no ending, so the type found in the bytes is added. */
+function trackName(name, kind) { const e = String(name || '').split('.').pop().toLowerCase(); return ['mp3', 'm4a', 'wav'].indexOf(e) >= 0 || !kind ? name : String(name || 'track') + '.' + kind; }
 const Track = (function () {
   const TYPES = { mp3: 1, m4a: 1, wav: 1 };
   function ext(name) { return String(name || '').split('.').pop().toLowerCase(); }
@@ -353,16 +411,19 @@ const Track = (function () {
     });
   }
   async function viaBytes(file) {
-    try { const buf = new Uint8Array(await file.slice(0, 2 * 1048576).arrayBuffer()); return { secs: Audio_.duration(buf, file.size, Audio_.sniff(buf) || ext(file.name)), kind: Audio_.sniff(buf) }; }
+    try { const buf = new Uint8Array(await blobBytes(file.slice(0, 2 * 1048576))); const k = Audio_.sniff(buf); return { secs: Audio_.duration(buf, file.size, k || ext(file.name)), kind: k, cut: !!(k && Audio_.cut && Audio_.cut(buf, file.size, k)) }; }
     catch (e) { return { secs: null, kind: '' }; }
   }
   /* Checks a chosen file. Returns {ok, secs, plays, error}. */
   async function check(file, maxBytes) {
-    const e = ext(file.name);
+    let e = ext(file.name);
+    const byType = { 'audio/mpeg': 'mp3', 'audio/mp3': 'mp3', 'audio/mp4': 'm4a', 'audio/x-m4a': 'm4a', 'audio/aac': 'm4a', 'audio/wav': 'wav', 'audio/x-wav': 'wav', 'audio/wave': 'wav' }[String(file.type || '').toLowerCase()];
+    if (!TYPES[e] && (byType || !/\.[a-z0-9]{1,5}$/i.test(file.name))) e = byType || 'mp3';   // no ending: judged by the bytes below
     if (!TYPES[e]) return { ok: false, error: 'Please choose an MP3, M4A or WAV file. This one is ' + (e && e.length < 6 ? '.' + e : 'a different kind of file') + '.' };
     if (file.size < 20480) return { ok: false, error: 'This file is too small to be a music track. Please check it is the right file.' };
     if (file.size > maxBytes) return { ok: false, error: 'This file is ' + mb(file.size) + ', which is too big (the most is ' + mb(maxBytes) + '). Please save it as an MP3 and try again, or email info@born2performevents.co.uk.' };
     const b = await viaBytes(file);
+    if (b.cut) return { ok: false, error: 'This file stops part way through (it may not have finished downloading). Please download or export it again, then choose it.' };
     if (!b.kind) return { ok: false, error: 'This does not look like a music file we can use, even though its name ends .' + e + '. Please export it again as MP3, M4A or WAV.' };
     const el = await viaElement(file);
     const secs = el || b.secs;
@@ -420,11 +481,13 @@ const Direct = (function () {
     });
   }
   async function where(st, base, prefix) {   // ask the script how far Drive has got (and finish it if it is all there)
-    for (let a = 0; a < 6; a++) {
+    // keeps asking for about 5 minutes, and waits while the phone has no signal (review 4 Dec 2026: gave up after 42 seconds)
+    for (let a = 0; a < 24; a++) {
+      if (navigator.onLine === false) await new Promise(res => window.addEventListener('online', res, { once: true }));
       const s = await Net.call(Object.assign({ action: prefix + 'status', upload_id: st.upload_id }, base));
       if (s.ok) return s;
       if (s.code !== 'net' && s.code !== 'retry') throw s;
-      await wait(2000 * (a + 1));
+      await wait(Math.min(15000, 2000 * (a + 1)));
     }
     throw { error: 'We could not reach Born2Perform. Please try again when the signal is better.', code: 'net' };
   }
@@ -445,7 +508,7 @@ const Direct = (function () {
         off = s.offset; continue;
       }
       if (r.status === 308) { sentAny = true; fails = 0; off = end; continue; }
-      if (r.status === 0 && !sentAny) { giveUp(); const s = await where(st, base, prefix); if (s.done) return { done: true, result: s }; return { offset: s.offset || 0 }; }   // the browser refused: use the old way
+      if (r.status === 0 && !sentAny && navigator.onLine !== false) { giveUp(); const s = await where(st, base, prefix); if (s.done) return { done: true, result: s }; return { offset: s.offset || 0 }; }   // the browser refused: use the old way
       if (r.status === 404 || r.status === 410) throw { error: 'This upload has timed out. Please choose the file again.', code: 'restart' };
       if (++fails > 8) { const s = await where(st, base, prefix); if (s.done) return { done: true, result: s }; return { offset: s.offset || 0 }; }
       onProgress(off / file.size, navigator.onLine === false ? 'No signal: waiting to carry on' : 'Connection dropped: carrying on');
@@ -463,13 +526,14 @@ const Direct = (function () {
 async function sendTrack(base, prefix, routineId, file, secs, note, onProgress) {
   const wait = ms => new Promise(r => setTimeout(r, ms));
   const online = () => navigator.onLine !== false ? Promise.resolve() : new Promise(r => window.addEventListener('online', r, { once: true }));
-  const b64 = async blob => { const buf = new Uint8Array(await blob.arrayBuffer()); let s = ''; for (let i = 0; i < buf.length; i += 32768) s += String.fromCharCode.apply(null, buf.subarray(i, i + 32768)); return btoa(s); };
+  const b64 = async blob => { const buf = new Uint8Array(await blobBytes(blob)); let s = ''; for (let i = 0; i < buf.length; i += 32768) s += String.fromCharCode.apply(null, buf.subarray(i, i + 32768)); return btoa(s); };
   await Awake.on();
   try {
     onProgress(0, 'Starting');
-    let st;
+    let st, kind = ''; try { kind = Audio_.sniff(new Uint8Array(await blobBytes(file.slice(0, 16)))); } catch (e) {}
+    const name = trackName(file.name, kind);
     for (let a = 0; ; a++) {
-      st = await Net.call(Object.assign({ action: prefix + 'start', routine_id: routineId, name: file.name, bytes: file.size, duration: secs, note, direct: Direct.ok() }, base));
+      st = await Net.call(Object.assign({ action: prefix + 'start', routine_id: routineId, name, bytes: file.size, duration: secs, note, direct: Direct.ok() }, base));
       if (st.ok || st.code !== 'net' && st.code !== 'retry' || a >= 5) break;
       await online(); await wait(1500 * (a + 1));
     }
@@ -782,7 +846,12 @@ function render() {
   h += `<h2>Good to know</h2><div class="card"><div class="limits"><div><b>${Track.fmt(l.team)}</b>Teams: the longest a track can be</div><div><b>${Track.fmt(l.spotlight)}</b>Spotlights: the longest a track can be</div><div><b>MP3 M4A WAV</b>The files we can use</div></div>
     <p class="note">A few seconds over is fine for a natural ending. If a track is longer, we will ask you why before it is sent, and B2P will decide. We cannot edit your music.</p>
     <p class="note">Large files can take a few minutes on a phone. Keep this page open until it says <b>Received</b>. Problems? Email <a href="mailto:info@born2performevents.co.uk">info@born2performevents.co.uk</a>.</p></div>`;
+  // keep anything half typed (and where the cursor was) when the page redraws, e.g. after another track is sent (review 4 Dec 2026)
+  const typed = {}, fo = document.activeElement && document.activeElement.id;
+  document.querySelectorAll('#main textarea[id], #main input[type=text][id]').forEach(x => { if (x.value) typed[x.id] = x.value; });
   $('#main').innerHTML = h;
+  Object.keys(typed).forEach(k => { const x = document.getElementById(k); if (x && !x.value) x.value = typed[k]; });
+  if (fo && document.getElementById(fo) && document.getElementById(fo) !== document.activeElement) try { document.getElementById(fo).focus({ preventScroll: true }); } catch (e) {}
   bindDrops();
 }
 
@@ -854,7 +923,8 @@ async function sendMissing(b) {
   const r = await Net.call({ action: 'school.missing', k: K, kind: $('#mk').value, title, note: $('#mn').value });
   b.disabled = false; b.innerHTML = was; b.removeAttribute('aria-busy');
   if (!r.ok) { toast(esc(r.error)); return; }
-  S.open.missing = 0; S.data.routines.push(r.routine); render(); toast('Sent. B2P will check it and email you.');
+  S.open.missing = 0; if (!S.data.routines.some(x => x.routine_id === r.routine.routine_id)) S.data.routines.push(r.routine); render();
+  toast(r.existing ? `Sent. "${esc(r.routine.title)}" is already on your list, so B2P will look at what you said and email you.` : 'Sent. B2P will check it and email you.');
 }
 
 async function pick(id, input) {
@@ -924,7 +994,7 @@ const Player = (function () {
     await new Promise(r => setTimeout(r, 1500));   // let the sending get going first
     try {
       const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
-      const ctx = new AC(), buf = await new Promise((res, rej) => { file.arrayBuffer().then(ab => { const p = ctx.decodeAudioData(ab, res, rej); if (p && p.then) p.then(res, rej); }, rej); });
+      const ctx = new AC(), buf = await new Promise((res, rej) => { blobBytes(file).then(ab => { const p = ctx.decodeAudioData(ab, res, rej); if (p && p.then) p.then(res, rej); }, rej); });
       const ch = buf.getChannelData(0), step = Math.floor(ch.length / bars), out = [];
       for (let i = 0; i < bars; i++) { let m = 0; for (let j = i * step; j < (i + 1) * step; j += 64) { const v = Math.abs(ch[j]); if (v > m) m = v; } out.push(m); }
       try { ctx.close(); } catch (e) {}
@@ -952,8 +1022,9 @@ function sheet(st) {
   document.body.style.overflow = 'hidden'; el.hidden = false;
   if (st.done) {
     Player.stop(); el.dataset.key = '';
-    el.innerHTML = `<div class="box">${starHtml(1, true)}<h2 id="sendHead">Received!</h2><p class="tt">${esc(st.title)}</p>
+    el.innerHTML = `<div class="box" role="status" tabindex="-1">${starHtml(1, true)}<h2 id="sendHead">Received!</h2><p class="tt">${esc(st.title)}</p>
       <p class="st">${st.decision ? 'B2P will look at the length and let you know.' : 'We have got it. Thank you!'}</p>${st.next ? `<p class="more">Now sending the next one&hellip;</p>` : `<button class="btn primary" style="width:100%" onclick="sheet(null)">Done</button>`}</div>`;
+    const d = el.querySelector('button') || el.querySelector('.box'); if (d) try { d.focus({ preventScroll: true }); } catch (e) {}
     return;
   }
   // Never 100% until it says Received: the last step (checking the track) happens after the last byte is sent.
@@ -971,6 +1042,7 @@ function sheet(st) {
       <div class="keep">${PHONE}<div><b>Keep this page open until it says Received</b><span id="sKeep"></span></div></div>
       <div id="sBack"></div><p class="more" id="sMore"></p></div>`;
     if (cur && cur.file && cur.r) Player.bind(cur);
+    const bx = el.querySelector('.box'); bx.tabIndex = -1; try { bx.focus({ preventScroll: true }); } catch (e) {}   // screen readers start in the dialog
   }
   el.querySelector('.star .full').style.clipPath = `inset(${(100 - pct * 100).toFixed(1)}% 0 0 0)`;
   el.querySelector('.star .pct').textContent = Math.round(pct * 100) + '%';
@@ -993,6 +1065,8 @@ async function pump() {
       const res = await sendTrack({ k: K }, 'school.', id, q.file, q.secs, q.note, (f, text) => { S.busy[id] = { f, text, title: q.r.title }; sheet({ f, text, title: q.r.title, left: S.queue.length }); });
       const i = S.data.routines.findIndex(x => x.routine_id === id);
       if (res.routine) S.data.routines[i] = res.routine;
+      // the same file as another routine: probably the wrong track picked (review 4 Dec 2026)
+      if (res.same_as) { S.err = S.err || {}; S.err[id] = `This is the same file you sent for "${res.same_as}". If that is not right, choose the right track for this routine.`; }
       delete S.busy[id]; render();
       sheet({ done: true, title: q.r.title, decision: res.routine && res.routine.state === 'decision', next: S.queue.length > 0 });
       if (S.queue.length) await new Promise(r => setTimeout(r, 1800));
