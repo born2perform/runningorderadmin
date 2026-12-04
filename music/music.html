@@ -122,6 +122,7 @@ td{border-bottom:1px solid var(--line);padding:7px 6px;vertical-align:top}
 @media (prefers-reduced-motion:reduce){.ring .fg,.bar i{transition:none}.tw{display:none}}
 @media (max-width:640px){.row.miss{flex-direction:column;align-items:stretch}.row.miss>div{flex:none!important}.row.miss .btn{justify-content:center}}
 @media (max-width:520px){.limits{grid-template-columns:1fr 1fr}.limits div:nth-child(3){grid-column:1/-1}}
+.whyh{color:var(--red);font-weight:600;font-size:14px;margin:6px 0 0}
 
 /* While a track is sending: a screen of its own, so nobody thinks it has frozen or that they can close the page */
 .sending{position:fixed;inset:0;z-index:60;background:rgba(12,8,96,.72);backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px);display:flex;align-items:center;justify-content:center;padding:16px}
@@ -814,12 +815,12 @@ function decisionBox(r) {
   return `<div class="alertbox ${over ? 'bad' : 'warn'}" role="alert"><b class="big">${over ? ic('alert') + ' ' : ''}${head}</b>
     <p style="margin:4px 0">${over ? 'Please tell us why it is over (for example, there is silence at the end), so B2P can decide. Or upload a shorter track.' : 'If you know how long it is, or anything about it, tell us here. Or upload it again as an MP3.'}</p>
     <label for="why_${id}">${over ? 'Why it is over' : 'Anything we should know'}</label>
-    <textarea id="why_${id}" maxlength="1000"></textarea>
+    <textarea id="why_${id}" maxlength="1000" aria-describedby="whyh_${id}" oninput="whyHint('${id}')"></textarea><p class="whyh" id="whyh_${id}" hidden></p>
     <div class="row" style="margin-top:8px"><button class="btn primary" onclick="sendNote('${id}', this)">Send to B2P</button></div></div>`;
 }
 async function sendNote(id, b) {
   const note = document.getElementById('why_' + id).value.trim();
-  if (note.length < 15) { toast('Please tell us a little more'); return; }
+  if (!whyHint(id, true)) return;
   if (b.disabled) return;
   b.disabled = true; const was = b.innerHTML; b.innerHTML = '<span class="bspin" aria-hidden="true"></span> Sending&hellip;'; b.setAttribute('aria-busy', 'true');
   const res = await Net.call({ action: 'school.note', k: K, routine_id: id, note });
@@ -834,7 +835,7 @@ function overBox(r, p) {
     <p style="margin:4px 0">"${esc(p.file.name)}" is <b>${Track.fmt(p.secs)}</b>. The limit for ${r.kind === 'team' ? 'teams' : 'spotlights'} is <b>${Track.fmt(max)}</b>, with up to ${l.leeway} seconds for a natural ending. This track is <b>${Track.fmtLong(over)} over</b>.</p>
     <p style="margin:4px 0">Please check you have the right file. If you send it anyway, B2P will decide whether it can be used, and we may ask you for a new one.</p>
     <label for="why_${r.routine_id}">Tell us why it is over (for example, there is silence at the end)</label>
-    <textarea id="why_${r.routine_id}" maxlength="1000" oninput="S.pending['${r.routine_id}'].note=this.value">${esc(p.note || '')}</textarea>
+    <textarea id="why_${r.routine_id}" maxlength="1000" aria-describedby="whyh_${r.routine_id}" oninput="S.pending['${r.routine_id}'].note=this.value;whyHint('${r.routine_id}')">${esc(p.note || '')}</textarea><p class="whyh" id="whyh_${r.routine_id}" hidden></p>
     <div class="row" style="margin-top:8px"><button class="btn danger" onclick="sendOver('${r.routine_id}')">Send it for B2P to decide</button><button class="btn" onclick="cancelOver('${r.routine_id}')">Choose a different file</button></div></div>`;
 }
 
@@ -874,8 +875,17 @@ async function pick(id, input) {
 }
 function sendOver(id) {
   const p = S.pending[id]; if (!p) return;
-  if (!p.note || p.note.trim().length < 15) { toast('Please tell us a little more about why it is over the limit'); return; }
+  if (!whyHint(id, true)) return;
   delete S.pending[id]; enqueue(S.data.routines.find(x => x.routine_id === id), p.file, p.secs, p.note.trim());
+}
+/* A reason must be a few words (the server says how many characters; 6 from 4 Dec 2026, so "white noise" is fine but "x" is not). The hint shows under the box, never a passing toast. */
+function whyHint(id, pressed) {
+  const t = document.getElementById('why_' + id), h = document.getElementById('whyh_' + id); if (!t || !h) return true;
+  const okLen = t.value.trim().length >= ((S.data && S.data.comp.limits.note_min) || 15);   // the live server's minimum
+  if (okLen) { h.hidden = true; return true; }
+  if (pressed || !h.hidden) { h.textContent = t.value.trim() ? 'A few more words, please.' : 'Please write a reason first.'; h.hidden = false; }
+  if (pressed) t.focus();
+  return false;
 }
 function cancelOver(id) { delete S.pending[id]; render(); }
 

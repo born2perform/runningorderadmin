@@ -128,6 +128,7 @@ td{border-bottom:1px solid var(--line);padding:7px 6px;vertical-align:top}
 @media (prefers-reduced-motion:reduce){.ring .fg,.bar i{transition:none}.tw{display:none}}
 @media (max-width:640px){.row.miss{flex-direction:column;align-items:stretch}.row.miss>div{flex:none!important}.row.miss .btn{justify-content:center}}
 @media (max-width:520px){.limits{grid-template-columns:1fr 1fr}.limits div:nth-child(3){grid-column:1/-1}}
+.whyh{color:var(--red);font-weight:600;font-size:14px;margin:6px 0 0}
 
 main{max-width:1180px}
 .top header,.band{max-width:1180px}
@@ -673,7 +674,8 @@ var CFG = {
   CHASE_DAYS: [7, 3, 1, 0], // chasers this many days before the music deadline (0 = on the day). Staff alert the day after.
   UPLOAD_TTL: 21600,
   CODE_TTL: 600, MAX_TRIES: 5, MAX_CODES: 3, MAX_BAD_DAY: 50, STAFF_SESSION_HOURS: 12, REMEMBER_DAYS: 30,
-  TEXT_MAX: 120, NOTE_MAX: 1000, NOTE_MIN: 15,
+  TEXT_MAX: 120, NOTE_MAX: 1000, NOTE_MIN: 6,   // "white noise" is a fine reason (Jeff, 4 Dec 2026)
+ 
   MAX_VERSIONS: 15,        // tracks per routine from a school link (staff are not limited)
   MAX_STARTS_DAY: 60,      // uploads started per school link per day
   ALERT_GAP: 3600,         // at most one staff alert per routine per hour
@@ -874,7 +876,7 @@ function staffLink(who, compId, schoolId, reset) {
 function compById(id) { return Db.read('Comps').filter(function (c) { return c.comp_id === id; })[0] || null; }
 function schoolById(id) { return Db.read('Schools').filter(function (s) { return s.school_id === id; })[0] || null; }
 function limits(comp) {
-  return { team: secsOf(comp.team_max_secs, CFG.TEAM_MAX), spotlight: secsOf(comp.spot_max_secs, CFG.SPOT_MAX), leeway: secsOf(comp.leeway_secs, CFG.LEEWAY) };
+  return { team: secsOf(comp.team_max_secs, CFG.TEAM_MAX), spotlight: secsOf(comp.spot_max_secs, CFG.SPOT_MAX), leeway: secsOf(comp.leeway_secs, CFG.LEEWAY), note_min: CFG.NOTE_MIN };
 }
 /* A time limit typed in the sheet: 210, "3:30", or a Sheets time value (a Date) all work. */
 function secsOf(v, dflt) {
