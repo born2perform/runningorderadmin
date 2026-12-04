@@ -162,6 +162,22 @@ main{max-width:1180px}
 .sbody{border-top:1px solid var(--line);padding:6px 14px 0}
 .stools{margin:12px -14px 0;padding:12px 14px 14px;background:var(--tint);border-top:1px solid var(--line);border-radius:0 0 16px 16px}
 .stools .kicker{margin:0 0 8px;font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--soft);font-weight:700}
+.ems{padding:4px 0 16px}.ems+.ems{border-top:1px solid var(--line);padding-top:16px}.ems h3{margin:0 0 6px}
+.emstat{margin:0 0 10px;font-size:15px}
+.emh{display:flex;align-items:center;gap:10px;margin:0 0 6px}.emh h3{margin:0}
+.auto{display:inline-flex;align-items:center;gap:5px;font-size:12.5px;font-weight:700;color:var(--green);background:var(--greenbg);border-radius:999px;padding:3px 10px 3px 8px}.auto .ic,.emdays .ic{width:14px;height:14px}
+.embar{display:flex;gap:4px;margin:0 0 14px}.embar i{flex:1;height:8px;border-radius:4px;background:var(--line)}.embar i.on{background:var(--green)}
+.emdays{list-style:none;margin:0 0 6px;padding:0;display:flex;gap:6px;flex-wrap:wrap}
+.emdays li{font-size:13.5px;font-weight:600;border-radius:999px;padding:5px 11px;background:var(--tint);color:var(--navy);display:inline-flex;gap:6px;align-items:center}
+.emdays li.past{color:var(--soft);text-decoration:line-through;background:transparent;box-shadow:inset 0 0 0 1px var(--line)}
+.emdays li.next{background:var(--navy);color:#fff}.emdays li span{font-size:11px;text-transform:uppercase;letter-spacing:.05em;opacity:.8}
+.ems .btn.link{padding-left:0}
+.pvh{margin:-6px 0 2px}.pvh .btn{padding-left:0}.pvc h3{margin:0 0 4px}.pvb{margin:0!important}.pvb .btn{padding-left:0}
+.pvl{list-style:none;margin:8px 0;padding:0}.pvl li{border-top:1px solid var(--line)}.pvl label{display:flex;gap:12px;align-items:flex-start;padding:10px 0;margin:0;color:var(--ink);font-size:15px;cursor:pointer}
+.pvl input{width:22px;height:22px;flex:none;margin-top:1px;accent-color:var(--navy)}
+.pvmail{margin:8px 0 0}.pvmail summary{cursor:pointer;font-weight:600;color:var(--navy);padding:8px 0}
+.pvsend{position:sticky;bottom:0;background:#fff;display:flex;align-items:center;gap:12px;padding:12px 0 4px;margin-top:8px;border-top:1px solid var(--line)}
+@media (max-width:640px){.ems>.btn.primary,.ems>.btn:not(.link){width:100%;justify-content:center}.pvsend{flex-direction:column;align-items:stretch;text-align:center}.pvsend .btn{justify-content:center}}
 .stbtns,.pvb{display:flex;gap:8px;flex-wrap:wrap}.pvb{margin-bottom:6px}
 .stbtns .btn{background:#fff}
 .stmore{margin-top:10px;font-size:13px}.stmore summary{cursor:pointer;color:var(--soft)}.stmore[open] .btn{margin-top:6px}
@@ -243,6 +259,8 @@ body[data-print="pJudges"] #pMusic,body[data-print="pMusic"] #pJudges{display:no
   <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
   <symbol id="i-edit" viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16v4z"/><path d="M13.5 6.5l4 4"/></symbol>
   <symbol id="i-link" viewBox="0 0 24 24"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></symbol>
+  <symbol id="i-auto" viewBox="0 0 24 24"><path d="M20 11a8 8 0 0 0-14.3-4.9L4 8M4 4v4h4M4 13a8 8 0 0 0 14.3 4.9L20 16M20 20v-4h-4"/></symbol>
+  <symbol id="i-send" viewBox="0 0 24 24"><path d="M3 6h18v12H3z"/><path d="M3 7l9 6 9-6"/></symbol>
   <symbol id="i-note" viewBox="0 0 24 24"><path d="M9 18V5l11-2v13"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="17.5" cy="16" r="2.5"/></symbol>
 </defs></svg>
 <script>/* Reads the length of an MP3, M4A or WAV file from its first bytes.
@@ -1147,34 +1165,58 @@ function printList(id) { document.body.dataset.print = id; window.print(); setTi
 
 /* ---- Emails ---- */
 function emails() {
-  const o = A.ov;
-  return `<div class="card"><p>Emails are in <span class="mode ${o.send_mode}">${o.send_mode === 'live' ? 'LIVE' : 'TEST'}</span> mode. ${o.send_mode === 'live' ? 'They go to schools, from info@.' : 'Every email comes to our test address only, with a line saying which school it was for.'}</p>
-    <div class="row"><button class="btn" onclick="preview('request')">Music request</button><button class="btn" onclick="preview('chaser')">Chaser now (missing only)</button><button class="btn" onclick="preview('ro_out')">Running order is out</button></div>
-    <p class="note">Chasers also go by themselves at 7, 3 and 1 days before the deadline and on the day, only to schools still missing music. You get the list the day before. The day after the deadline you get everyone still missing.</p></div><div id="pv"></div>`;
+  const o = A.ov, missing = o.schools.filter(s => s.missing).length, total = o.schools.length;
+  const st = A.emSt && A.emSt.comp === A.comp ? A.emSt : null;
+  if (!st) loadEmSt();
+  const sent = st ? st.to.filter(x => x.requested).length : null;
+  // reminder dates: 7, 3, 1 days before the deadline and on the day
+  const dl = /^\d{4}-\d{2}-\d{2}/.test(o.comp.music_deadline || '') ? new Date(o.comp.music_deadline.slice(0, 10) + 'T12:00:00') : null, today = new Date(); today.setHours(0, 0, 0, 0);
+  const days = dl ? [7, 3, 1, 0].map(n => { const d = new Date(dl); d.setDate(d.getDate() - n); return d; }) : [];
+  const next = days.find(d => d >= today);
+  const day = d => d.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
+  return `<div class="card emcard">
+    <section class="ems"><h3>Music request</h3>
+      <p class="emstat">${sent === null ? '<span class="note">Checking who has had it&hellip;</span>' : sent ? `Sent to <b>${sent} of ${st.to.length}</b> schools` : '<b>Not sent to any school yet</b>'}</p>
+      ${sent !== null && st.to.length ? `<div class="embar" aria-hidden="true">${st.to.map(x => `<i class="${x.requested ? 'on' : ''}"></i>`).join('')}</div>` : ''}
+      <button class="btn ${sent !== null && sent >= st.to.length && st.to.length ? '' : 'primary'}" id="em-request" onclick="preview('request')">${sent && sent >= st.to.length ? 'Send again to a school' : 'Choose schools'}</button>
+    </section>
+    <section class="ems"><div class="emh"><h3>Reminders</h3><span class="auto">${ic('auto')}Automatic</span></div>
+      <p class="emstat">Sent by themselves, only to schools still missing music${missing ? ` (<b>${missing}</b> now)` : ''}.</p>
+      ${days.length ? `<ul class="emdays">${days.map(d => `<li class="${d < today ? 'past' : d === next ? 'next' : ''}">${ic('auto')}${day(d)}${d === next ? '<span>next</span>' : ''}</li>`).join('')}</ul>` : ''}
+      <button class="btn link" id="em-chaser" onclick="preview('chaser')">Send a reminder now</button>
+    </section></div><div id="pv"></div>`;
+}
+async function loadEmSt() {
+  if (loadEmSt.busy) return; loadEmSt.busy = 1;
+  try { const r = await rawCall({ action: 'staff.preview', t: A.t, comp_id: A.comp, kind: 'request' }); if (r.ok) { A.emSt = { comp: A.comp, to: r.to }; if (A.tab === 'emails' && !A.pv) render(); } } finally { loadEmSt.busy = 0; }
 }
 async function preview(kind) {
   const r = await api('preview', { comp_id: A.comp, kind }); if (!r.ok) return toast(esc(r.error));
   A.pv = { kind, mode: r.mode, to: r.to };
-  const pick = kind !== 'ro_out';   // the "running order is out" email goes to everyone together
-  $('#pv').innerHTML = `<div class="card"><h3>${r.to.length} school${r.to.length === 1 ? '' : 's'}</h3>${r.warnings.map(w => `<div class="alertbox bad" role="alert">${esc(w)}</div>`).join('')}
-    ${pick && r.to.length ? `<p class="note">Only the ticked schools get it.${kind === 'request' ? ' Schools already sent the request show the date and start unticked.' : ''}</p><div class="pvb"><button class="btn small" onclick="pvTick(1)">Tick all</button><button class="btn small" onclick="pvTick(0)">Untick all</button></div>` : ''}
-    <div style="overflow-x:auto"><table><thead><tr>${pick ? '<th><span class="sr">Send</span></th>' : ''}<th>School</th><th>Email</th><th>Routines</th><th>Missing</th></tr></thead><tbody>${r.to.map((x, i) => `<tr>${pick ? `<td><input type="checkbox" class="pvck" data-i="${i}" aria-label="Send to ${esc(x.name)}" ${x.email && !(kind === 'request' && x.requested) ? 'checked' : ''} ${x.email ? '' : 'disabled'} onchange="pvCount()" style="width:22px;height:22px"></td>` : ''}<td>${esc(x.name)}${x.held ? ' <span class="chip warn">held</span>' : ''}${x.requested ? ` <span class="chip">sent ${esc(nd(x.requested))}</span>` : ''}</td><td>${x.email ? esc(x.email) : '<b style="color:var(--red)">NO EMAIL</b>'}</td><td>${x.routines}</td><td>${x.missing}</td></tr>`).join('')}</tbody></table></div>
-    ${r.sample ? `<h3 style="margin-top:14px">What the first one says</h3><p><b>${esc(r.sample.subject)}</b></p><div class="preview">${r.sample.html}</div>` : ''}
-    <div class="row" style="margin-top:12px"><button class="btn primary" id="pvSend" ${r.to.length && !(kind === 'ro_out' && r.warnings.length) ? '' : 'disabled'} onclick="send()">Send</button></div></div>`;
-  pvCount();
+  const NAME = { request: 'Music request', chaser: 'Reminder', ro_out: 'Running order numbers' }[kind], pick = kind !== 'ro_out';
+  $('#pv').innerHTML = `<div class="card pvc" id="pvCard"><div class="pvh"><button class="btn small link" onclick="pvClose()">&larr; Back</button></div><h3>${NAME}: who gets it?</h3>
+    ${r.warnings.map(w => `<div class="alertbox bad" role="alert">${esc(w)}</div>`).join('')}
+    ${pick && r.to.length > 1 ? `<div class="pvb"><button class="btn small link" id="pvAll" onclick="pvTick()">Tick all</button></div>` : ''}
+    <ul class="pvl">${r.to.map((x, i) => `<li><label>${pick ? `<input type="checkbox" class="pvck" data-i="${i}" ${x.email ? '' : 'disabled'} onchange="pvCount()">` : ''}
+      <span><b>${esc(x.name)}</b>${x.requested && kind === 'request' ? ` <span class="chip">sent ${esc(nd(x.requested))}</span>` : ''}${x.held ? ' <span class="chip warn">reminders held</span>' : ''}<br><span class="note">${x.email ? esc(x.email) : '<b style="color:var(--red)">No email address</b>'}${kind === 'chaser' ? `, ${x.missing} missing` : ''}</span></span></label></li>`).join('') || '<li class="note">No schools to send this to.</li>'}</ul>
+    ${r.sample ? `<details class="pvmail"><summary>See the email</summary><p><b>${esc(r.sample.subject)}</b></p><div class="preview">${r.sample.html}</div></details>` : ''}
+    <div class="pvsend"><button class="btn primary" id="pvSend" onclick="send()">Send</button><span class="note">${r.mode === 'live' ? 'Goes to the schools' : 'Test mode: comes to you'}</span></div></div>`;
+  const em = $('.emcard'); if (em) em.hidden = true; pvCount(); scrollTo({ top: $('#pvCard').getBoundingClientRect().top + scrollY - 12 });
 }
+function pvClose() { A.pv = null; $('#pv').innerHTML = ''; const em = $('.emcard'); if (em) em.hidden = false; }
 function pvPicked() { const p = A.pv; if (p.kind === 'ro_out') return p.to; return [...document.querySelectorAll('.pvck')].filter(c => c.checked).map(c => p.to[+c.dataset.i]); }
-function pvTick(on) { document.querySelectorAll('.pvck').forEach(c => { if (!c.disabled) c.checked = !!on; }); pvCount(); }
+function pvTick() { const cs = [...document.querySelectorAll('.pvck')].filter(c => !c.disabled), on = !cs.every(c => c.checked); cs.forEach(c => c.checked = on); pvCount(); }
 function pvCount() {
   const b = $('#pvSend'); if (!b || !A.pv) return; const n = pvPicked().length;
-  b.textContent = `Send ${n} now${A.pv.mode === 'live' ? '' : ' (test)'}`; if (A.pv.kind !== 'ro_out') b.disabled = !n;
+  b.textContent = n ? `Send to ${n} school${n === 1 ? '' : 's'}` : 'Tick the schools to send to'; b.disabled = !n;
+  const all = $('#pvAll'); if (all) { const cs = [...document.querySelectorAll('.pvck')].filter(c => !c.disabled); all.textContent = cs.length && cs.every(c => c.checked) ? 'Untick all' : 'Tick all'; }
 }
 async function send() {
   const p = A.pv, list = pvPicked(), n = list.length; if (!n) return;
-  if (!confirm(`Send ${n} email${n === 1 ? '' : 's'} now${p.mode === 'live' ? ' TO SCHOOLS' : ' (test mode)'}?` + (p.kind !== 'ro_out' && n <= 8 ? '\n\n' + list.map(x => x.name).join('\n') : ''))) return;
+  if (!confirm(`Send to ${n} school${n === 1 ? '' : 's'}${p.mode === 'live' ? '' : ' (test mode: it comes to you)'}?` + (n <= 8 ? '\n\n' + list.map(x => x.name).join('\n') : ''))) return;
   const r = await api('send', Object.assign({ comp_id: A.comp, kind: p.kind }, p.kind === 'ro_out' ? {} : { school_ids: list.map(x => x.school_id) }));
   if (!r.ok) return toast(esc(r.error));
-  toast(`${r.sent} sent${r.failed.length ? '. <b>Not sent:</b> ' + esc(r.failed.join('; ')) : ''}`); refresh();
+  toast(`${r.sent} sent${r.failed.length ? '. <b>Not sent:</b> ' + esc(r.failed.join('; ')) : ''}`); A.pv = null; A.emSt = null; refresh();
 }
 
 /* ---- Export ---- */
