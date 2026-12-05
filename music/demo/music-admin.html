@@ -237,6 +237,7 @@ main{max-width:1180px}
 /* anything waiting on the server: a gold bar runs along the top and a pill says what is happening */
 #wait{position:fixed;left:0;right:0;top:0;z-index:50;pointer-events:none;opacity:0;transition:opacity .2s}
 #wait.on{opacity:1}
+#wait.quiet .pill{display:none}
 #wait .bar{height:3px;background:linear-gradient(90deg,transparent,var(--gold),transparent);background-size:40% 100%;background-repeat:no-repeat;animation:slide 1.1s ease-in-out infinite}
 #wait .pill{position:fixed;left:50%;bottom:calc(18px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--navy);color:#fff;border-radius:999px;padding:10px 18px 10px 14px;font:600 14px var(--disp);display:flex;align-items:center;gap:10px;box-shadow:0 8px 24px rgba(20,12,110,.3);white-space:nowrap}
 #wait .pill i{width:16px;height:16px;border-radius:50%;border:2.5px solid #fff;border-right-color:transparent;animation:spin .7s linear infinite}
@@ -693,6 +694,9 @@ function makeMusicMocks(store, hooks, makeGoogleMocks) {
   G.PropertiesService = { getScriptProperties: function () { return props; } };
   G.LockService = { getScriptLock: function () { return { tryLock: function () { if (hooks.lockBusy) return false; store.locks = (store.locks || 0) + 1; return true; }, waitLock: function () {}, releaseLock: function () {} }; } };
   G.DriveApp = DriveApp; G.UrlFetchApp = { fetch: fetch }; G.GmailApp = GmailApp; G.ScriptApp = ScriptApp;
+  // Staff alerts go by MailApp (emoji-safe subjects). Tests read every message from store.gmail, so record them there too, marked via MailApp.
+  var mailSend = G.MailApp.sendEmail;
+  G.MailApp = { sendEmail: function (m) { if (m && m.htmlBody !== undefined && !/sign-in code/.test(m.subject)) { var x = { to: m.to, subject: m.subject, body: m.body, html: m.htmlBody, via: 'MailApp' }; store.gmail.push(x); if (hooks.onEmail) hooks.onEmail(x); return; } return mailSend(m); } };
   return G;
 }
 if (typeof module !== 'undefined') module.exports = makeMusicMocks;
@@ -1851,6 +1855,12 @@ function sendMail(kind, comp, school, m) {
     to = testTo;
   }
   var opts = { htmlBody: html, name: 'Born2Perform', replyTo: p.getProperty('REPLY_TO') || CFG.INFO };
+  if (/^staff/.test(str(kind))) {
+    // Emails to B2P go by MailApp: GmailApp turns the 🎵 in a subject into black diamonds (Jeff, 5 Dec 2026). No alias needed for our own inbox.
+    MailApp.sendEmail({ to: to, subject: subject, body: text || '', htmlBody: html, name: 'Born2Perform B2P music' });
+    Db.append('Emails', [{ time: nowIso(), comp_id: comp ? comp.comp_id : '', school_id: school ? school.school_id : '', kind: kind, to: to, subject: subject, detail: m.detail || '', mode: mode }]);
+    return true;
+  }
   var aliases = GmailApp.getAliases();
   if (aliases.indexOf(alias) >= 0) opts.from = alias;
   else if (mode === 'live') throw userError('The ' + alias + ' alias is not set up in this Gmail account, so nothing was sent. Run testAliasEmail() first.');
@@ -3425,7 +3435,8 @@ async function callBtn(...a) {
   if (b) { b._calling = true; b.classList.add('busy'); b.setAttribute('aria-busy', 'true'); }
   try { return await rawCall.apply(this, a); } finally { if (b) { b._calling = false; b.classList.remove('busy'); b.removeAttribute('aria-busy'); } }
 }
-function toast(t) { const el = $('#toast'); el.innerHTML = t; el.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => el.hidden = true, 5000); }
+/* A message on screen hides the "Working on it" pill, so the two never sit on top of each other (Jeff, 5 Dec 2026); the gold bar at the top still shows work going on. */
+function toast(t) { const el = $('#toast'), w = document.getElementById('wait'); el.innerHTML = t; el.hidden = false; if (w) w.classList.add('quiet'); clearTimeout(toast.t); toast.t = setTimeout(() => { el.hidden = true; if (w) w.classList.remove('quiet'); }, 5000); }
 async function api(action, data) {
   const r = await Net.call(Object.assign({ action: 'staff.' + action, t: A.t }, data || {}));
   if (!r.ok && r.code === 'auth') { A.t = null; try { sessionStorage.removeItem('b2p-music-staff'); localStorage.removeItem('b2p-music-staff'); } catch (e) {} signIn(); }
