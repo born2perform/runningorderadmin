@@ -930,8 +930,21 @@ async function start() {
 async function refresh() {
   if (!A.comp) { $('#main').innerHTML = '<div class="card">No competitions yet. Add one on the Comps tab of the B2P Music sheet.</div>'; return; }
   const r = await api('overview', { comp_id: A.comp }); if (!r.ok) return toast(esc(r.error));
-  A.ov = r; render();
+  A.ov = r; A.at = Date.now(); render();
 }
+/* Keeps itself up to date (Jeff, 5 Dec 2026): when you come back to the page, and every minute while it is open.
+ * Quietly (no spinner), and never while you are typing, editing, choosing schools to email or a track is sending. */
+function idle() {
+  const f = document.activeElement, typing = f && /^(INPUT|TEXTAREA|SELECT)$/.test(f.tagName);
+  return A.t && A.comp && A.ov && !typing && !A.edit && !A.pv && !Object.keys(A.busy).length && !Object.values(A.rq || {}).some(x => x && x.mode) && !document.querySelector('details[open]') && !send.busy;
+}
+async function quietRefresh(minAge) {
+  if (document.hidden || !idle() || Date.now() - (A.at || 0) < minAge || quietRefresh.on) return;
+  quietRefresh.on = 1;
+  try { const r = await rawCall({ action: 'staff.overview', t: A.t, comp_id: A.comp }); if (r.ok && r.comp && idle() && A.ov && r.comp.comp_id === A.ov.comp.comp_id) { const y = scrollY; A.ov = r; A.at = Date.now(); render(); scrollTo(0, y); } } catch (e) {} finally { quietRefresh.on = 0; }
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden) quietRefresh(15000); });
+setInterval(() => quietRefresh(55000), 60000);
 
 function counts() {
   const o = A.ov, rs = o.schools.flatMap(s => s.routines);

@@ -1881,7 +1881,7 @@ function staffSubject(kind, subject) {
   subject = str(subject);
   if (!/^\[B2P music\] /.test(subject)) return subject;
   var rest = subject.replace(/^\[B2P music\] /, ''), k = str(kind);
-  var good = (k === 'staff health' && /all OK/.test(rest)) || (k === 'staff export summary' && !/missing/.test(rest));
+  var good = (k === 'staff health' && /all OK/.test(rest)) || (k === 'staff export summary' && !/missing/.test(rest)) || k === 'staff uploads';
   var info = k === 'staff preview';
   return (good ? '🎵✅ ' : info ? '🎵📋 ' : '🎵⚠️ ') + rest;
 }
@@ -2026,12 +2026,43 @@ function holdChasers(who, compId, schoolId, reason) {
  * request and are still missing music, listing exactly what is missing. A round missed (the trigger did not run that day) is caught up
  * the next morning, once. Rounds are remembered against the deadline, so moving the deadline starts them again.
  * The day before each round, staff get the list so anyone can be held back. The day after the deadline, staff get everyone still missing. */
+/* 9am: one email listing the tracks schools sent in the last 24 hours, by school, with where each school now stands.
+ * No uploads, no email (Jeff, 5 Dec 2026: "something so I can see that someone has done something", not one email per track). */
+function uploadDigest(comp, today) {
+  var c = CacheService.getScriptCache(), key = 'digest:' + comp.comp_id + ':' + today;
+  if (c.get(key)) return;
+  var since = Date.parse(nowIso()) - 24 * 3600 * 1000;
+  var ups = Db.read('Log').filter(function (x) { return x.comp_id === comp.comp_id && x.who === 'school' && /^music (uploaded|replaced)$/.test(str(x.action)) && Date.parse(str(x.time)) >= since; });
+  if (!ups.length) return;
+  var bySchool = {}, order = [];
+  ups.forEach(function (x) { if (!bySchool[x.school_id]) { bySchool[x.school_id] = []; order.push(x.school_id); } bySchool[x.school_id].push(x); });
+  var all = Db.read('Routines').filter(function (r) { return r.comp_id === comp.comp_id; }), decide = 0;
+  var html = order.map(function (sid) {
+    var school = schoolById(sid) || { name: sid }, rs = all.filter(function (r) { return r.school_id === sid && isNeeded(r); });
+    var have = rs.filter(function (r) { return r.file_id; }).length, seen = {};
+    var items = bySchool[sid].filter(function (x) { if (seen[x.routine_id]) return false; seen[x.routine_id] = 1; return true; }).map(function (x) {
+      var r = all.filter(function (y) { return y.routine_id === x.routine_id; })[0] || {}, s = musicState(r);
+      var flag = s === 'decision' || s === 'check' ? ' <b style="color:#b3261e">needs your decision</b>' : '';
+      if (flag) decide++;
+      return '<li>' + esc(r.title || x.routine_id) + (r.duration_secs ? ' (' + fmtSecs(r.duration_secs) + ')' : '') + (x.action === 'music replaced' ? ', a new version' : '') + flag + '</li>';
+    }).join('');
+    return '<p style="margin:16px 0 4px"><b>' + esc(school.name) + '</b>: now <b>' + have + ' of ' + rs.length + '</b> in' + (have >= rs.length && rs.length ? ' &#10003;' : '') + '</p><ul style="margin:0;padding-left:20px">' + items + '</ul>';
+  }).join('');
+  var n = Object.keys(bySchool).length, tracks = order.reduce(function (t, sid) { var u = {}; bySchool[sid].forEach(function (x) { u[x.routine_id] = 1; }); return t + Object.keys(u).length; }, 0);
+  var admin = staffPageUrl(comp.comp_id, 'tracker');
+  var body = '<p style="font-size:18px"><b>' + esc(comp.name) + ': ' + tracks + ' track' + (tracks > 1 ? 's' : '') + ' from ' + n + ' school' + (n > 1 ? 's' : '') + ' in the last 24 hours</b></p>' + html +
+    (admin ? '<p style="margin:18px 0"><a href="' + esc(admin) + '" style="background:#130E88;color:#fff;font-weight:bold;text-decoration:none;padding:12px 22px;border-radius:10px;display:inline-block">Open the tracker</a></p>' : '');
+  sendMail('staff uploads' + (decide ? ' decide' : ''), comp, null, { to: staffTo(), subject: '[B2P music] ' + comp.name + ': ' + tracks + ' new track' + (tracks > 1 ? 's' : '') + ' from ' + n + ' school' + (n > 1 ? 's' : '') + (decide ? ', ' + decide + ' to decide' : ''),
+    html: '<div style="font:15px/1.5 Arial,sans-serif;color:#1a1a24;max-width:600px">' + body + '</div>', text: body.replace(/<li>/g, '\n - ').replace(/<\/(p|ul)>/g, '\n\n').replace(/<a [^>]*href="([^"]+)"[^>]*>([^<]*)<\/a>/g, '$2: $1').replace(/<[^>]+>/g, '').replace(/&#10003;/g, '(all in)').replace(/&amp;/g, '&').replace(/\n{3,}/g, '\n\n').trim() });
+  c.put(key, '1', 82800);
+}
 function dailyMusic() {
   var today = todayISO();
   try { ensureHourly(); } catch (e) {}
   Db.read('Comps').forEach(function (comp) {
     if (/closed|done/i.test(str(comp.status))) return;
     try { exportAlerts(comp, today); } catch (e) { log('system', comp.comp_id, '', '', 'export alert failed', '', '', String(e.userMessage || e.message)); }
+    try { uploadDigest(comp, today); } catch (e) { log('system', comp.comp_id, '', '', 'uploads email failed', '', '', String(e.userMessage || e.message)); }
     var asked = Db.read('Links').some(function (l) { return l.comp_id === comp.comp_id && l.request_sent_at; });
     if (!asked) return;
     var dl = deadlineOf(comp);
@@ -3503,8 +3534,21 @@ async function start() {
 async function refresh() {
   if (!A.comp) { $('#main').innerHTML = '<div class="card">No competitions yet. Add one on the Comps tab of the B2P Music sheet.</div>'; return; }
   const r = await api('overview', { comp_id: A.comp }); if (!r.ok) return toast(esc(r.error));
-  A.ov = r; render();
+  A.ov = r; A.at = Date.now(); render();
 }
+/* Keeps itself up to date (Jeff, 5 Dec 2026): when you come back to the page, and every minute while it is open.
+ * Quietly (no spinner), and never while you are typing, editing, choosing schools to email or a track is sending. */
+function idle() {
+  const f = document.activeElement, typing = f && /^(INPUT|TEXTAREA|SELECT)$/.test(f.tagName);
+  return A.t && A.comp && A.ov && !typing && !A.edit && !A.pv && !Object.keys(A.busy).length && !Object.values(A.rq || {}).some(x => x && x.mode) && !document.querySelector('details[open]') && !send.busy;
+}
+async function quietRefresh(minAge) {
+  if (document.hidden || !idle() || Date.now() - (A.at || 0) < minAge || quietRefresh.on) return;
+  quietRefresh.on = 1;
+  try { const r = await rawCall({ action: 'staff.overview', t: A.t, comp_id: A.comp }); if (r.ok && r.comp && idle() && A.ov && r.comp.comp_id === A.ov.comp.comp_id) { const y = scrollY; A.ov = r; A.at = Date.now(); render(); scrollTo(0, y); } } catch (e) {} finally { quietRefresh.on = 0; }
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden) quietRefresh(15000); });
+setInterval(() => quietRefresh(55000), 60000);
 
 function counts() {
   const o = A.ov, rs = o.schools.flatMap(s => s.routines);
