@@ -330,7 +330,7 @@ var Audio_ = (function () {
       if (str(bytes, 0, 4) === 'RIFF' && str(bytes, 8, 4) === 'WAVE') return 'wav';
       if (str(bytes, 4, 4) === 'ftyp') return 'm4a';
       if (str(bytes, 0, 3) === 'ID3') return 'mp3';
-      if (u8(bytes, 0) === 255 && (u8(bytes, 1) & 0xE0) === 0xE0) return 'mp3';
+      if (u8(bytes, 0) === 255 && (u8(bytes, 1) & 0xE0) === 0xE0 && (u8(bytes, 1) & 6) !== 0) return 'mp3';   // layer bits 00 = AAC (ADTS), not MP3 (review 5 Dec 2026)
     } catch (e) {}
     return '';
   }
@@ -417,7 +417,7 @@ const Track = (function () {
   /* Checks a chosen file. Returns {ok, secs, plays, error}. */
   async function check(file, maxBytes) {
     let e = ext(file.name);
-    const byType = { 'audio/mpeg': 'mp3', 'audio/mp3': 'mp3', 'audio/mp4': 'm4a', 'audio/x-m4a': 'm4a', 'audio/aac': 'm4a', 'audio/wav': 'wav', 'audio/x-wav': 'wav', 'audio/wave': 'wav' }[String(file.type || '').toLowerCase()];
+    const byType = { 'audio/mpeg': 'mp3', 'audio/mp3': 'mp3', 'audio/mp4': 'm4a', 'audio/x-m4a': 'm4a', 'audio/wav': 'wav', 'audio/x-wav': 'wav', 'audio/wave': 'wav' }[String(file.type || '').toLowerCase()];
     if (!TYPES[e] && (byType || !/\.[a-z0-9]{1,5}$/i.test(file.name))) e = byType || 'mp3';   // no ending: judged by the bytes below
     if (!TYPES[e]) return { ok: false, error: 'Please choose an MP3, M4A or WAV file. This one is ' + (e && e.length < 6 ? '.' + e : 'a different kind of file') + '.' };
     if (file.size < 20480) return { ok: false, error: 'This file is too small to be a music track. Please check it is the right file.' };
@@ -849,6 +849,8 @@ function render() {
   // keep anything half typed (and where the cursor was) when the page redraws, e.g. after another track is sent (review 4 Dec 2026)
   const typed = {}, fo = document.activeElement && document.activeElement.id;
   document.querySelectorAll('#main textarea[id], #main input[type=text][id]').forEach(x => { if (x.value) typed[x.id] = x.value; });
+  // the "too long" box keeps its own text (S.pending); never fill it from a different box with the same id (review 5 Dec 2026)
+  Object.keys(typed).forEach(k => { const m = /^why_(.+)$/.exec(k); if (m && S.pending && S.pending[m[1]]) delete typed[k]; });
   $('#main').innerHTML = h;
   Object.keys(typed).forEach(k => { const x = document.getElementById(k); if (x && !x.value) x.value = typed[k]; });
   if (fo && document.getElementById(fo) && document.getElementById(fo) !== document.activeElement) try { document.getElementById(fo).focus({ preventScroll: true }); } catch (e) {}

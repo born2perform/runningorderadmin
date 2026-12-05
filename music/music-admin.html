@@ -395,7 +395,7 @@ var Audio_ = (function () {
       if (str(bytes, 0, 4) === 'RIFF' && str(bytes, 8, 4) === 'WAVE') return 'wav';
       if (str(bytes, 4, 4) === 'ftyp') return 'm4a';
       if (str(bytes, 0, 3) === 'ID3') return 'mp3';
-      if (u8(bytes, 0) === 255 && (u8(bytes, 1) & 0xE0) === 0xE0) return 'mp3';
+      if (u8(bytes, 0) === 255 && (u8(bytes, 1) & 0xE0) === 0xE0 && (u8(bytes, 1) & 6) !== 0) return 'mp3';   // layer bits 00 = AAC (ADTS), not MP3 (review 5 Dec 2026)
     } catch (e) {}
     return '';
   }
@@ -482,7 +482,7 @@ const Track = (function () {
   /* Checks a chosen file. Returns {ok, secs, plays, error}. */
   async function check(file, maxBytes) {
     let e = ext(file.name);
-    const byType = { 'audio/mpeg': 'mp3', 'audio/mp3': 'mp3', 'audio/mp4': 'm4a', 'audio/x-m4a': 'm4a', 'audio/aac': 'm4a', 'audio/wav': 'wav', 'audio/x-wav': 'wav', 'audio/wave': 'wav' }[String(file.type || '').toLowerCase()];
+    const byType = { 'audio/mpeg': 'mp3', 'audio/mp3': 'mp3', 'audio/mp4': 'm4a', 'audio/x-m4a': 'm4a', 'audio/wav': 'wav', 'audio/x-wav': 'wav', 'audio/wave': 'wav' }[String(file.type || '').toLowerCase()];
     if (!TYPES[e] && (byType || !/\.[a-z0-9]{1,5}$/i.test(file.name))) e = byType || 'mp3';   // no ending: judged by the bytes below
     if (!TYPES[e]) return { ok: false, error: 'Please choose an MP3, M4A or WAV file. This one is ' + (e && e.length < 6 ? '.' + e : 'a different kind of file') + '.' };
     if (file.size < 20480) return { ok: false, error: 'This file is too small to be a music track. Please check it is the right file.' };
@@ -1180,8 +1180,12 @@ function roSheet(ws) {
   const at = (r, c) => c < 0 ? '' : S(r[c]);
   // seq = position counting every timed line (breaks, awards and lunch included), which is how Tim's printed PDF numbers them
   let seq = 0;
-  const rows = grid.slice(hi + 1).map(r => ({ ro_number: at(r, cNo), time: cT < 0 ? '' : tm(r[cT]), type: at(r, cType), category: at(r, cCat), age: at(r, cAge), school: at(r, cSch), title: at(r, cTit), seq: cT >= 0 && S(r[cT]) && (at(r, cType) || at(r, cTit)) ? ++seq : 0 }))
-    .filter(x => x.type && !/^type$/i.test(x.type) && (x.title || x.ro_number));   // a repeated heading row is not a routine
+  // a repeated heading row ("Time", "Type" ...) never takes a number (review 5 Dec 2026)
+  const isTime = v => v instanceof Date || typeof v === 'number' || /^\d{1,2}[:.]\d{2}/.test(S(v));
+  const rows = grid.slice(hi + 1).filter(r => !/^type$/i.test(at(r, cType))).map(r => ({ ro_number: at(r, cNo), time: cT < 0 ? '' : tm(r[cT]), type: at(r, cType), category: at(r, cCat), age: at(r, cAge), school: at(r, cSch), title: at(r, cTit), seq: cT >= 0 && isTime(r[cT]) && (at(r, cType) || at(r, cTit)) ? ++seq : 0 }))
+    .filter(x => x.type && !/^type$/i.test(x.type) && (x.title || x.ro_number))   // a repeated heading row is not a routine
+    // a slot heading like "Wildcard Performances" or "Solo/Duet Heats Group 1": no school, and the same words as type and name (Solihull 2024)
+    .filter(x => !(!x.school && x.title.toLowerCase() === x.type.toLowerCase()));
   // Two tables side by side (the 2025 "Printable Running Orders" sheets) put dancers' names under Type: refuse rather than guess.
   const looksRight = rows.filter(x => /team|spot|solo|duet|trio|quartet|novice|experienced|sparks|flames/i.test(x.type)).length;
   if (rows.length && looksRight < rows.length * 0.8) return { rows: [], odd: true };

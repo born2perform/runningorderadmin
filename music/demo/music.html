@@ -330,7 +330,7 @@ var Audio_ = (function () {
       if (str(bytes, 0, 4) === 'RIFF' && str(bytes, 8, 4) === 'WAVE') return 'wav';
       if (str(bytes, 4, 4) === 'ftyp') return 'm4a';
       if (str(bytes, 0, 3) === 'ID3') return 'mp3';
-      if (u8(bytes, 0) === 255 && (u8(bytes, 1) & 0xE0) === 0xE0) return 'mp3';
+      if (u8(bytes, 0) === 255 && (u8(bytes, 1) & 0xE0) === 0xE0 && (u8(bytes, 1) & 6) !== 0) return 'mp3';   // layer bits 00 = AAC (ADTS), not MP3 (review 5 Dec 2026)
     } catch (e) {}
     return '';
   }
@@ -679,11 +679,11 @@ var SHEETS = {
   Schools: ['school_id', 'name', 'ro_name', 'contact_name', 'email', 'cc_email', 'active', 'notes'],
   // One personal link per school per competition. Only a random part is kept here; the link itself is worked out with a
   // secret held in the script properties, so a copy of this sheet cannot be used to open a school's page.
-  Links: ['link_id', 'comp_id', 'school_id', 'nonce', 'created_at', 'revoked_at', 'last_opened_at', 'chasers', 'chasers_sent', 'complete_sent_at', 'request_sent_at', 'last_sent_at'],
+  Links: ['link_id', 'comp_id', 'school_id', 'nonce', 'created_at', 'revoked_at', 'last_opened_at', 'chasers', 'chasers_sent', 'complete_sent_at', 'request_sent_at', 'last_sent_at', 'reset_at'],
   Routines: ['routine_id', 'comp_id', 'school_id', 'kind', 'title', 'category', 'age_group', 'level', 'choice', 'status', 'approved',
     'source', 'ro_number', 'room', 'ro_title', 'ro_key', 'added_at', 'added_by', 'updated_at', 'notes',
     'file_id', 'file_name', 'ext', 'bytes', 'duration_secs', 'length_check', 'over_by', 'school_note', 'decision', 'decision_note', 'judging', 'decided_by', 'decided_at',
-    'uploaded_at', 'uploaded_by', 'versions', 'exported_path', 'exported_file_id', 'exported_at', 'drive_export_id', 'drive_export_src', 'drive_export_key', 'play_ok', 'play_secs', 'play_err', 'play_file', 'play_at'],
+    'uploaded_at', 'uploaded_by', 'versions', 'exported_path', 'exported_file_id', 'exported_at', 'drive_export_id', 'drive_export_src', 'drive_export_key', 'play_ok', 'play_secs', 'play_err', 'play_file', 'play_at', 'file_sig'],
   Uploads: ['upload_id', 'routine_id', 'comp_id', 'school_id', 'link_id', 'session', 'by', 'original_name', 'ext', 'bytes', 'page_secs', 'file_secs', 'note', 'started_at', 'status', 'file_id', 'finished_at'],
   RunningOrder: ['comp_id', 'room', 'ro_number', 'time', 'type', 'category', 'age', 'school', 'title', 'routine_id', 'match', 'imported_at'],
   Mismatches: ['mm_id', 'comp_id', 'kind', 'key', 'routine_id', 'room', 'ro_number', 'school', 'title', 'detail', 'suggest_id', 'resolved', 'how', 'resolved_by', 'resolved_at', 'note', 'found_at'],
@@ -865,6 +865,8 @@ function staffLink(who, compId, schoolId, reset) {
       if (old) {
         var fresh = ensureLink(compId, schoolId), keep = {};
         ['request_sent_at', 'chasers', 'chasers_sent', 'last_sent_at'].forEach(function (k) { if (str(old[k])) keep[k] = old[k]; });
+        keep.reset_at = nowIso();   // the new link can be emailed straight away (review 5 Dec 2026)
+        var c = CacheService.getScriptCache(); ['live', 'test'].forEach(function (md) { ['request', 'chaser'].forEach(function (kd) { c.remove('sending:' + md + ':' + compId + ':' + kd + ':' + schoolId); }); });
         if (Object.keys(keep).length) Db.update('Links', function (r) { return r.link_id === fresh.link_id; }, keep);
       }
     }
@@ -1077,7 +1079,7 @@ function putChunk(L, who, req) {
         throw userError('This file stops part way through (it may not have finished downloading). Please download or export it again, then choose it.', 'type');
       }
       if (kind !== up.ext) up.real_ext = kind;
-      up.file_secs = Audio_.duration(data, up.bytes, kind); up.sniffed = true;
+      up.file_secs = Audio_.duration(data, up.bytes, kind); up.sniff_sig = fileSig(data, up.bytes); up.sniffed = true;
     }
     var res = Store.put(up.session, offset, data, up.bytes);
     if (res.done) { up.inflight = 0; saveHeld(up); return finishUpload(up, res.fileId); }
@@ -1108,7 +1110,7 @@ function finishUpload(up, fileId) {
         throw userError('This file stops part way through (it may not have finished downloading). Please download or export it again, then choose it.', 'type');
       }
       if (kind !== up.ext) up.real_ext = kind;
-      up.file_secs = Audio_.duration(head, up.bytes, kind);
+      up.file_secs = Audio_.duration(head, up.bytes, kind); up.sniff_sig = fileSig(head, up.bytes);
     }
     up.sniffed = true;
   }
@@ -1133,14 +1135,14 @@ function finishUpload(up, fileId) {
     var name = driveName(r, school, ext), t = nowIso();
     var patch = { file_id: fileId, file_name: name, ext: ext, bytes: up.bytes, duration_secs: secs === null ? '' : secs, length_check: check,
       over_by: check === 'over' ? Math.round(secs - max) : '', school_note: up.note || '', decision: '', decision_note: '', judging: '', decided_by: '', decided_at: '',
-      uploaded_at: t, uploaded_by: up.by, versions: num(r.versions, 0) + 1, updated_at: t };
+      uploaded_at: t, uploaded_by: up.by, versions: num(r.versions, 0) + 1, updated_at: t, file_sig: up.sniff_sig || '' };
     // the sheet first, then the files: if Google stops part way, the routine already points at the new track
     Db.update('Routines', function (x) { return x.routine_id === r.routine_id; }, patch);
     Db.update('Uploads', function (x) { return x.upload_id === up.upload_id; }, { status: 'done', file_id: fileId, finished_at: t, file_secs: up.file_secs || '' });
     if (check !== 'ok') clearComplete(up.comp_id, up.school_id);
     Object.keys(patch).forEach(function (k) { r[k] = patch[k]; });
     // the very same file already on another of this school's routines: probably the wrong track picked (review 4 Dec 2026)
-    var twin = Db.read('Routines').filter(function (x) { return x.comp_id === r.comp_id && x.school_id === r.school_id && x.routine_id !== r.routine_id && x.file_id && num(x.bytes, -1) === num(up.bytes, -2); })[0];
+    var twin = Db.read('Routines').filter(function (x) { return x.comp_id === r.comp_id && x.school_id === r.school_id && x.routine_id !== r.routine_id && x.file_id && up.sniff_sig && str(x.file_sig) === up.sniff_sig; })[0];   // same size AND same first 256 KB (review 5 Dec 2026)
     up.done = true; up.routine = publicRoutine(r, up.by !== 'school'); up.same_as = twin ? twin.title : ''; saveHeld(up);
     return { twin: twin, r: r, comp: comp, school: school, check: check, oldId: oldId, oldName: oldName, name: name, secs: secs };
   });
@@ -1203,7 +1205,7 @@ function staffRequestCode(raw) {
   var code = newCode();
   cache.put('code:' + email, JSON.stringify({ code: code, ok: !!staff, tries: 0 }), CFG.CODE_TTL);
   if (staff) {
-    try { MailApp.sendEmail({ to: email, subject: code + ' is your B2P music sign-in code',
+    try { MailApp.sendEmail({ to: email, subject: '🎵🔑 ' + code + ' is your B2P music sign-in code',
       body: 'Your sign-in code for the B2P music staff page is:\n\n' + code + '\n\nIt works for 10 minutes. If you did not ask for it, ignore this email.',
       htmlBody: '<div style="font-family:Arial,sans-serif;color:#1a1a2e;max-width:420px">' +
         '<p style="font-size:16px;margin:0 0 14px">Your sign-in code for the B2P music staff page:</p>' +
@@ -1395,7 +1397,7 @@ function somethingMissing(L, req) {
     var dup = open.filter(function (q) { return lightName(q.title) === lightName(title) && q.kind === kindNow; })[0];
     if (dup) { var dr = Db.read('Routines').filter(function (x) { return x.routine_id === dup.routine_id; })[0]; if (dr) return { r: dr, q: dup, dup: true }; }
     // a routine already on their list: the school is telling us something about it, so no second card (review 4 Dec 2026)
-    var same = Db.read('Routines').filter(function (x) { return x.comp_id === L.comp.comp_id && x.school_id === L.school.school_id && x.approved !== 'no' && x.status !== 'withdrawn' && lightName(x.title) === lightName(title); })[0];
+    var same = Db.read('Routines').filter(function (x) { return x.comp_id === L.comp.comp_id && x.school_id === L.school.school_id && x.approved !== 'no' && x.status !== 'withdrawn' && lightName(x.title) === lightName(title) && x.kind === kindNow && (!str(req.age_group) || !x.age_group || ageKey(x.age_group) === ageKey(req.age_group)); })[0];   // same name, kind and age group (review 5 Dec 2026)
     if (same) { log('school', L.comp.comp_id, L.school.school_id, same.routine_id, 'something wrong with a routine', '', '', title + (str(req.note) ? ' - ' + clip(req.note, CFG.NOTE_MAX) : '')); return { r: same, q: { note: 'About this routine, already on their list: ' + clip(req.note, CFG.NOTE_MAX) }, existing: true }; }
     var r = newRoutine(L.comp.comp_id, L.school.school_id, { kind: req.kind, title: title, category: req.category, age_group: req.age_group, approved: 'pending' }, 'school', 'school');
     var q = { req_id: 'Q' + randomCode(10), comp_id: L.comp.comp_id, school_id: L.school.school_id, routine_id: r.routine_id, kind: r.kind, title: title,
@@ -1508,7 +1510,7 @@ function normName(s) { return str(s).toLowerCase().replace(/&/g, ' and ').replac
 /* Names as typed, give or take capitals, punctuation and "&" / "and". */
 /* Age groups as words: "2 - Junior (11 & Under)" and Tim's "3-Junior (11 & Under)" are the same group. */
 /* Tim's types: Spotlight, Spotlight Solo/Duet/Trio, and in a studio sheet just Solo, Duet or Trio. */
-var SPOT_RE = /spot|\bsolo|\bduet|\btrio/i;
+var SPOT_RE = /spot|\bsolo|\bduet|\btrio|\bquartet/i;
 /* Sparks or Flames (Novice / Experienced), from Tim's type column or the routine's level; '' if not said. */
 function levelOf(t) { t = str(t); return /spark|novice/i.test(t) ? 'sparks' : /flame|experienced/i.test(t) ? 'flames' : ''; }
 function roKind(t) { return SPOT_RE.test(str(t)) ? 'spotlight' : 'team'; }
@@ -1543,6 +1545,7 @@ function importRunningOrder(who, compId, room, rows) {
       school: clip(x.school), title: clip(x.title), imported_at: t };
   }).filter(function (x) {
     if (!x.type) return false;                                    // warm up, awards, lunch
+    if (!x.school && lightName(x.title) === lightName(x.type)) return false;   // a slot heading: "Wildcard Performances", "Solo/Duet Heats Group 1"
     if (!x.title || !RO_RE.test(x.ro_number)) { skipped.push((x.ro_number || '?') + ' ' + (x.title || x.school || '(no name)')); return false; }
     if (seen[x.ro_number]) dup.push(x.ro_number); seen[x.ro_number] = true;
     return true;
@@ -1561,6 +1564,25 @@ function importRunningOrder(who, compId, room, rows) {
   return res;
 }
 /* Rooms with no running order imported yet. Until every room is in, second choices are not dropped and "not in the running order" is not flagged. */
+/* A running order row's matching key: school, title, kind, age group and Sparks/Flames when Tim gives it. */
+function roKeyOf(x) { var lv = levelOf(x.type); return normName(x.school) + '|' + normName(x.title) + '|' + roKind(x.type) + '|' + lightName(x.age) + (lv ? '|' + lv : ''); }
+/* The same key as saved before 5 Dec 2026 (older name rules, no level), so hand matches made then still hold. */
+function roLegacyKey(x) {
+  var light = function (v) { return str(v).toLowerCase().replace(/&/g, ' and ').replace(/[^a-z0-9]+/g, ' ').replace(/^the /, '').replace(/\s+/g, ' ').trim(); };
+  var norm = function (v) { return str(v).toLowerCase().replace(/&/g, ' and ').replace(/[^a-z0-9]+/g, ' ').replace(/\b(the|of|school|dance|dancing|academy|studio|studios|stage|arts|performing)\b/g, ' ').replace(/\s+/g, ' ').trim() || str(v).toLowerCase(); };
+  return norm(x.school) + '|' + norm(x.title) + '|' + (/spot|\bsolo|\bduet|\btrio/i.test(str(x.type)) ? 'spotlight' : 'team') + '|' + light(x.age);
+}
+/* For rows identical in everything but their slot: '#1', '#2' ... by running order position (per room); '' for the rest. */
+function twinTags(rows) {
+  var groups = {}, out = rows.map(function () { return ''; });
+  rows.forEach(function (x, i) { var k = x.room + '|' + roKeyOf(x); (groups[k] = groups[k] || []).push(i); });
+  Object.keys(groups).forEach(function (k) {
+    var g = groups[k]; if (g.length < 2) return;
+    g.sort(function (a, b) { return (parseFloat(rows[a].ro_number) || 0) - (parseFloat(rows[b].ro_number) || 0) || str(rows[a].ro_number).localeCompare(str(rows[b].ro_number)) || a - b; });
+    g.forEach(function (idx, n) { out[idx] = '#' + (n + 1); });
+  });
+  return out;
+}
 function roomsWaiting(comp) {
   var have = {}; Db.read('RunningOrder').forEach(function (x) { if (x.comp_id === comp.comp_id) have[x.room] = true; });
   return roomsOf(comp).filter(function (r) { return !have[r]; });
@@ -1582,18 +1604,24 @@ function crossCheck(who, compId, roChanged) {
     // manual links first, so an automatic match cannot take a routine someone linked by hand
     var order = ro.map(function (x, i) { return i; });
     // a row's key: school, title, kind, age group and, when Tim says it, Sparks or Flames (review 4 Dec 2026: same-named teams swapped music)
-    var keyOf = function (x) { var kind = roKind(x.type), lv = levelOf(x.type); return normName(x.school) + '|' + normName(x.title) + '|' + kind + '|' + lightName(x.age) + (lv ? '|' + lv : ''); };
+    var keyOf = roKeyOf;
     var linked = {}; live.forEach(function (r) { if (r.ro_key) linked[r.ro_key] = (linked[r.ro_key] || []).concat([r]); });
-    var present = {}; ro.forEach(function (x) { present[keyOf(x)] = true; present[keyOf(x) + '#' + x.ro_number] = true; });
+    // identical rows (same school, title, kind, age, level) are told apart by their order among themselves (#1, #2), which
+    // survives Tim renumbering the day (review 5 Dec 2026: the running order number did not)
+    var tagOf = twinTags(ro);
+    var present = {}; ro.forEach(function (x, i) { present[keyOf(x)] = true; present[keyOf(x) + tagOf[i]] = true; present[roLegacyKey(x)] = true; });
+    var isLinked = function (i) { var x = ro[i]; return linked[keyOf(x)] || linked[keyOf(x) + tagOf[i]] || linked[roLegacyKey(x)]; };
     // a hand match whose row has gone (Tim fixed the spelling or moved the age group) falls back to matching by name
     var handOn = function (r) { return r.ro_key && present[r.ro_key]; };
-    order.sort(function (i, j) { return (linked[keyOf(ro[j])] ? 1 : 0) - (linked[keyOf(ro[i])] ? 1 : 0) || i - j; });
+    order.sort(function (i, j) { return (isLinked(j) ? 1 : 0) - (isLinked(i) ? 1 : 0) || i - j; });
     order.forEach(function (i) {
       var x = ro[i], s = schoolOf(x.school), kind = roKind(x.type), key = keyOf(x);
       var mine = s ? live.filter(function (r) { return r.school_id === s.school_id && r.kind === kind && !used[r.routine_id]; }) : [];
       // a hand match is honoured whatever the school spelling or kind (staff chose it), review 4 Dec 2026
       // a hand match to one of two identical rows carries the row number (#9), so the other row cannot take it
-      var hit = live.filter(function (r) { return r.ro_key === key + '#' + x.ro_number && !used[r.routine_id]; })[0] || live.filter(function (r) { return r.ro_key === key && !used[r.routine_id]; })[0], why = '', lv = levelOf(x.type);
+      // keys saved before 5 Dec 2026 (older spelling rules, no level) still count (review 5 Dec 2026)
+      var legacy = roLegacyKey(x), tag = tagOf[i];
+      var hit = live.filter(function (r) { return tag && r.ro_key === key + tag && !used[r.routine_id]; })[0] || live.filter(function (r) { return (r.ro_key === key || r.ro_key === legacy) && !used[r.routine_id]; })[0], why = '', lv = levelOf(x.type);
       if (!hit) {   // Tim moved a hand-matched row to another age group: same school, title and kind, and only one such
         var head3 = function (k) { return str(k).split('|').slice(0, 3).join('|'); };
         var moved = live.filter(function (r) { return r.ro_key && !present[r.ro_key] && !used[r.routine_id] && head3(r.ro_key) === head3(key); });
@@ -1617,7 +1645,7 @@ function crossCheck(who, compId, roChanged) {
         if (sc > bestScore) { bestScore = sc; best = r; }
       });
       x.routine_id = ''; x.match = 'no';
-      found.push({ kind: 'in_ro_not_music', key: 'ro|' + x.room + '|' + key, room: x.room, ro_number: x.ro_number, school: x.school, title: x.title,
+      found.push({ kind: 'in_ro_not_music', key: 'ro|' + x.room + '|' + key, alt: 'ro|' + x.room + '|' + legacy, room: x.room, ro_number: x.ro_number, school: x.school, title: x.title,
         detail: why + (s ? '' : 'School name not recognised. ') + x.type + ' ' + x.category + ' ' + x.age, suggest_id: best && bestScore >= 0.55 ? best.routine_id : '' });
     });
     // Numbers, rooms and confirmations from the matches
@@ -1650,7 +1678,7 @@ function crossCheck(who, compId, roChanged) {
     var taken = {};
     var rows = found.map(function (m) {
       // one old mismatch per new one, same number first, so ticking one of two lookalike rows does not tick both (review 4 Dec 2026)
-      var cands = old.filter(function (o) { return o.key === m.key && !taken[o.mm_id]; });
+      var cands = old.filter(function (o) { return (o.key === m.key || (m.alt && o.key === m.alt)) && !taken[o.mm_id]; }); delete m.alt;   // ticks saved before 5 Dec 2026 still hold
       var was = cands.filter(function (o) { return !m.ro_number || str(o.ro_number) === str(m.ro_number); })[0] || cands[0];
       if (was) taken[was.mm_id] = true;
       m.mm_id = was ? was.mm_id : 'M' + randomCode(8); m.comp_id = compId; m.found_at = was ? was.found_at : t;
@@ -1697,8 +1725,9 @@ function resolveMismatch(who, mmId, how, req) {
     var rox = Db.read('RunningOrder').filter(function (y) { return y.comp_id === compId && y.room === m.room && y.ro_number === m.ro_number; })[0] || {};
     var kind = rox.type ? roKind(rox.type) : SPOT_RE.test(str(m.detail)) ? 'spotlight' : r.kind, lv = levelOf(rox.type);
     var key = normName(m.school) + '|' + normName(m.title) + '|' + kind + '|' + lightName(rox.age) + (lv ? '|' + lv : '');
-    var twins = Db.read('RunningOrder').filter(function (y) { return y.comp_id === compId && normName(y.school) === normName(m.school) && normName(y.title) === normName(m.title) && roKind(y.type) === kind && lightName(y.age) === lightName(rox.age) && levelOf(y.type) === lv; }).length;
-    var p = { ro_key: key + (twins > 1 ? '#' + m.ro_number : ''), updated_at: nowIso() };
+    var all = Db.read('RunningOrder').filter(function (y) { return y.comp_id === compId; }), tags = twinTags(all), at = -1;
+    all.forEach(function (y, i) { if (y.room === m.room && y.ro_number === m.ro_number) at = i; });
+    var p = { ro_key: key + (at >= 0 && rox.type ? tags[at] : ''), updated_at: nowIso() };
     if (r.status === 'withdrawn') p.status = 'required';   // Tim put it back: it returns with its music
     withLock(function () { Db.update('Routines', function (x) { return x.routine_id === rid; }, p); });
     log(who, compId, r.school_id, rid, 'matched to running order', 'ro_key', '', m.room + ' ' + m.ro_number + ' ' + m.title);
@@ -1741,11 +1770,12 @@ function sendMail(kind, comp, school, m) {
   var alias = p.getProperty('FROM_ALIAS') || CFG.INFO;
   var to = m.to || (school ? addrs(school).join(',') : '');
   if (!to) { log('system', comp ? comp.comp_id : '', school ? school.school_id : '', '', 'email not sent: no address', kind, '', ''); return false; }
-  var subject = clip(m.subject, 250), html = m.html, text = m.text;
+  var subject = clip(staffSubject(kind, m.subject), 250), html = m.html, text = m.text;
   if (mode !== 'live') {
     var testTo = p.getProperty('TEST_TO');
     if (!testTo) throw userError('Emails are in test mode and TEST_TO is not set in the script properties.');
-    subject = '[TEST for ' + to + '] ' + subject;
+    var em = /^(🎵\S*)\s/.exec(subject);   // keep the music symbols first, so they still show at a glance
+    subject = em ? em[1] + ' [TEST for ' + to + '] ' + subject.slice(em[0].length) : '[TEST for ' + to + '] ' + subject;
     html = '<p style="background:#fff4d6;padding:8px">TEST: in live mode this would go to ' + esc(to) + '</p>' + html;
     to = testTo;
   }
@@ -1759,6 +1789,16 @@ function sendMail(kind, comp, school, m) {
 }
 /* A school's addresses: email and cc_email, either may hold several split by , or ; */
 function addrs(school) { return [school.email, school.cc_email].map(str).join(',').split(/[,;]/).map(function (a) { return a.trim(); }).filter(String); }
+/* Emails to B2P start with symbols so they stand out in the inbox (Jeff, 5 Dec 2026):
+ * 🎵⚠️ something needs looking at, 🎵✅ all good, 🎵📋 for information. */
+function staffSubject(kind, subject) {
+  subject = str(subject);
+  if (!/^\[B2P music\] /.test(subject)) return subject;
+  var rest = subject.replace(/^\[B2P music\] /, ''), k = str(kind);
+  var good = (k === 'staff health' && /all OK/.test(rest)) || (k === 'staff export summary' && !/missing/.test(rest));
+  var info = k === 'staff preview';
+  return (good ? '🎵✅ ' : info ? '🎵📋 ' : '🎵⚠️ ') + rest;
+}
 function staffTo() { return props().getProperty('STAFF_EMAIL') || CFG.INFO; }
 
 /* At most three alerts per routine and kind an hour, so a link cannot flood B2P's inbox. */
@@ -1859,21 +1899,23 @@ function sendBatch(who, compId, kind, onlyIds, note) {
       var mine = withLock(function () {
         var c = CacheService.getScriptCache(), k = 'sending:' + sendMode() + ':' + compId + ':' + kind + ':' + x.school.school_id;
         var l = Db.read('Links').filter(function (y) { return y.link_id === link.link_id; })[0] || link;
-        var last = kind === 'request' ? str(l.request_sent_at).replace(/^(live|test)\s*/, '') : kind === 'chaser' ? str(l.last_sent_at) : '';
-        var sameMode = kind !== 'request' || str(l.request_sent_at).indexOf(sendMode()) === 0;
-        if (c.get(k) || (last && sameMode && nowDate().getTime() - Date.parse(last) < 30 * 60000)) return false;
+        var last = kind === 'request' ? (str(l.request_sent_at).indexOf(sendMode()) === 0 ? str(l.request_sent_at).replace(/^(live|test)\s*/, '') : '') : kind === 'chaser' ? sentIn(l.last_sent_at) : '';
+        // a new link made after that send (lost or wrong person) must be sendable straight away (review 5 Dec 2026)
+        if (last && str(l.reset_at) && Date.parse(str(l.reset_at)) >= Date.parse(last)) last = '';
+        if (c.get(k) || (last && nowDate().getTime() - Date.parse(last) < 30 * 60000)) return false;
         c.put(k, '1', 600); return true;
       });
       if (!mine) { already.push(x.school.name); return; }
+      var unmark = function () { CacheService.getScriptCache().remove('sending:' + sendMode() + ':' + compId + ':' + kind + ':' + x.school.school_id); };   // a failed send can be tried again
       var m = Mails[kind === 'ro_out' ? 'roOut' : kind](comp, x.school, x, link, days);
       var used = sendMode();   // the mode this email really went in (it can be switched while a batch runs)
       if (sendMail(kind, comp, x.school, m)) {
         sent++; mode = used;
-        var p1 = kind !== 'ro_out' ? { last_sent_at: nowIso() } : {};
+        var p1 = kind !== 'ro_out' ? { last_sent_at: used + ' ' + nowIso() } : {};
         if (kind === 'request' && !/^live/.test(str(link.request_sent_at))) p1.request_sent_at = used + ' ' + nowIso();
         if (Object.keys(p1).length) Db.update('Links', function (l) { return l.link_id === link.link_id; }, p1);
-      } else failed.push(x.school.name + ' (no email address)');
-    } catch (e) { failed.push(x.school.name + ': ' + (e.userMessage || e.message)); }
+      } else { unmark(); failed.push(x.school.name + ' (no email address)'); }
+    } catch (e) { try { unmark(); } catch (e2) {} failed.push(x.school.name + ': ' + (e.userMessage || e.message)); }
   });
   var p = {};
   if (kind === 'request' && mode === 'live' && sent && !comp.request_sent_at) p.request_sent_at = nowIso();
@@ -1924,14 +1966,14 @@ function dailyMusic() {
         try {
           var link = ensureLink(comp.comp_id, x.school.school_id);
           // Not a round the school was asked after (late request), and never within 20 hours of the request or another reminder (review 4 Dec 2026).
-          var asked = str(link.request_sent_at).replace(/^(live|test)\s*/, ''), last = Math.max(Date.parse(asked) || 0, Date.parse(str(link.last_sent_at)) || 0);
+          var asked = str(link.request_sent_at).replace(/^(live|test)\s*/, ''), last = Math.max(Date.parse(asked) || 0, Date.parse(sentIn(link.last_sent_at)) || 0);
           var roundDay = isoDate(new Date(Date.parse(dl + 'T12:00:00Z') - round * 864e5));
           if ((asked && roundDay < todayIn(asked)) || (last && nowDate().getTime() - last < 20 * 36e5)) {
             Db.update('Links', function (l) { return l.link_id === link.link_id; }, { chasers_sent: sent.concat([tag]).join(',') });
             return;
           }
           if (sendMail('chaser', comp, x.school, Mails.chaser(comp, x.school, x, link, d)))
-            Db.update('Links', function (l) { return l.link_id === link.link_id; }, { chasers_sent: sent.concat([tag]).join(','), last_sent_at: nowIso() });
+            Db.update('Links', function (l) { return l.link_id === link.link_id; }, { chasers_sent: sent.concat([tag]).join(','), last_sent_at: sendMode() + ' ' + nowIso() });
         } catch (e) { log('system', comp.comp_id, x.school.school_id, '', 'chaser failed', '', '', String(e.userMessage || e.message)); }
       });
     }
@@ -1982,6 +2024,13 @@ function healthCheck() {
   p.setProperty('HEALTH_SENT', today);
 }
 function daysBetween(a, b) { return Math.round((Date.parse(b + 'T12:00:00Z') - Date.parse(a + 'T12:00:00Z')) / 864e5); }
+/* When a school was last emailed in the CURRENT mode ('' if never): a test-mode email never stops a live one (review 5 Dec 2026). */
+function sentIn(v) { v = str(v); var m = /^(live|test)\s+(.*)$/.exec(v); return m ? (m[1] === sendMode() ? m[2] : '') : ''; }
+/* Size plus a fingerprint of the first 256 KB: equal only for the very same file, not for two tracks of the same length. */
+function fileSig(bytes, size) {
+  try { var n = Math.min(bytes.length, 262144), part = bytes.slice ? bytes.slice(0, n) : bytes; if (n < Math.min(size, 262144)) return '';
+    return size + ':' + Utilities.base64Encode(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, Utilities.base64Encode(part))).slice(0, 22); } catch (e) { return ''; }
+}
 function todayIn(iso) { return Utilities.formatDate(new Date(Date.parse(iso)), 'Europe/London', 'yyyy-MM-dd'); }
 function todayISO() { return Utilities.formatDate(nowDate(), 'Europe/London', 'yyyy-MM-dd'); }
 var DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
@@ -2932,7 +2981,7 @@ const Track = (function () {
   /* Checks a chosen file. Returns {ok, secs, plays, error}. */
   async function check(file, maxBytes) {
     let e = ext(file.name);
-    const byType = { 'audio/mpeg': 'mp3', 'audio/mp3': 'mp3', 'audio/mp4': 'm4a', 'audio/x-m4a': 'm4a', 'audio/aac': 'm4a', 'audio/wav': 'wav', 'audio/x-wav': 'wav', 'audio/wave': 'wav' }[String(file.type || '').toLowerCase()];
+    const byType = { 'audio/mpeg': 'mp3', 'audio/mp3': 'mp3', 'audio/mp4': 'm4a', 'audio/x-m4a': 'm4a', 'audio/wav': 'wav', 'audio/x-wav': 'wav', 'audio/wave': 'wav' }[String(file.type || '').toLowerCase()];
     if (!TYPES[e] && (byType || !/\.[a-z0-9]{1,5}$/i.test(file.name))) e = byType || 'mp3';   // no ending: judged by the bytes below
     if (!TYPES[e]) return { ok: false, error: 'Please choose an MP3, M4A or WAV file. This one is ' + (e && e.length < 6 ? '.' + e : 'a different kind of file') + '.' };
     if (file.size < 20480) return { ok: false, error: 'This file is too small to be a music track. Please check it is the right file.' };
@@ -3364,6 +3413,8 @@ function render() {
   // keep anything half typed (and where the cursor was) when the page redraws, e.g. after another track is sent (review 4 Dec 2026)
   const typed = {}, fo = document.activeElement && document.activeElement.id;
   document.querySelectorAll('#main textarea[id], #main input[type=text][id]').forEach(x => { if (x.value) typed[x.id] = x.value; });
+  // the "too long" box keeps its own text (S.pending); never fill it from a different box with the same id (review 5 Dec 2026)
+  Object.keys(typed).forEach(k => { const m = /^why_(.+)$/.exec(k); if (m && S.pending && S.pending[m[1]]) delete typed[k]; });
   $('#main').innerHTML = h;
   Object.keys(typed).forEach(k => { const x = document.getElementById(k); if (x && !x.value) x.value = typed[k]; });
   if (fo && document.getElementById(fo) && document.getElementById(fo) !== document.activeElement) try { document.getElementById(fo).focus({ preventScroll: true }); } catch (e) {}
