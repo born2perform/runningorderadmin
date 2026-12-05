@@ -178,6 +178,11 @@ main{max-width:1180px}
 .ems .btn.link{padding-left:0}
 .pvh{margin:-6px 0 2px}.pvh .btn{padding-left:0}.pvc h3{margin:0 0 4px}.pvb{margin:0!important}.pvb .btn{padding-left:0}
 .pvl{list-style:none;margin:8px 0;padding:0}.pvl li{border-top:1px solid var(--line)}.pvl label{display:flex;gap:12px;align-items:flex-start;padding:10px 0;margin:0;color:var(--ink);font-size:15px;cursor:pointer}
+.pvsum{margin:6px 0 2px;font-size:14px;color:var(--soft)}.pvsum b{color:var(--ink)}
+.pvgh{display:flex;justify-content:space-between;align-items:center;margin:12px 0 0;min-height:34px}.pvgh span{font:700 12px var(--disp);letter-spacing:.06em;text-transform:uppercase;color:var(--soft)}.pvgh .btn{padding-right:0}.pvgh .btn:first-child{padding-left:0}
+.pvt{display:flex;flex-direction:column;gap:2px;min-width:0}.pvt .note{overflow-wrap:anywhere}
+.pvst{display:block;font-size:13px;font-weight:600;color:#1d7a3a}.pvst svg{width:14px;height:14px;vertical-align:-2px;margin-right:4px}.pvst.warn{color:#8a5a00}.pvagain{font-weight:400;color:var(--soft)}
+.pvdone b{color:var(--soft)}
 .pvl input{width:22px;height:22px;flex:none;margin-top:1px;accent-color:var(--navy)}
 .pvnl{margin:14px 0 4px;color:var(--ink);font-weight:600;font-size:14px}.pvnl span{color:var(--soft);font-weight:400}
 #pvNote{width:100%;font:inherit;font-size:15px;border:1.5px solid var(--line);border-radius:12px;padding:10px 12px;resize:vertical}
@@ -1293,13 +1298,30 @@ async function preview(kind) {
   const NAME = { request: 'Music request', chaser: 'Reminder', ro_out: 'Running order numbers' }[kind], pick = kind !== 'ro_out';
   $('#pv').innerHTML = `<div class="card pvc" id="pvCard"><div class="pvh"><button class="btn small link" onclick="pvClose()">&larr; Back</button></div><h3>${NAME}: who gets it?</h3>
     ${r.warnings.map(w => `<div class="alertbox bad" role="alert">${esc(w)}</div>`).join('')}
-    ${pick && r.to.length > 1 ? `<div class="pvb"><button class="btn small link" id="pvAll" onclick="pvTick()">Tick all</button></div>` : ''}
-    <ul class="pvl">${r.to.map((x, i) => `<li><label>${pick ? `<input type="checkbox" class="pvck" data-i="${i}" ${x.requested && kind === 'request' ? 'data-sent="1"' : ''} ${x.email ? '' : 'disabled'} onchange="pvCount()">` : ''}
-      <span><b>${esc(x.name)}</b>${x.requested && kind === 'request' ? ` <span class="chip">sent ${esc(nd(x.requested))}</span>` : x.test_sent && kind === 'request' && r.mode !== 'live' ? ` <span class="chip">test sent ${esc(nd(x.test_sent))}</span>` : ''}${x.held ? ' <span class="chip warn">reminders held</span>' : ''}<br><span class="note">${x.email ? esc(x.email) : '<b style="color:var(--red)">No email address</b>'}${kind === 'chaser' ? `, ${x.missing} missing` : ''}</span></span></label></li>`).join('') || '<li class="note">No schools to send this to.</li>'}</ul>
+    ${pvList(r, kind, pick)}
     ${r.note_ok ? '' : '<!--'}<label for="pvNote" class="pvnl">Your own note at the top <span>(optional)</span></label><textarea id="pvNote" rows="3" maxlength="1500" placeholder="For example: We are trying out a new music system. If anything does not work, just reply to this email." oninput="pvNoteShow()"></textarea>${r.note_ok ? '' : '-->'}
     ${r.sample ? `<details class="pvmail"><summary>See the email</summary><p><b>${esc(r.sample.subject)}</b></p><div class="preview" id="pvHtml">${r.sample.html}</div></details>` : ''}
     <div class="pvsend"><button class="btn primary" id="pvSend" onclick="send()">Send</button><span class="note">${r.mode === 'live' ? 'Goes to the schools' : 'Test mode: comes to you'}</span></div></div>`;
   const em = $('.emcard'); if (em) em.hidden = true; pvCount(); scrollTo({ top: $('#pvCard').getBoundingClientRect().top + scrollY - 12 });
+}
+/* Who gets it: schools still to send first, the ones already sent in their own group below with a green "Sent" line
+ * (Jeff, 5 Dec 2026: the floating "sent" label was mixed in with the rest). Ticking a sent school sends it again. */
+function pvList(r, kind, pick) {
+  const req = kind === 'request', live = r.mode === 'live';
+  const sentOf = x => req ? (x.requested ? 'Sent ' + nd(x.requested) : !live && x.test_sent ? 'Test sent ' + nd(x.test_sent) : '') : '';
+  const isSent = x => req && !!(x.requested || (!live && x.test_sent));   // test mode groups by test sends, so the demo shows the same layout
+  const row = (x, i) => { const st = sentOf(x);
+    return `<li${st ? ' class="pvdone"' : ''}><label>${pick ? `<input type="checkbox" class="pvck" data-i="${i}" ${isSent(x) ? 'data-sent="1"' : ''} ${x.email ? '' : 'disabled'} onchange="pvCount()">` : ''}
+      <span class="pvt"><b>${esc(x.name)}</b>${st ? `<span class="pvst">${ic('check')} ${esc(st)}${isSent(x) ? '<span class="pvagain">, tick to send again</span>' : ''}</span>` : ''}${x.held ? '<span class="pvst warn">Reminders held</span>' : ''}
+      <span class="note">${x.email ? esc(x.email) : '<b style="color:var(--red)">No email address</b>'}${kind === 'chaser' ? `, ${x.missing} missing` : ''}</span></span></label></li>`; };
+  const items = r.to.map((x, i) => [x, i]);
+  if (!items.length) return '<ul class="pvl"><li class="note">No schools to send this to.</li></ul>';
+  const todo = items.filter(([x]) => !isSent(x)), done = items.filter(([x]) => isSent(x));
+  let h = req && done.length ? `<p class="pvsum"><b>${done.length} of ${items.length}</b> sent so far</p>` : '';
+  if (todo.length) h += `<div class="pvgh">${done.length ? '<span>Not sent yet (' + todo.length + ')</span>' : ''}${pick && todo.length > 1 ? `<button class="btn small link" id="pvAll" onclick="pvTick()">Tick all</button>` : ''}</div><ul class="pvl">${todo.map(([x, i]) => row(x, i)).join('')}</ul>`;
+  else if (req) h += '<div class="alertbox ok">Every school has been sent the request.</div>';
+  if (done.length) h += `<div class="pvgh"><span>Already sent (${done.length})</span></div><ul class="pvl">${done.map(([x, i]) => row(x, i)).join('')}</ul>`;
+  return h;
 }
 function pvNoteShow() {
   const el = $('#pvHtml'), v = $('#pvNote').value.trim(); if (!el) return;
