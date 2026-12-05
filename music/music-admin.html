@@ -190,6 +190,12 @@ main{max-width:1180px}
 @media (max-width:640px){.stbtns{display:grid;grid-template-columns:1fr 1fr}.stbtns .btn{justify-content:center}}
 .rt{width:100%;font-size:14px}
 .rt td{vertical-align:middle;overflow-wrap:anywhere}
+.dec{background:var(--tint);border-radius:12px;padding:10px 12px;margin:6px 0 10px;white-space:normal;text-align:left;max-width:420px;min-width:360px}
+.dech{margin:0 0 8px;font-size:14px;font-weight:600;color:var(--ink)}
+.decg{display:grid;grid-template-columns:1fr 1fr;gap:8px}.decg .btn{justify-content:center;width:100%;margin:0;text-align:center;padding-left:6px;padding-right:6px;white-space:nowrap}
+@media (max-width:330px){.decg{grid-template-columns:1fr}}
+.rtools{display:inline-flex;gap:8px}
+@media (max-width:640px){.dec{max-width:none;min-width:0}.rtools{display:grid;grid-template-columns:1fr 1fr;width:100%}.rtools .btn{justify-content:center}}
 .rt .acts{white-space:nowrap;text-align:right}
 .ed{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:6px 10px;background:var(--tint);border-radius:12px;padding:10px;margin:6px 0}
 .ed label{margin:0 0 2px}
@@ -991,8 +997,8 @@ function schoolBody(s) {
       <td>${chip(r)}${r.export_stale ? ' <span class="chip warn">Changed since export</span>' : ''}<br><span class="note">${r.duration ? fmt(r.duration) : ''}${r.uploaded_at ? ', ' + esc(nd(r.uploaded_at)) + (r.uploaded_by !== 'school' ? ' by B2P' : '') : ''}</span>
       ${busy ? `<div class="bar" id="bar-${r.routine_id}"><i style="width:${Math.round(busy.f * 100)}%"></i></div><span class="note" id="bt-${r.routine_id}">${esc(busy.text)}</span>` : ''}</td>
       <td class="acts">${r.state === 'decision' || r.state === 'check' ? acceptButtons(r, true) : ''}${r.judging === 'stop' ? '<span class="chip warn">Judges stop at the limit</span> ' : r.judging === 'fade' ? '<span class="chip warn">Fade at the limit</span> ' : ''}
-      ${busy ? '' : `<label class="btn small" style="margin:0" tabindex="0" role="button" aria-label="Upload a track for ${esc(r.title)}" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();this.querySelector('input').click()}">${ic('up')} Upload<input type="file" hidden accept=".mp3,.m4a,.wav" onchange="staffUpload('${r.routine_id}',this)"></label>`}
-      <button class="btn small" onclick="A.edit={id:'${r.routine_id}'};render()">${ic('edit')} Edit</button></td></tr>${editing ? `<tr><td colspan="4">${editBox(r)}</td></tr>` : ''}`;
+      <div class="rtools">${busy ? '' : `<label class="btn small" style="margin:0" tabindex="0" role="button" aria-label="Upload a track for ${esc(r.title)}" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();this.querySelector('input').click()}">${ic('up')} Upload<input type="file" hidden accept=".mp3,.m4a,.wav" onchange="staffUpload('${r.routine_id}',this)"></label>`}
+      <button class="btn small" onclick="A.edit={id:'${r.routine_id}'};render()">${ic('edit')} Edit</button></div></td></tr>${editing ? `<tr><td colspan="4">${editBox(r)}</td></tr>` : ''}`;
   }).join('');
   return `<div class="sbody"><p class="note">${esc(s.contact_name)}, ${esc(s.email || 'no email address')}${s.chasers ? ', ' + esc(s.chasers) : ''}${s.chasers_sent ? ', chasers sent: ' + esc(chSent(s.chasers_sent)) : ''}</p>
     <table class="rt"><thead><tr><th>No.</th><th>Routine</th><th>Music</th><th></th></tr></thead><tbody>${rows}</tbody></table>
@@ -1037,11 +1043,12 @@ async function hold(sid, on) {
 }
 /* Over the limit: accepting means saying how the judges score it (Jeff, 23 Nov 2026). Danced in full either way. */
 function acceptButtons(r, small) {
-  const c = small ? 'btn small' : 'btn', l = A.ov.comp.limits, lim = fmt(r.kind === 'team' ? l.team : l.spotlight);
+  const c = 'btn small', l = A.ov.comp.limits, lim = fmt(r.kind === 'team' ? l.team : l.spotlight);
+  const head = r.state === 'decision' ? (small ? `${Math.round(r.over_by)} seconds over ${lim}. Your decision:` : 'Your decision:') : 'Length unknown. Listen, then:';
   const acc = r.state === 'decision'
-    ? `<button class="${c} primary" onclick="decide('${r.routine_id}','accepted','full')">Accept: judged in full</button> <button class="${c} primary" onclick="decide('${r.routine_id}','accepted','stop')">Accept: judges stop at ${lim}</button> <button class="${c} primary" onclick="decide('${r.routine_id}','accepted','fade')">Accept: fade out at ${lim}</button>`
-    : `<button class="${c} primary" onclick="decide('${r.routine_id}','accepted')">Accept</button>`;
-  return acc + ` <button class="${c} danger" onclick="decide('${r.routine_id}','rejected')">Turn down</button> `;
+    ? `<button class="${c}" onclick="decide('${r.routine_id}','accepted','full')">Judge in full</button><button class="${c}" onclick="decide('${r.routine_id}','accepted','stop')">Judges stop at ${lim}</button><button class="${c}" onclick="decide('${r.routine_id}','accepted','fade')">Fade out at ${lim}</button>`
+    : `<button class="${c}" onclick="decide('${r.routine_id}','accepted')">Accept</button>`;
+  return `<div class="dec"><p class="dech">${head}</p><div class="decg">${acc}<button class="${c} danger" onclick="decide('${r.routine_id}','rejected')">Turn down</button></div></div>`;
 }
 async function decide(id, d, judging) {
   const note = d === 'rejected' ? prompt('Why? This goes to the school in the email asking for a new track.') : '';
@@ -1071,7 +1078,7 @@ function needs() {
   let h = '<h2>Tracks to decide</h2>' + (rs.length ? rs.map(r => `<div class="card"><div class="row"><div style="flex:1"><h3>${esc(r.school)}: ${esc(r.title)}</h3>
     <p class="big" style="margin:4px 0">${r.state === 'decision' ? `<b style="color:var(--red)">${fmt(r.duration)}</b>, limit ${fmt(r.kind === 'team' ? l.team : l.spotlight)}: <b>${Math.round(r.over_by)} seconds over</b>` : 'The length could not be read. Please listen to it.'}</p>
     ${r.school_note ? `<div class="alertbox info"><b>The school says:</b> ${esc(r.school_note)}</div>` : ''}<p class="note">File: ${esc(r.file_name)} (in the Uploads folder on Drive)</p></div>
-    <div class="row">${acceptButtons(r)}</div></div></div>`).join('') : '<div class="empty">Nothing to decide.</div>');
+    ${acceptButtons(r)}</div></div>`).join('') : '<div class="empty">Nothing to decide.</div>');
   h += '<h2>"Something missing?" from schools</h2>' + (o.requests.length ? o.requests.map(reqCard).join('') : '<div class="empty">No requests waiting.</div>');
   return h;
 }
