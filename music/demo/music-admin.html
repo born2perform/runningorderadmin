@@ -137,6 +137,16 @@ main{max-width:1180px}
 .top header,.band{max-width:1180px}
 .stats{display:grid;grid-template-columns:repeat(4,1fr);background:#fff;border-radius:18px;box-shadow:var(--shadow);overflow:hidden}
 .stat{background:none;border:0;border-left:1px solid var(--line);padding:12px 8px 11px;cursor:pointer;text-align:center;font:inherit;color:var(--soft);font-size:12px;line-height:1.2;min-height:0}
+.stat .mini{display:block;height:4px;border-radius:3px;background:#eceef4;margin:7px 10% 0;overflow:hidden}.stat .mini i{display:block;height:100%;background:#22a061;border-radius:3px}
+.stat.on{background:#f4f4fb}
+.ppanel{background:#fff;border-radius:18px;box-shadow:var(--shadow);margin-top:10px;padding:16px;animation:pin .18s ease-out}
+@keyframes pin{from{opacity:0;transform:translateY(-6px)}}
+.ppanel h3{margin:0 0 2px;font:800 20px var(--disp);color:var(--navy)}.ppanel .note{margin:0 0 12px;font-size:14px}.pclose{float:right;padding-right:0}
+.pbar{display:flex;height:22px;border-radius:11px;overflow:hidden;background:#eceef4}.pbar i{display:block;height:100%;transition:width .4s}
+.pbar .g,.pleg .g{background:#22a061}.pbar .q,.pleg .q{background:#9fa2b4}.pbar .p,.pleg .p{background:repeating-linear-gradient(-45deg,#ffcf5a 0 6px,#ffc22e 6px 12px)}.pbar .r,.pleg .r{background:#f3c6c2}.pbar .n,.pleg .n{background:#eceef4;border:1px solid #d6d8e2}
+.pleg{list-style:none;padding:0;margin:12px 0 0}.pleg li{display:flex;align-items:center;gap:10px;padding:8px 0;border-top:1px solid var(--line)}.pleg li:first-child{border-top:0}
+.pleg li.go{cursor:pointer}.pleg li.go .t{color:var(--navy);text-decoration:underline}.pleg .sw{width:14px;height:14px;border-radius:4px;flex:none}.pleg b{margin-left:auto;font:800 17px var(--disp)}.pleg .t{display:block;color:var(--soft);font-size:13px}
+@media (prefers-reduced-motion:reduce){.ppanel{animation:none}.pbar i{transition:none}}
 .stat:first-child{border-left:0}
 .stat b{display:block;font:800 24px/1.1 var(--disp);color:var(--navy);margin-bottom:3px;font-variant-numeric:tabular-nums}
 .stat.alarm b{color:var(--red)}
@@ -3571,11 +3581,11 @@ function render() {
     <div class="meta"><span>${esc(nd(c.date))}</span><span>Music by <b>${c.music_deadline ? esc(nd(c.music_deadline)) : 'no deadline set'}</b></span><button class="sync ${sync.c}" onclick="tab('export')" title="Open the Dropbox tab">${UPI}${esc(sync.s)}</button><span class="mode ${o.send_mode}" title="${o.send_mode === 'live' ? 'Emails go to schools' : 'Emails come to us, not schools'}">${o.send_mode === 'live' ? 'Live' : 'Test mode'}</span></div>`;
   const need = n.decide + n.requests;
   let h = (A.problems || []).map(p => `<div class="alertbox bad" role="alert">${esc(p)}</div>`).join('') + `<div class="stats">
-    <button class="stat${n.schools && n.complete === n.schools ? ' good' : ''}" onclick="tab('tracker')"><b>${n.complete}/${n.schools}</b>Schools done</button>
-    <button class="stat${n.needed && n.done === n.needed ? ' good' : ''}" onclick="tab('tracker')"><b>${n.done}/${n.needed}</b>Tracks in</button>
+    <button class="stat${n.schools && n.complete === n.schools ? ' good' : ''}${A.prog === 'schools' ? ' on' : ''}" aria-expanded="${A.prog === 'schools'}" onclick="prog('schools')"><b>${n.complete}/${n.schools}</b>Schools done${mini(n.complete, n.schools)}</button>
+    <button class="stat${n.needed && n.done === n.needed ? ' good' : ''}${A.prog === 'tracks' ? ' on' : ''}" aria-expanded="${A.prog === 'tracks'}" onclick="prog('tracks')"><b>${n.done}/${n.needed}</b>Tracks in${mini(n.done, n.needed)}</button>
     <button class="stat${need ? ' alarm' : ''}" onclick="tab('needs')"><b>${need}</b>Need you</button>
     <button class="stat${n.mm ? ' alarm' : ''}" onclick="tab('ro')"><b>${o.running_order ? n.mm : '&ndash;'}</b>${o.running_order ? 'To tick' : 'Running order'}</button></div>
-    <div class="tabs" role="tablist" aria-label="Sections">${[['tracker', 'Tracker'], ['needs', 'Needs you', need], ['ro', 'Running order', n.mm], ['over', 'Over-length lists'], ['emails', 'Emails']].map(t => `<button role="tab" aria-selected="${A.tab === t[0]}" class="${A.tab === t[0] ? 'on' : ''}" onclick="tab('${t[0]}')">${t[1]}${t[2] ? '<span class="n">' + t[2] + '</span>' : ''}</button>`).join('')}<button role="tab" aria-selected="${A.tab === 'export'}" class="act${A.tab === 'export' ? ' on' : ''}" onclick="tab('export')" aria-label="Send to Dropbox: ${esc(sync.t)}">${UPI}Dropbox<i class="sdot ${sync.c}" aria-hidden="true"></i></button></div>`;
+    ${progPanel(n)}<div class="tabs" role="tablist" aria-label="Sections">${[['tracker', 'Tracker'], ['needs', 'Needs you', need], ['ro', 'Running order', n.mm], ['over', 'Over-length lists'], ['emails', 'Emails']].map(t => `<button role="tab" aria-selected="${A.tab === t[0]}" class="${A.tab === t[0] ? 'on' : ''}" onclick="tab('${t[0]}')">${t[1]}${t[2] ? '<span class="n">' + t[2] + '</span>' : ''}</button>`).join('')}<button role="tab" aria-selected="${A.tab === 'export'}" class="act${A.tab === 'export' ? ' on' : ''}" onclick="tab('export')" aria-label="Send to Dropbox: ${esc(sync.t)}">${UPI}Dropbox<i class="sdot ${sync.c}" aria-hidden="true"></i></button></div>`;
   h += ({ tracker, needs, ro, emails, exporter, over: overLists })[A.tab === 'export' ? 'exporter' : A.tab]();
   if (A.tab === 'over') loadOver();
   $('#main').innerHTML = h;
@@ -3587,6 +3597,32 @@ function tabEdges() {
   const set = () => { t.classList.toggle('more-r', t.scrollLeft + t.clientWidth < t.scrollWidth - 4); t.classList.toggle('more-l', t.scrollLeft > 4); };
   t.onscroll = set; set();
   if (A.tab === 'export') { const b = t.querySelector('.act'); if (b) b.scrollIntoView({ inline: 'end', block: 'nearest' }); }
+}
+/* Tap "Schools done" or "Tracks in": a bar opens showing what is in against what is not (Jeff, 5 Dec 2026, from the mockup). */
+const mini = (a, b) => `<span class="mini" aria-hidden="true"><i style="width:${b ? Math.round(a / b * 100) : 0}%"></i></span>`;
+function prog(k) { A.prog = A.prog === k ? null : k; if (A.prog === 'schools' && (!A.emSt || A.emSt.comp !== A.comp)) loadEmSt(); render(); }
+function progPanel(n) {
+  const k = A.prog, o = A.ov; if (!k) return '';
+  const pc = (a, b) => b ? (a / b * 100).toFixed(1) : 0;
+  const bar = segs => `<div class="pbar" role="img" aria-label="${segs.map(x => x[2] + ': ' + x[1]).join(', ')}">${segs.map(x => x[1] ? `<i class="${x[0]}" style="width:${pc(x[1], segs.reduce((t, y) => t + y[1], 0))}%"></i>` : '').join('')}</div>`;
+  const leg = segs => `<ul class="pleg">${segs.map(x => `<li${x[4] ? ` class="go" onclick="${x[4]}"` : ''}><span class="sw ${x[0]}"></span><span>${x[2]}${x[3] ? `<span class="t">${x[3]}</span>` : ''}</span><b>${x[1]}</b></li>`).join('')}</ul>`;
+  let h, sub, segs;
+  if (k === 'schools') {
+    const dl = o.comp.music_deadline, days = dl ? Math.ceil((Date.parse(dl + 'T23:59:59Z') - Date.now()) / 864e5) : null;
+    sub = dl ? `Deadline ${esc(nd(dl))}${days > 1 ? `, ${days} days to go` : days === 1 ? ', 1 day to go' : days === 0 ? ', today' : ', passed'}` : 'No music deadline set';
+    const st = A.emSt && A.emSt.comp === A.comp ? A.emSt : null, asked = st ? new Set(st.to.filter(x => x.requested).map(x => x.school_id)) : null;
+    const done = o.schools.filter(s => s.needed && !s.missing).length, some = o.schools.filter(s => s.needed && s.missing && s.done).length;
+    const none = o.schools.filter(s => !(s.needed && !s.missing) && !(s.needed && s.missing && s.done));
+    segs = [['g', done, 'All music in'], ['p', some, 'Some in', 'started, not finished']];
+    if (asked) { const a = none.filter(s => asked.has(s.school_id)).length; segs.push(['r', a, 'Asked, nothing yet'], ['n', none.length - a, 'Not asked yet', none.length - a ? 'tap to send the music request' : '', none.length - a ? "tab('emails')" : '']); }
+    else segs.push(['n', none.length, 'Nothing in yet', 'checking who has been asked\u2026']);
+    h = `${n.complete} of ${n.schools} school${n.schools === 1 ? '' : 's'} done`;
+  } else {
+    const rs = o.schools.flatMap(s => s.routines), dec = rs.filter(r => r.state === 'decision' || r.state === 'check').length;
+    segs = [['g', Math.max(0, n.done - dec), 'In and OK'], ['q', dec, 'In, needs your decision', '', dec ? "tab('needs')" : ''], ['n', n.needed - n.done, 'Still to come']];
+    h = `${n.done} of ${n.needed} track${n.needed === 1 ? '' : 's'} in`; sub = n.needed ? `${Math.round(n.done / n.needed * 100)}% done, ${n.needed - n.done} still to come` : 'No tracks needed yet';
+  }
+  return `<div class="ppanel"><button class="btn small link pclose" onclick="prog(null)">Close</button><h3>${h}</h3><p class="note">${sub}</p>${bar(segs)}${leg(segs)}</div>`;
 }
 function tab(t) { A.tab = t; render(); }
 const UPI = '<svg class="upi" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4m0 0l-5 5m5-5l5 5M5 20h14"/></svg>';
@@ -3907,7 +3943,7 @@ function emails() {
 }
 async function loadEmSt() {
   if (loadEmSt.busy) return; loadEmSt.busy = 1;
-  try { const r = await rawCall({ action: 'staff.preview', t: A.t, comp_id: A.comp, kind: 'request' }); if (r.ok) { A.emSt = { comp: A.comp, to: r.to, mode: r.mode }; if (A.tab === 'emails' && !A.pv) render(); } } finally { loadEmSt.busy = 0; }
+  try { const r = await rawCall({ action: 'staff.preview', t: A.t, comp_id: A.comp, kind: 'request' }); if (r.ok) { A.emSt = { comp: A.comp, to: r.to, mode: r.mode }; if ((A.tab === 'emails' || A.prog === 'schools') && !A.pv) render(); } } finally { loadEmSt.busy = 0; }
 }
 async function preview(kind) {
   const r = await api('preview', { comp_id: A.comp, kind }); if (!r.ok) return toast(esc(r.error));
