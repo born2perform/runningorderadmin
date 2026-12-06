@@ -1191,7 +1191,7 @@ async function reqGo(id, d) {
 function ro() {
   const o = A.ov, rooms = o.comp.rooms, mm = o.mismatches;
   const rs = o.schools.flatMap(s => s.routines.map(r => Object.assign({ school: s.name }, r))).filter(r => r.state !== 'withdrawn');
-  let h = `<div class="card"><h3>Import Tim's running order</h3><p class="note">Choose his "Plain Text Running Order" Excel file. Import each room separately. Importing again (a new version) is fine: numbers update, and ticked mismatches stay ticked if they are still the same.</p>
+  let h = `<div class="card"><h3>Import the Running Order</h3><p class="note">Choose the "Plain Text Running Order" Excel file. Import each room separately. Importing again (a new version) is fine: numbers update, and ticked mismatches stay ticked if they are still the same.</p>
     <div class="row"><select id="room" style="width:auto">${rooms.map(r => `<option>${esc(r)}</option>`).join('')}</select><label class="btn gold" style="margin:0" tabindex="0" role="button" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();this.querySelector('input').click()}">Choose the file<input type="file" hidden accept=".xlsx,.xls,.csv" onchange="readRO(this)"></label></div>
     <p class="note">${o.running_order ? o.running_order + ' routines in the running order. Last imported ' + esc(ndt(o.comp.ro_imported_at)) : 'Not imported yet.'}</p></div>`;
   if (!o.running_order) return h;
@@ -1204,10 +1204,10 @@ function ro() {
   const card = m => {
     if (m.kind === 'in_ro_not_music') return `<div class="card mm${m.resolved ? ' done' : ''}"><div><span class="chip bad">In the running order, not on the music list</span><h3 style="margin-top:6px">${esc(m.room)} ${esc(m.ro_number)}. ${esc(m.school)}: ${esc(m.title)}</h3><p class="note">${esc(m.detail)}</p>
       ${m.resolved ? `<p class="note">Ticked by ${esc(m.resolved_by)}: ${esc(m.note)}</p>` : `<div class="row"><select id="l_${m.mm_id}" style="flex:1;min-width:220px">${opts(m.suggest_id)}</select><button class="btn small primary" onclick="resolve('${m.mm_id}','link')">Same routine</button></div>
-      <div class="row" style="margin-top:6px">${schoolPick(m)}<button class="btn small" onclick="resolve('${m.mm_id}','add')">Add it to the music list</button><input id="n_${m.mm_id}" placeholder="or a note, e.g. Tim to remove" style="flex:1;min-width:200px"><button class="btn small" onclick="resolve('${m.mm_id}','ok')">Tick with note</button></div>`}</div>
+      <div class="row" style="margin-top:6px">${schoolPick(m)}<button class="btn small" onclick="resolve('${m.mm_id}','add')">Add it to the music list</button><input id="n_${m.mm_id}" placeholder="or a note, e.g. to be removed" style="flex:1;min-width:200px"><button class="btn small" onclick="resolve('${m.mm_id}','ok')">Tick with note</button></div>`}</div>
       ${m.resolved ? `<button class="btn small link" onclick="resolve('${m.mm_id}','reopen')">Undo tick</button>` : ''}</div>`;
     return `<div class="card mm${m.resolved ? ' done' : ''}"><div><span class="chip warn">On the music list, not in the running order</span><h3 style="margin-top:6px">${esc(m.school)}: ${esc(m.title)}</h3><p class="note">${esc(m.detail)}</p>
-      ${m.resolved ? `<p class="note">Ticked by ${esc(m.resolved_by)}: ${esc(m.note)}</p>` : `<div class="row"><button class="btn small danger" onclick="resolve('${m.mm_id}','withdraw')">Withdraw it (not dancing)</button><input id="n_${m.mm_id}" placeholder="or a note, e.g. Tim adding it" style="flex:1;min-width:200px"><button class="btn small" onclick="resolve('${m.mm_id}','ok')">Tick with note</button></div>`}</div>
+      ${m.resolved ? `<p class="note">Ticked by ${esc(m.resolved_by)}: ${esc(m.note)}</p>` : `<div class="row"><button class="btn small danger" onclick="resolve('${m.mm_id}','withdraw')">Withdraw it (not dancing)</button><input id="n_${m.mm_id}" placeholder="or a note, e.g. being added" style="flex:1;min-width:200px"><button class="btn small" onclick="resolve('${m.mm_id}','ok')">Tick with note</button></div>`}</div>
       ${m.resolved ? `<button class="btn small link" onclick="resolve('${m.mm_id}','reopen')">Undo tick</button>` : ''}</div>`;
   };
   const byHand = rs.filter(r => r.linked_by_hand);
@@ -1268,8 +1268,8 @@ async function readRO(input) {
   if (!window.XLSX) return toast('The Excel reader has not loaded. Check the internet connection and reload.');
   const wb = XLSX.read(await file.arrayBuffer()), room = $('#room').value;
   const found = wb.SheetNames.map(name => Object.assign({ name }, roSheet(wb.Sheets[name]) || { rows: [] })).filter(x => x.rows.length);
-  if (!found.length && wb.SheetNames.some(n => (roSheet(wb.Sheets[n]) || {}).odd)) return toast('This running order is laid out in a way the music tool cannot read safely (two tables side by side). Use Tim\'s plain text running order instead.');
-  if (!found.length) return toast('No routines found. This does not look like Tim\'s plain text running order (it needs Type and Team/Performer(s) headings, with routines under them).');
+  if (!found.length && wb.SheetNames.some(n => (roSheet(wb.Sheets[n]) || {}).odd)) return toast('This running order is laid out in a way the music tool cannot read safely (two tables side by side). Use the plain text Running Order instead.');
+  if (!found.length) return toast('No routines found. This does not look like the plain text Running Order (it needs Type and Team/Performer(s) headings, with routines under them).');
   let pick = found[0];
   if (found.length > 1) {
     const words = room.toLowerCase().split(/[^a-z0-9]+/).filter(w => w.length > 2), byName = found.filter(x => words.some(w => x.name.toLowerCase().includes(w)));
@@ -1281,7 +1281,7 @@ async function readRO(input) {
   if (!pick.numbered) {
     if (!rows.every(x => x.seq)) return toast(`The sheet "${esc(pick.name)}" has no running order numbers and some routines have no time, so they cannot be numbered safely. Use the version with the numbers down the left.`);
     const last = rows[rows.length - 1];
-    if (!confirm(`This running order has no running order numbers in it.\n\nNumber it the way Tim's printed running order does: every line with a time counts, breaks and awards included. The first routine becomes ${rows[0].seq} (${rows[0].time}, ${rows[0].title}) and the last ${last.seq} (${last.time}, ${last.title}).\n\nCheck a few numbers against his PDF afterwards.`)) return;
+    if (!confirm(`This running order has no running order numbers in it.\n\nNumber it the way the printed Running Order does: every line with a time counts, breaks and awards included. The first routine becomes ${rows[0].seq} (${rows[0].time}, ${rows[0].title}) and the last ${last.seq} (${last.time}, ${last.title}).\n\nCheck a few numbers against the PDF afterwards.`)) return;
     rows.forEach(x => { x.ro_number = String(x.seq); });
   }
   if (!confirm(`Import ${rows.length} routines into ${room}` + (found.length > 1 ? ` from the sheet "${pick.name}"?` : '?'))) return;
