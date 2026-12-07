@@ -212,6 +212,14 @@ main{max-width:1180px}
 .rtools{display:inline-flex;gap:8px}
 @media (max-width:640px){.dec{max-width:none;min-width:0}.rtools{display:grid;grid-template-columns:1fr 1fr;width:100%}.rtools .btn{justify-content:center}}
 .rt .acts{white-space:nowrap;text-align:right}
+.fm{border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin:0 0 12px;background:#fff}
+.fm h4{margin:0;font:800 16px var(--disp);color:var(--navy);overflow-wrap:anywhere}.fm .note{margin:2px 0 8px}
+.fm ul{list-style:none;margin:8px 0;padding:0}.fm li{display:flex;gap:10px;align-items:flex-start;padding:8px 0;border-top:1px solid var(--line)}
+.fm li:first-child{border-top:0}.fm li{font-size:15px}.fm li label{display:flex;gap:10px;align-items:flex-start;margin:0;font-weight:600;font-size:15px;color:var(--ink);text-transform:none;letter-spacing:0;flex:1;min-width:0}.fm li small{font-size:13px}
+.fm li input{width:22px;height:22px;flex:none;margin:1px 0 0}.fm li small{display:block;font-weight:400;color:var(--soft)}
+.fm li.in,.fm li.clash{color:var(--soft)}.fm .tag{flex:none;font-size:12px;font-weight:700;border-radius:999px;padding:2px 9px;background:var(--greenbg);color:var(--green)}
+.fm li.clash .tag{background:var(--amberbg);color:var(--amber)}.fm .warn{background:var(--amberbg);color:var(--amber);border-radius:10px;padding:8px 10px;margin:8px 0;font-size:14px}
+.fm .err{background:var(--redbg);color:var(--red);border-radius:10px;padding:8px 10px;margin:8px 0;font-size:14px}
 .ed{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:6px 10px;background:var(--tint);border-radius:12px;padding:10px;margin:6px 0}
 .ed label{margin:0 0 2px}
 .ed input,.ed select{padding:7px 9px;border-radius:9px}
@@ -685,6 +693,8 @@ async function sendTrack(base, prefix, routineId, file, secs, note, onProgress) 
  *
  * Options (optional), set before this script runs:
  *   window.B2P_SKY_OPTS = { full: () => true/false }   true = use the whole screen (e.g. a full-screen sign-in)
+ *   quiet: () => true     skip shooting stars right now (another animation is playing)
+ *   single: () => true    only ever one shooting star (or one comet) at a time, never a shower; the arrival is one bright star
  *     glints: () => true/false    false = no glints on the star right now (default: always on)
  *     arrival: () => true/false   true = a welcoming meteor shower when the page first opens (default: off)
  *   (3 Dec 2026, Jeff: on the full-screen sign-in the little flashes looked silly beside the long comet trail;
@@ -807,9 +817,19 @@ async function sendTrack(base, prefix, routineId, file, secs, note, onProgress) 
     const ex = sx + dir * Math.cos(ang) * len, ey = sy + Math.sin(ang) * len;
     heads.push({ x0: sx, y0: sy, x1: ex, y1: ey, cx: (sx + ex) / 2, cy: (sy + ey) / 2, t0, dur: 900 + R() * 400, size: 8 + R() * 4, dust: 0.6, ease: t => t });
   }
+  const single = (() => { try { return !!(opts.single && opts.single()); } catch (e) { return false; } })();
   function launch(kind) {
     size(); if (W < 50 || H < 50) return;
-    const now = performance.now(), roll = kind || (R() < 0.35 ? 'comet' : R() < 0.55 ? 'few' : 'big');
+    if (single && heads.length) return; // single mode: never two at once
+    try { if (opts.quiet && opts.quiet()) return; } catch (e) {} // e.g. while another animation is on screen
+    const now = performance.now();
+    if (single) { // B2P_SKY_OPTS.single (Jeff, 6 Dec 2026): one shooting star at a time, never a shower
+      if (kind === 'massive') { stray(now, 0.18); heads[heads.length - 1].size = 12; } // arrival: one bright star
+      else if ((kind || (R() < 0.4 ? 'comet' : 'one')) === 'comet') comet(now);
+      else stray(now, 0.15 + R() * 0.5);
+      if (!raf) raf = requestAnimationFrame(frame); return;
+    }
+    const roll = kind || (R() < 0.35 ? 'comet' : R() < 0.55 ? 'few' : 'big');
     if (roll === 'comet') comet(now);
     else if (roll === 'massive') { const n0 = heads.length; shower(now, 14 + Math.floor(R() * 6), 2600); heads.slice(n0).forEach(h => { h.size *= 1.2; h.dust = 0.6; });
       stray(now + 1500, 0.35); stray(now + 2300, 0.62); } // then one or two strays further down, so the whole screen gets some // arrival: a welcoming meteor shower, all one way (toned down 3 Dec 2026) // arrival: a sky full of falling stars
@@ -1028,11 +1048,12 @@ function pickComp(v) { const c = A.comps.find(x => x.comp_id === v); waitShow('O
 function tracker() {
   const o = A.ov, f = A.filter.toLowerCase();
   let h = `<div class="tools"><input type="search" placeholder="Find a school, routine or number" aria-label="Find a school, routine or running order number" value="${esc(A.filter)}" oninput="A.filter=this.value;clearTimeout(A.ft);A.ft=setTimeout(()=>{render();const i=document.querySelector('main input');i.focus();i.setSelectionRange(i.value.length,i.value.length)},250)">
-    <button class="btn" onclick="addForm()">${ic('plus')} Add routine</button><button class="btn" onclick="importNow()" title="Reads the Import tab of the B2P Music sheet">Import entries</button></div>`;
+    <button class="btn" onclick="addForm()">${ic('plus')} Add routine</button><button class="btn" onclick="importNow()" title="Reads any new numbered entry forms in the entries folder (you tick the teams before they go in), and the Import tab">Import entries</button></div>`;
   if (A.edit && A.edit.add) h += addBox();
+  if (A.edit && A.edit.forms) h += formsBox();
   const hit = r => r.title.toLowerCase().includes(f) || (/^\d/.test(f) && String(r.ro_number).toLowerCase() === f);
   const list = o.schools.filter(s => !f || s.name.toLowerCase().includes(f) || s.routines.some(hit));
-  if (!list.length) h += f ? `<div class="empty">Nothing matches "${esc(A.filter)}".</div>` : '<div class="empty">No schools yet. Put the entries on the Import tab of the sheet, then press Import entries.</div>';
+  if (!list.length) h += f ? `<div class="empty">Nothing matches "${esc(A.filter)}".</div>` : '<div class="empty">No schools yet. Save the numbered entry forms in the entries folder, then press Import entries.</div>';
   h += list.map(s => {
     const open = A.open[s.school_id] || (f && s.routines.some(hit));
     const dots = s.routines.filter(r => r.state !== 'withdrawn').map(r => `<span class="dot ${r.approved === 'pending' ? 'pending' : r.state}" role="img" aria-label="${esc(r.title)}: ${esc((STATE[r.state] || [])[1] || r.state)}" title="${esc(r.title)}: ${esc((STATE[r.state] || [])[1] || r.state)}"></span>`).join('');
@@ -1087,7 +1108,50 @@ async function addNow() {
   const r = await api('addRoutine', { comp_id: A.comp, school_id: $('#as').value, kind: $('#ak').value, title: $('#at').value, category: $('#ac').value, age_group: $('#aa').value, choice: $('#ach').value });
   if (!r.ok) return toast(esc(r.error)); A.edit = null; A.open[r.routine.school_id] = true; toast('Added'); refresh();
 }
-async function importNow() { const r = await api('importRoutines'); if (!r.ok) return toast(esc(r.error)); toast(`${r.added} routines added, ${r.schools_added} new schools${r.problems ? ', <b>' + r.problems + ' rows with a problem</b> (see the result column on the Import tab)' : ''}`); refresh(); }
+/* Import entries: new or re-saved numbered forms in the entries folder are read and shown here to tick (Jeff, 7 Dec 2026),
+   and anything on the Import tab of the sheet goes in as before. */
+async function importNow() {
+  waitShow('Reading the entry forms');
+  let f = await api('forms', { comp_id: A.comp });
+  if (!f.ok && /Unknown request/i.test(f.error || '')) f = { ok: true, forms: [], no_folder: true, old: true };   // the Apps Script code is the version before this (not pasted yet)
+  if (!f.ok) { waitHide(); return toast(esc(f.error)); }
+  const r = await api('importRoutines'); waitHide(); if (!r.ok) return toast(esc(r.error));
+  const tab = r.added ? `${r.added} routine${r.added === 1 ? '' : 's'} added from the Import tab. ` : '', bad = r.problems ? `<b>${r.problems} Import tab row${r.problems === 1 ? ' has' : 's have'} a problem</b> (see its result column). ` : '';
+  if (f.forms.length) { A.edit = { forms: f.forms, schools: f.schools || [] }; A.tab = 'tracker'; toast(tab + bad + `${f.forms.length} entry form${f.forms.length === 1 ? '' : 's'} to check below.`); render(); window.scrollTo({ top: 0, behavior: 'smooth' }); }
+  else { toast(tab + bad + (f.old ? 'Done. (Reading the entry forms folder needs the new Apps Script code pasted.)' : f.no_folder ? 'No entries folder is set for this competition (entries_folder_id on the Comps tab).' : `No new entry forms${f.up_to_date ? ` (${f.up_to_date} checked, every team already in)` : ''}.`)); refresh(); }
+}
+function formsBox() {
+  const E = A.edit, opt = (sel) => `<option value="">New school (from the form)</option>` + E.schools.map(s => `<option value="${esc(s.school_id)}"${s.school_id === sel ? ' selected' : ''}>${esc(s.name)}</option>`).join('');
+  return `<div class="card"><h3>New entry forms</h3><p class="note">Tick the teams to add. Nothing goes in until you press Add. Each school's page link is made when its teams go in; no email is sent.</p>` + E.forms.map((f, i) => {
+    if (f.later) return `<div class="fm"><h4>${esc(f.name)}</h4><p class="note">Not read yet (there were a lot). Press Import entries again for this one.</p></div>`;
+    if (f.error) return `<div class="fm"><h4>${esc(f.name)}</h4><div class="err">${esc(f.error)}</div><div class="row"><button class="btn small" onclick="skipFormNow(${i})">Skip this form</button></div></div>`;
+    const nw = f.teams.filter(t => t.state === 'new').length;
+    const li = f.teams.map((t, j) => {
+      const what = `${esc(t.title)}<small>${esc([t.category || 'no style', t.age_group || 'no age group'].join(', '))}${t.dancers ? ` · ${t.dancers} dancers` : ''}${t.note ? '<br>' + esc(t.note) : ''}</small>`;
+      return t.state === 'new' ? `<li><label><input type="checkbox" class="fmck" data-f="${i}" data-j="${j}" checked onchange="fmCount(${i})"><span>${what}</span></label></li>`
+        : `<li class="${t.state}"><span class="tag">${t.state === 'in' ? 'Already in' : 'Check'}</span><span>${what}</span></li>`;
+    }).join('');
+    return `<div class="fm" id="fm${i}"><h4>${esc(f.name)}</h4>
+      <div class="ed"><div><label for="fs${i}">School</label><select id="fs${i}" onchange="fmSchool(${i})">${opt(f.school_id)}</select></div>
+      <div id="fnw${i}"${f.school_id ? ' hidden' : ''}><label for="fn${i}">New school's name</label><input id="fn${i}" value="${esc(f.form_school || '')}"><small class="note">${esc([f.contact, f.email].filter(Boolean).join(' · ') || 'No contact on the form')}</small></div></div>
+      ${(f.warnings || []).length ? `<div class="warn">${f.warnings.map(esc).join('<br>')}</div>` : ''}
+      <ul>${li || '<li>No teams on this form.</li>'}</ul>
+      ${(f.gone || []).length ? `<div class="warn">In the music tool but not on this form: <b>${f.gone.map(esc).join(', ')}</b>. If they really are dropped, withdraw them on the tracker.</div>` : ''}
+      <div class="row">${nw ? `<button class="btn primary small" id="fa${i}" onclick="addFormNow(${i})">Add ${nw} team${nw === 1 ? '' : 's'}</button>` : ''}<button class="btn small" onclick="skipFormNow(${i})">${nw ? 'Skip this form' : 'Done'}</button></div></div>`;
+  }).join('') + `<div class="row"><button class="btn small" onclick="A.edit=null;refresh()">Close</button></div></div>`;
+}
+function fmSchool(i) { $('#fnw' + i).hidden = !!$('#fs' + i).value; }
+function fmCount(i) { const n = [...document.querySelectorAll(`.fmck[data-f="${i}"]`)].filter(c => c.checked).length, b = $('#fa' + i); if (b) { b.textContent = n ? `Add ${n} team${n === 1 ? '' : 's'}` : 'Tick a team to add'; b.disabled = !n; } }
+function fmDone(i) { A.edit.forms.splice(i, 1); if (!A.edit.forms.length) A.edit = null; refresh(); }
+async function addFormNow(i) {
+  const f = A.edit.forms[i], titles = [...document.querySelectorAll(`.fmck[data-f="${i}"]`)].filter(c => c.checked).map(c => f.teams[+c.dataset.j].title);
+  if (!titles.length) return toast('Tick a team to add');
+  const r = await api('addForm', { comp_id: A.comp, file_id: f.file_id, school_id: $('#fs' + i).value, new_name: ($('#fn' + i) || {}).value || '', titles });
+  if (!r.ok) return toast(esc(r.error));
+  if (r.problems && r.problems.length) return toast(`${r.added} added. <b>Not added:</b> ${r.problems.map(esc).join('; ')}`);
+  toast(`${r.added} team${r.added === 1 ? '' : 's'} added${r.schools_added ? ' and a new school' : ''}`); fmDone(i);
+}
+async function skipFormNow(i) { const r = await api('skipForm', { comp_id: A.comp, file_id: A.edit.forms[i].file_id }); if (!r.ok) return toast(esc(r.error)); fmDone(i); }
 async function copyLink(sid, reset) {
   if (reset && !confirm('Make a new link for this school? The old link will stop working.')) return;
   const r = await api('link', { comp_id: A.comp, school_id: sid, reset: !!reset }); if (!r.ok) return toast(esc(r.error));
