@@ -2688,24 +2688,37 @@ function drawCard(cv, o) {
     var lh = 104, lw = lh * logo.width / logo.height; c.drawImage(logo, 90, 90, lw, lh);
     c.textAlign = 'center'; c.textBaseline = 'top';
     spaced(c, 'OFFICIAL GRAND FINALIST', W / 2, 250, '800 44px Figtree, Arial, sans-serif', GOLD, .22 * 44);
-    // the shirt, right behind the name
-    var shw = 860, shh = shw * shirt.height / shirt.width, shy = 505;
-    c.save(); c.shadowColor = 'rgba(0,0,0,.45)'; c.shadowBlur = 70; c.shadowOffsetY = 30;
-    c.drawImage(shirt, W / 2 - shw / 2, shy, shw, shh); c.restore();
+    // the shirt stays a secret (Jeff, 7 Dec 2026: the scan must be a real surprise): only its backlit silhouette shows,
+    // like a product teaser, with real light (bloom and hairline rays) bursting from behind it
+    var shw = 620, shh = shw * shirt.height / shirt.width, shy = 450, sx = W / 2 - shw / 2;
+    function tint(col, blur) { var o2 = document.createElement('canvas'); o2.width = shw + 240; o2.height = shh + 240; var x2 = o2.getContext('2d');
+      if (blur) x2.filter = 'blur(' + blur + 'px)'; x2.drawImage(shirt, 120, 120, shw, shh); x2.filter = 'none';
+      x2.globalCompositeOperation = 'source-in'; x2.fillStyle = col; x2.fillRect(0, 0, o2.width, o2.height); return o2; }
+    c.save(); c.beginPath(); c.ellipse(W / 2, 0, W * .95, SY, 0, 0, Math.PI * 2); c.clip();
+    c.globalCompositeOperation = 'lighter';
+    var cy = shy + shh * .5, hb = c.createRadialGradient(W / 2, cy, 0, W / 2, cy, 620); hb.addColorStop(0, 'rgba(255,214,120,.55)'); hb.addColorStop(.35, 'rgba(255,185,13,.18)'); hb.addColorStop(1, 'rgba(255,185,13,0)');
+    c.fillStyle = hb; c.fillRect(0, 0, W, SY);
+    for (var ri = 0; ri < 14; ri++) { var an = -Math.PI / 2 + (ri - 6.5) * .2 + (R() - .5) * .08, ln = 520 + R() * 380, wd = .012 + R() * .02;
+      c.save(); c.translate(W / 2, cy); c.rotate(an); var rg = c.createLinearGradient(0, 0, ln, 0); rg.addColorStop(0, 'rgba(255,240,200,.5)'); rg.addColorStop(1, 'rgba(255,200,90,0)');
+      c.fillStyle = rg; c.beginPath(); c.moveTo(0, 0); c.lineTo(ln, -ln * wd); c.lineTo(ln, ln * wd); c.fill(); c.restore(); }
+    c.drawImage(tint('rgba(255,200,90,1)', 26), sx - 120, shy - 120); c.drawImage(tint('rgba(255,235,190,1)', 6), sx - 120, shy - 120);
+    c.globalCompositeOperation = 'source-over'; c.restore();
+    var sil = tint('#06033a', 0); c.drawImage(sil, sx - 120, shy - 120);
+    c.save(); c.globalCompositeOperation = 'lighter'; [[W / 2 + 250, shy + 60, 240, 1], [W / 2 - 290, shy + 130, 140, .8], [W / 2 + 420, shy + 360, 100, .6]].forEach(function (p) { glint(c, p[0], p[1], p[2], p[3]); }); c.restore();
     // the name, in front of the shirt's shoulders
     var nm = String(o.name || ''), sz = 300; c.fillStyle = '#fff';
     do { c.font = '800 ' + sz + 'px "Bricolage Grotesque", Arial, sans-serif'; if (c.letterSpacing !== undefined) c.letterSpacing = (-.03 * sz) + 'px'; } while (c.measureText(nm).width > 1180 && (sz -= 8) > 90);
     c.save(); c.shadowColor = 'rgba(5,2,46,.65)'; c.shadowBlur = 40; c.shadowOffsetY = 10;
     c.fillText(nm, W / 2, 312 + (300 - sz) * .62); c.restore(); if (c.letterSpacing !== undefined) c.letterSpacing = '0px';
     // a gold tag on the shirt: it is not in the envelope, it comes at the Grand Final
-    var tag = 'Yours at the Grand Final' + (o.date_text ? ', ' + String(o.date_text).replace(/^\w{3} /, '').replace(/ \d{4}$/, '') : '');
-    c.font = '800 40px Figtree, Arial, sans-serif'; var tw = c.measureText(tag).width + 70, ty = shy + shh * .88;
+    var tag = luck ? 'Scan me to see it' : 'A secret until Christmas morning';
+    c.font = '800 40px Figtree, Arial, sans-serif'; var tw = c.measureText(tag).width + 70, ty = SY - 14;
     c.save(); c.translate(W / 2, ty); c.shadowColor = 'rgba(0,0,0,.35)'; c.shadowBlur = 18; c.shadowOffsetY = 6;
     c.fillStyle = GOLD; rr(c, -tw / 2, -38, tw, 76, 38); c.fill(); c.shadowColor = 'transparent';
     c.fillStyle = NAVY; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(tag, 0, 2); c.restore(); c.textBaseline = 'top';
     // the letter from the family, with room to breathe
     c.textAlign = 'center'; c.fillStyle = NAVY;
-    var top = Math.max(shy + shh + 40, 1250);
+    var top = 1170;
     c.font = '700 84px Caveat, "Segoe Print", cursive'; c.fillText((luck ? 'Good luck, ' : 'Merry Christmas, ') + nm + '!', W / 2, top, 1240);
     var msg = String(o.message || ''), fs = 70, lines;
     do { c.font = '600 ' + fs + 'px Caveat, "Segoe Print", cursive'; lines = wrap(c, msg, 1180); } while (lines.length > 3 && (fs -= 4) > 40);
@@ -2722,8 +2735,8 @@ function drawCard(cv, o) {
     }
     c.textAlign = 'left'; c.fillStyle = NAVY; c.font = '800 54px "Bricolage Grotesque", Arial, sans-serif';
     c.fillText(o.qr ? 'Scan me for your surprise' : 'Open your link for your surprise', tx, 1840, W - 100 - tx);
-    c.font = '500 34px Figtree, Arial, sans-serif'; c.fillStyle = '#3a3d55'; c.fillText('Your shirt is being printed just for you.', tx, 1912, W - 100 - tx);
-    var p1 = 'Collect it at the Grand Final, ' + (o.place || 'Gloucester') + ', ', p2 = (o.date_text || '') + '.';
+    c.font = '500 34px Figtree, Arial, sans-serif'; c.fillStyle = '#3a3d55'; c.fillText(luck ? 'Something special is waiting for you.' : 'Something special is waiting. Open it on Christmas morning.', tx, 1912, W - 100 - tx);
+    var p1 = 'See you at the Grand Final, ' + (o.place || 'Gloucester') + ', ', p2 = (o.date_text || '') + '.';
     c.fillText(p1, tx, 1956, W - 100 - tx);
     var w1 = Math.min(c.measureText(p1).width, W - 100 - tx); c.font = '700 34px Figtree, Arial, sans-serif'; c.fillStyle = NAVY; if (tx + w1 + c.measureText(p2).width < W - 90) c.fillText(p2, tx + w1, 1956);
     if (o.line) { c.font = '500 24px Figtree, Arial, sans-serif'; c.fillStyle = '#7a7c8c'; c.fillText(o.line, tx, 2024, W - 100 - tx); }
@@ -2809,7 +2822,7 @@ function load() {
     D = r; drawn = {};
     $('title').textContent = r.first_name + '\'s ' + kind();
     var wrapped = r.opens_on && r.today < r.opens_on;
-    $('sub').textContent = r.theme === 'luck' ? 'Send it to them before the Grand Final. The shirt itself is collected on the day.' : wrapped ? 'Send it whenever you like. It stays ‘wrapped’ until Christmas morning, with a countdown. The shirt itself is collected at the Grand Final.' : 'Their present is ready to open. The shirt itself is collected at the Grand Final.';
+    $('sub').textContent = r.theme === 'luck' ? 'Send it to them before the Grand Final. Their dance school hands the shirt out on the day.' : wrapped ? 'Send it whenever you like. It stays ‘wrapped’ until Christmas morning, with a countdown. Their dance school hands the shirt out at the Grand Final.' : 'Their present is ready to open. Their dance school hands the shirt out at the Grand Final.';
     $('openHere').href = r.reveal_url + (wrapped ? '#preview' : ''); $('openHere').textContent = wrapped ? 'Preview it yourself first' : 'Open it on this phone or tablet'; $('shareText').textContent = 'Send ' + r.first_name + '\'s e-card to a phone';
     document.title = r.first_name + ', ' + kind();
     $('printText').textContent = 'Print ' + r.first_name + '\'s card';
@@ -2826,7 +2839,7 @@ function art(v) {
   if (v === 'print') { qr = qrcode(0, 'Q'); qr.addData(D.reveal_url); qr.make(); }
   var place = (D.comp.venue || 'Gloucester').split(',').pop().trim();
   return drawCard(document.createElement('canvas'), { name: D.first_name, message: D.message, signed: D.signed, theme: D.theme, qr: qr, place: place,
-    date_text: D.comp.date_text.replace(/ \d{4}$/, ''), line: 'For grown-ups: order ' + D.order_id + ', size ' + D.size + '. Collect the shirt at the shirt desk.' }).then(function (cv) { drawn[v] = cv; return cv; });
+    date_text: D.comp.date_text.replace(/ \d{4}$/, ''), line: 'For grown-ups: order ' + D.order_id + ', size ' + D.size + '. Their dance school hands the shirt out at the Grand Final.' }).then(function (cv) { drawn[v] = cv; return cv; });
 }
 function blobOf(cv) { return new Promise(function (res) { cv.toBlob(res, 'image/png'); }); }
 function fileName(v) { return D.first_name + ' - ' + kind() + (v === 'phone' ? ' (phone)' : '') + '.png'; }
