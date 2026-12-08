@@ -1140,7 +1140,7 @@ function formsBox() {
     return `<div class="fm" id="fm${i}"><h4>${esc(f.name)}</h4>
       <div class="ed"><div><label for="fs${i}">School</label><select id="fs${i}" onchange="fmSchool(${i})">${opt(f.school_id)}</select></div>
       <div id="fnw${i}"${f.school_id ? ' hidden' : ''}><label for="fn${i}">New school's name</label><input id="fn${i}" value="${esc(f.form_school || '')}"><small class="note">${esc([f.contact, f.email].filter(Boolean).join(' · ') || 'No contact on the form')}</small></div></div>
-      ${(f.warnings || []).length ? `<div class="warn">${f.warnings.map(esc).join('<br>')}</div>` : ''}
+      ${(f.warnings || []).filter(w => !/no dancers ticked/.test(w)).length ? `<div class="warn">${f.warnings.filter(w => !/no dancers ticked/.test(w)).map(esc).join('<br>')}</div>` : ''}
       <ul>${li || '<li>No teams on this form.</li>'}</ul>
       ${(f.gone || []).length ? `<div class="warn">In the music tool but not on this form: <b>${f.gone.map(esc).join(', ')}</b>. If they really are dropped, withdraw them on the tracker.</div>` : ''}
       <div class="row">${nw ? `<button class="btn primary small" id="fa${i}" onclick="addFormNow(${i})">Add ${nw} team${nw === 1 ? '' : 's'}</button>` : ''}<button class="btn small" onclick="skipFormNow(${i})">${nw ? 'Skip this form' : 'Done'}</button></div></div>`;
