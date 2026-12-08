@@ -389,6 +389,16 @@ body.typing .nextbar{position:static}
 .present .pgo{margin-top:var(--s4)}
 .present .pnote{margin:var(--s3) 0 0;text-align:center;text-wrap:balance;font-size:13px;color:rgba(255,255,255,.7)}
 .poster{position:relative;margin:var(--s4) 0 0;container-type:inline-size}
+.who{position:fixed;inset:0;z-index:60;display:flex;align-items:flex-end;justify-content:center;background:rgba(5,2,46,.55);animation:whoF .2s ease}
+.whos{width:100%;max-width:480px;background:#fff;border-radius:22px 22px 0 0;padding:22px 20px calc(18px + env(safe-area-inset-bottom));box-shadow:0 -10px 40px rgba(0,0,0,.35);animation:whoU .28s cubic-bezier(.2,.8,.2,1);text-align:center}
+.whok{margin:0 0 4px;font:700 13px Figtree,sans-serif;letter-spacing:.14em;text-transform:uppercase;color:#b07a00}
+.whos h3{margin:0 0 14px;font:800 26px/1.1 "Bricolage Grotesque",sans-serif;color:#130E88}
+.whos input{width:100%;box-sizing:border-box;height:56px;border:2px solid #130E88;border-radius:14px;padding:0 16px;font:600 20px Figtree,sans-serif;color:#130E88;text-align:center;margin:0 0 12px}
+.whos input:focus{outline:3px solid #FFB90D;outline-offset:2px}
+.whos .btn{width:100%;min-height:54px}
+.whoskip{display:block;width:100%;min-height:46px;margin-top:6px;border:0;background:none;font:600 15px Figtree,sans-serif;color:#4a4d68;text-decoration:underline;cursor:pointer}
+@keyframes whoF{from{opacity:0}}@keyframes whoU{from{transform:translateY(100%)}}
+@media (prefers-reduced-motion:reduce){.who,.whos{animation:none}}
 .pplay{position:relative;display:block;width:100%;aspect-ratio:5/4;border:0;padding:0;margin:0;cursor:pointer;border-radius:18px;overflow:hidden;color:inherit;-webkit-tap-highlight-color:transparent;
   background:radial-gradient(55% 50% at 50% 38%,rgba(255,214,120,.2),transparent 70%),radial-gradient(95% 85% at 50% 32%,#2a25bd,#0c0860 82%);
   box-shadow:inset 0 0 0 1px rgba(255,185,13,.38),0 14px 30px rgba(3,1,40,.45);transition:transform .15s ease}
@@ -786,6 +796,15 @@ body.typing .nextbar{position:static}
     <button type="button" class="btn gold" id="fakePay">Pay</button><p style="margin-top:12px"><button type="button" class="lnk" id="fakeCancel">Cancel and go back</button></p></div></section>
 </main>
 
+<div class="who" id="who" hidden role="dialog" aria-modal="true" aria-labelledby="whoH">
+  <form class="whos" id="whoForm" autocomplete="off">
+    <p class="whok">Their e-card</p>
+    <h3 id="whoH">Who is it for?</h3>
+    <input type="text" id="whoName" placeholder="Their first name" maxlength="14" autocapitalize="words" enterkeyhint="go" aria-label="Their first name">
+    <button type="submit" class="btn gold" id="whoGo">Watch their e-card</button>
+    <button type="button" class="whoskip" id="whoSkip">Skip, show me a sample</button>
+  </form>
+</div>
 <div class="tryover" id="tryOver" hidden role="dialog" aria-label="Sample e-card">
       <iframe id="tryFrame" title="Sample e-card" allow="autoplay"></iframe>
       <div class="trybar"><button type="button" class="tryclose" id="tryClose">Close</button><button type="button" class="btn gold trygo" id="tryGo">Make it their present</button></div>
@@ -3363,7 +3382,16 @@ function tryIt(o) { o = o && o.name !== undefined ? o : { name: TRYN || (S.dance
   $('tryGo').hidden = !!o.noGo;
   $('tryOver').hidden = false; document.body.style.overflow = 'hidden'; $('tryClose').focus(); }
 /* tapping the mini e-card: the seal lifts at once, then the full e-card opens */
-$('tryBtn').onclick = function () { var p = $('poster'); if (p.classList.contains('go')) return; p.classList.add('go');
+/* Jeff, 8 Dec 2026: most parents would miss the gift tag, so Watch asks for the name first (skippable, asked once) */
+var WHO_ASKED = false;
+function whoOpen() { WHO_ASKED = true; $('who').hidden = false; $('whoName').value = TRYN || (S.dancers[0] && S.dancers[0].first) || ''; whoLabel(); setTimeout(function () { $('whoName').focus(); }, 60); }
+function whoLabel() { var n = cleanName($('whoName').value); $('whoGo').textContent = n ? 'Watch ' + n + '\u2019s e-card' : 'Watch their e-card'; }
+function whoDone(v) { $('who').hidden = true; if (v !== null) setTryName(v); $('tryBtn').click(); }
+$('whoName').addEventListener('input', whoLabel);
+$('whoForm').onsubmit = function (e) { e.preventDefault(); var v = cleanName($('whoName').value); if (!v) { $('whoName').focus(); return; } $('whoGo').textContent = 'Opening\u2026'; whoDone(v); };
+$('whoSkip').onclick = function () { whoDone(null); };
+$('who').addEventListener('click', function (e) { if (e.target === this) { this.hidden = true; WHO_ASKED = false; } });
+$('tryBtn').onclick = function () { if (!WHO_ASKED && !TRYN) return whoOpen(); var p = $('poster'); if (p.classList.contains('go')) return; p.classList.add('go');
   var rm = false; try { rm = matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) {}
   setTimeout(function () { tryIt(); setTimeout(function () { p.classList.remove('go'); }, 400); }, rm ? 0 : 260); };
 function tryClose() { $('tryOver').hidden = true; $('tryFrame').src = 'about:blank'; document.body.style.overflow = ''; }
