@@ -2822,7 +2822,7 @@ function load() {
     D = r; drawn = {};
     $('title').textContent = r.first_name + '\'s ' + kind();
     var wrapped = r.opens_on && r.today < r.opens_on;
-    $('sub').textContent = r.theme === 'luck' ? 'Send it to them before the Grand Final. Their dance school hands the shirt out on the day.' : wrapped ? 'Send it whenever you like. It stays ‘wrapped’ until Christmas morning, with a countdown. Their dance school hands the shirt out at the Grand Final.' : 'Their present is ready to open. Their dance school hands the shirt out at the Grand Final.';
+    $('sub').textContent = r.theme === 'luck' ? 'Send it to them before the Born2Perform Grand Final. Their dance school hands the shirt out on the day.' : wrapped ? 'Send it whenever you like. It stays ‘wrapped’ until Christmas morning, with a countdown. Their dance school hands the shirt out at the Born2Perform Grand Final.' : 'Their present is ready to open. Their dance school hands the shirt out at the Born2Perform Grand Final.';
     $('openHere').href = r.reveal_url + (wrapped ? '#preview' : ''); $('openHere').textContent = wrapped ? 'Preview it yourself first' : 'Open it on this phone or tablet'; $('shareText').textContent = 'Send ' + r.first_name + '\'s e-card to a phone';
     document.title = r.first_name + ', ' + kind();
     $('printText').textContent = 'Print ' + r.first_name + '\'s card';
@@ -2839,7 +2839,7 @@ function art(v) {
   if (v === 'print') { qr = qrcode(0, 'Q'); qr.addData(D.reveal_url); qr.make(); }
   var place = (D.comp.venue || 'Gloucester').split(',').pop().trim();
   return drawCard(document.createElement('canvas'), { name: D.first_name, message: D.message, signed: D.signed, theme: D.theme, qr: qr, place: place,
-    date_text: D.comp.date_text.replace(/ \d{4}$/, ''), line: 'For grown-ups: order ' + D.order_id + ', size ' + D.size + '. Their dance school hands the shirt out at the Grand Final.' }).then(function (cv) { drawn[v] = cv; return cv; });
+    date_text: D.comp.date_text.replace(/ \d{4}$/, ''), line: 'For grown-ups: order ' + D.order_id + ', size ' + D.size + '. Their dance school hands the shirt out at the Born2Perform Grand Final.' }).then(function (cv) { drawn[v] = cv; return cv; });
 }
 function blobOf(cv) { return new Promise(function (res) { cv.toBlob(res, 'image/png'); }); }
 function fileName(v) { return D.first_name + ' - ' + kind() + (v === 'phone' ? ' (phone)' : '') + '.png'; }
