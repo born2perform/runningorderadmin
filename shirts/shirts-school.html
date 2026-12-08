@@ -2852,17 +2852,17 @@ function parentMsg(c, url, which) {
   // and a B2P keepsake the school is passing on, not the school selling a shirt. WhatsApp shows *text* as bold.
   // 8 Dec 2026: no emojis (Jeff); critique committee: shirt is available (not made for each child), name not on the shirt,
   // say parents pay Born2Perform directly, optional in every version, e-card at no extra cost and what it does.
-  var hand = 'We hand the shirts out at the Grand Final on ' + gf + '.', pay = 'It is completely optional, and you order and pay Born2Perform directly.';
+  var hand = 'We hand the shirts out at the Grand Final on ' + gf + '.', pay = 'You order and pay Born2Perform directly.';
   var what = 'Born2Perform\'s Official Grand Finalist shirt is ', back = ', ' + price + ', with all the finalist schools on the back, including ours. ';
   if (which === 'luck') return '*Born2Perform Grand Final shirts*\n\n' + what + 'still available' + back + pay + '\n\n' +
-    'See the shirt here:\n' + url + '\n\n' +
+    'See the shirt and order here:\n' + url + '\n\n' +
     'At no extra cost, you can add a good luck e-card from you that reveals their shirt.\n\n' +
     'Orders close *' + shut + '*. ' + hand;
   if (which === 'nudge') return '*Christmas present reminder*\n\n' +
-    'If you would like to give the Born2Perform Grand Final shirt (' + price + ') as a Christmas present, order by *Christmas Eve, ' + xmas + '*. Your dancer gets an e-card from you on Christmas morning that reveals their shirt, at no extra cost.\n\n' +
-    'See it here:\n' + url + '\n\n' + pay + ' ' + hand;
+    'To give the Born2Perform Grand Final shirt (' + price + ') as a Christmas present, order by *Christmas Eve, ' + xmas + '*. Your dancer gets an e-card from you on Christmas morning that reveals their shirt, at no extra cost.\n\n' +
+    'See it and order here:\n' + url + '\n\n' + pay + ' ' + hand;
   return '*Born2Perform Grand Final shirts*\n\n' + what + 'now available' + back + pay + '\n\n' +
-    'See the shirt here:\n' + url + '\n\n' +
+    'See the shirt and order here:\n' + url + '\n\n' +
     '*Christmas present idea:* at no extra cost, add an e-card from you. It stays ‘wrapped’ until Christmas morning, then reveals their shirt. Order by Christmas Eve, ' + xmas + '.\n\n' +
     'Orders close *' + shut + '*. ' + hand;
 }
