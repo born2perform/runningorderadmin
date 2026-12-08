@@ -220,6 +220,7 @@ dialog::backdrop{background:rgba(12,8,96,.45)}
 .tag.card{box-shadow:none;margin-bottom:0}
 .kid .gf{display:inline-flex;align-items:center;gap:3px;padding:3px 7px 3px 6px;vertical-align:0}
 .kid .gf svg{width:11px;height:11px;flex:none}
+.msgpick{margin:var(--s3) 0 0}
 </style>
 </head>
 <body>
@@ -439,7 +440,8 @@ dialog::backdrop{background:rgba(12,8,96,.45)}
     <div class="notice green" id="notOrderingNote" hidden></div>
 
     <section class="card share" aria-labelledby="hShare">
-      <div class="hd"><p class="kick">Your one job</p><h2 class="t" id="hShare">Send this to your parents</h2><p id="shareWhen">Post it in your parents' group now, and once more before Christmas Eve.</p></div>
+      <div class="hd"><p class="kick">Your one job</p><h2 class="t" id="hShare">Send this to your parents</h2><p id="shareWhen">Post it in your parents' group now, and once more before Christmas Eve.</p>
+        <div class="filter msgpick" id="msgPick" role="group" aria-label="Which message" hidden><button type="button" data-m="launch" aria-pressed="true">First message</button><button type="button" data-m="nudge" aria-pressed="false">Christmas reminder</button></div></div>
       <div class="chat"><div class="bubble" id="waMsg"></div></div>
       <div class="acts">
         <a class="btn wa" id="wa" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm0 18.2a8.2 8.2 0 0 1-4.2-1.2l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2zm4.5-6.1c-.2-.1-1.5-.7-1.7-.8-.2-.1-.4-.1-.6.1l-.8 1c-.1.2-.3.2-.5.1a6.7 6.7 0 0 1-3.3-2.9c-.3-.4.2-.4.7-1.3.1-.2 0-.3 0-.4l-.8-1.8c-.2-.5-.4-.4-.6-.4h-.5a1 1 0 0 0-.7.3 3 3 0 0 0-.9 2.2 5.1 5.1 0 0 0 1.1 2.7 11.7 11.7 0 0 0 4.5 4c1.7.7 2.3.8 3.2.6.5-.1 1.5-.6 1.7-1.2.2-.6.2-1.1.1-1.2l-.4-.3z"/></svg>Send on WhatsApp</a>
@@ -2840,7 +2842,27 @@ function call(req, btn) { req.k = K; var st = staffT(); if (st) req.t = st; retu
 function load() { return api({ action: 'school.get', k: K, t: staffT() || undefined }).then(function (r) { $('loading').hidden = true; $('main').hidden = false; draw(r); }, function (e) { problem(e.message); }); }
 function short(t) { return String(t || '').replace(/^\w{3} /, '').replace(/ \d{4}$/, ''); }
 
-var FILTER = 'all';
+var FILTER = 'all', MSG = '';
+function dm(t) { return String(t || '').replace(/ \d{4}$/, ''); }   // "Mon 4 Jan 2027" -> "Mon 4 Jan"
+function pm(t) { var m = /^(\d{1,2}):(\d{2})$/.exec(t || '21:00'); if (!m) return t; var hh = +m[1] % 12 || 12; return hh + (m[2] === '00' ? '' : '.' + m[2]) + (+m[1] < 12 ? 'am' : 'pm'); }   // "21:00" -> "9pm"
+/* The parent message (agreed wording: link early, one signpost emoji, optional and never pushy, no school credit, shirt never "at Christmas") */
+function parentMsg(c, url, which) {
+  var price = money(c.price), gf = dm(c.date_text), xmas = dm(c.main_text), shut = dm(c.close_text) + ', ' + pm(c.close_time);
+  var handed = 'Nothing is posted: we hand the shirts out at the Grand Final on ' + gf + '.';
+  if (which === 'luck') return '⭐ There is still time to order the Grand Final shirt. Orders close ' + shut + '.\n\n' +
+    'See the shirt and a good luck e-card with your dancer\'s name: ' + url + '\n\n' +
+    'The Official Grand Finalist t-shirt is ' + price + ', with every finalist school on the back, including ours. Add a good luck message and your dancer gets an e-card from you that reveals their shirt. The e-card is included in the ' + price + '.\n\n' +
+    'Printed to order for Grand Finalists only, not sold on the day. ' + handed;
+  if (which === 'nudge') return '🎁 A reminder if you would like to give the Grand Final shirt as a Christmas present: order by Christmas Eve, ' + xmas + '.\n\n' +
+    'See the e-card with your dancer\'s name: ' + url + '\n\n' +
+    'Their e-card from you stays ‘wrapped’ until Christmas morning, then shows your message and reveals their shirt. ' + handed + '\n\n' +
+    'After Christmas you can still order until ' + shut + ', with a good luck e-card instead.';
+  return 'Our dancers are off to the Grand Final! The Official Grand Finalist t-shirt is ready to order: ' + price + ', with every finalist school on the back, including ours.\n\n' +
+    'See the shirt and a preview of the e-card with your dancer\'s name: ' + url + '\n\n' +
+    '🎁 Make it a Christmas present if you like. Your dancer gets an e-card from you that stays ‘wrapped’ with a countdown until Christmas morning, then shows your message and reveals their shirt. The e-card is included in the ' + price + '. Order by Christmas Eve, ' + xmas + '.\n\n' +
+    'Printed to order for Grand Finalists only, not sold on the day. ' + handed + '\n' +
+    'Orders close ' + shut + '.';
+}
 function dayN(iso) { return Date.parse(iso + 'T12:00:00Z'); }
 function draw(r) {
   D = r; var c = r.comp, t = r.totals;
@@ -2864,7 +2886,7 @@ function draw(r) {
   var idx = 0; steps.forEach(function (x, i) { if (x.d && now > dayN(x.d) + 864e5 / 2) idx = i; });
   $('tl').innerHTML = '<i class="bar" id="tlBar"></i>' + steps.map(function (x, i) { return '<li class="' + (i < idx ? 'done' : i === idx ? 'now' : '') + '"><b>' + h(i === 0 && idx ? 'Opened' : x.b) + '</b><span>' + h(x.s) + '</span></li>'; }).join('');
   requestAnimationFrame(function () { $('tlBar').style.width = (idx / 3 * 75) + '%'; });
-  $('shareWhen').innerHTML = closed ? 'Orders have closed.' : luck ? 'Post it once more before orders close on <b>' + h(short(c.close_text)) + '</b>.' : 'Post it in your parents\' group now, and once more before <b>Christmas Eve</b>.';
+  $('shareWhen').innerHTML = closed ? 'Orders have closed.' : luck ? 'Post it once more before orders close on <b>' + h(short(c.close_text)) + '</b>.' : 'Post the first message in your parents\' group now, and the short Christmas reminder a few days before <b>Christmas Eve</b>.';
   // sizes
   var live = r.orders.filter(function (o) { return !o.removed; }), by = {};
   live.forEach(function (o) { o.items.forEach(function (i) { by[i.size] = (by[i.size] || 0) + 1; }); });
@@ -2872,9 +2894,12 @@ function draw(r) {
   $('bars').style.setProperty('--n', c.sizes.length); $('blab').style.setProperty('--n', c.sizes.length);
   $('bars').innerHTML = c.sizes.map(function (z, i) { var n = by[z] || 0; return '<div class="' + (n ? 'on' : '') + '" style="height:' + Math.max(5, n / mx * 100) + '%;animation-delay:' + (i * 40) + 'ms">' + (n ? '<span>' + n + '</span>' : '') + '</div>'; }).join('');
   $('blab').innerHTML = c.sizes.map(function (z) { return '<span>' + h(z.replace('Age ', '').replace(' to ', '-').replace('Adult ', '')) + '</span>'; }).join('');
-  var msg = !luck
-    ? '⭐ We are dancing at the Grand Final on ' + short(c.date_text) + '! Order your dancer\'s Official Finalist shirt, ' + money(c.price) + '. It is only for Grand Finalists, never sold on the day, and handed out at the Grand Final.\n\n🎄 Want to make it a Christmas present? Add a message and they get an e-card from you on Christmas morning that reveals their shirt. Order by Christmas Eve: ' + r.school.parent_url
-    : '⭐ Last chance to order your dancer\'s Official Finalist shirt for the Grand Final on ' + short(c.date_text) + ', ' + money(c.price) + '. Add a good luck message and they get an e-card from you that reveals their shirt. The shirt is handed out at the Grand Final. Orders close ' + short(c.close_text) + ': ' + r.school.parent_url;
+  // before Christmas there are two messages: the first one, and a short reminder (picked for you from a week before Christmas Eve)
+  $('msgPick').hidden = luck || closed;
+  if (!MSG) MSG = c.main_deadline && Date.now() > dayN(c.main_deadline) - 7 * 864e5 ? 'nudge' : 'launch';
+  var which = luck ? 'luck' : MSG;
+  [].forEach.call($('msgPick').children, function (b) { b.setAttribute('aria-pressed', String(b.dataset.m === which)); });
+  var msg = parentMsg(c, r.school.parent_url, which);
   var tm = new Date(), hm = ('0' + tm.getHours()).slice(-2) + ':' + ('0' + tm.getMinutes()).slice(-2);
   $('waMsg').innerHTML = h(msg).split(h(r.school.parent_url)).join('<a>' + h(r.school.parent_url) + '</a>') + '<span class="ts">' + hm + ' ✓✓</span>';
   $('wa').href = 'https://wa.me/?text=' + encodeURIComponent(msg);
@@ -2906,6 +2931,7 @@ function drawList() {
         : '<div class="ra"><button type="button" class="lnk red" data-act="remove">Remove</button></div>')) + '</div>';
   }).join('');
 }
+$('msgPick').addEventListener('click', function (e) { var b = e.target.closest('button'); if (!b || !D) return; MSG = b.dataset.m; draw(D); });
 $('filter').addEventListener('click', function (e) { var b = e.target.closest('button'); if (!b) return; FILTER = b.dataset.f; drawList(); });
 $('list').addEventListener('click', function (e) {
   var b = e.target.closest('button'); if (!b) return; var id = b.closest('[data-o]').dataset.o, o = D.orders.filter(function (x) { return x.order_id === id; })[0];
@@ -2947,8 +2973,8 @@ $('pPrint').onclick = function () {
   w.document.write('<!doctype html><title>Finalist shirts poster</title><style>@page{size:A4;margin:0}*{box-sizing:border-box}body{margin:0;font-family:Arial,Helvetica,sans-serif;text-align:center;color:#130E88}.p{padding:20mm 16mm 14mm;height:297mm;display:flex;flex-direction:column;align-items:center}.e{font-size:13pt;letter-spacing:.2em;text-transform:uppercase;color:#a06d00;font-weight:bold;margin:0}h1{font-size:46pt;line-height:.95;margin:3mm 0 0}.s{width:78mm;margin:6mm 0}.w{font-size:17pt;margin:0 0 3mm;color:#222}.x{font-size:14pt;color:#333;margin:0 0 6mm;max-width:150mm}.q{display:flex;align-items:center;gap:8mm;text-align:left;border:1mm solid #130E88;border-radius:6mm;padding:6mm 8mm}.q img{width:52mm;height:52mm;image-rendering:pixelated}.q b{display:block;font-size:22pt;margin-bottom:2mm}.q span{font-size:13pt;color:#333}.f{margin-top:auto;font-size:11pt;color:#666}</style>' +
     '<div class="p"><p class="e">Grand Final, ' + h(c.date_text) + '</p><h1>Official Finalist shirt</h1><img class="s" src="' + document.querySelector('.score img').src + '" alt="">' +
     '<p class="w"><b>' + money(c.price) + '</b>. Only for Grand Finalists. Never sold on the day.</p>' +
-    '<p class="x">' + (luck ? 'Add a good luck message and they get an e-card from you that reveals their shirt.' : 'Make it a Christmas present: they get an e-card from you on Christmas morning that reveals their shirt. Order by Christmas Eve.') + ' The shirt itself is handed out at the Grand Final.</p>' +
-    '<div class="q"><img src="' + $('qrc').toDataURL() + '" alt=""><div><b>Scan to order</b><span>Point your phone camera at the code.<br>Orders close ' + h(c.close_text) + '.</span></div></div>' +
+    '<p class="x">' + (luck ? 'Add a good luck message and your dancer gets an e-card from you that reveals their shirt.' : 'Make it a Christmas present if you like: your dancer gets an e-card from you that stays ‘wrapped’ until Christmas morning, then reveals their shirt. Order by Christmas Eve, ' + h(dm(c.main_text)) + '.') + ' The e-card is included in the ' + money(c.price) + '. Nothing is posted: the shirt is handed out at the Grand Final.</p>' +
+    '<div class="q"><img src="' + $('qrc').toDataURL() + '" alt=""><div><b>Scan to see it</b><span>See the e-card with your dancer\'s name, and order.<br>Orders close ' + h(dm(c.close_text)) + ', ' + h(pm(c.close_time)) + '.</span></div></div>' +
     '<p class="f">' + h(D.school.name) + ', ' + h(D.school.parent_url) + '</p></div>' +
     '<script>onload=function(){print()}<\/script>');
   w.document.close();
