@@ -1115,6 +1115,12 @@ async function importNow() {
   let f = await api('forms', { comp_id: A.comp });
   if (!f.ok && /Unknown request/i.test(f.error || '')) f = { ok: true, forms: [], no_folder: true, old: true };   // the Apps Script code is the version before this (not pasted yet)
   if (!f.ok) { waitHide(); return toast(esc(f.error)); }
+  // a lot of forms to read at once (e.g. many saved again): the server stops at about 3 minutes, so carry on with the rest automatically
+  for (let n = 0; n < 6 && f.forms.some(x => x.later); n++) {
+    waitShow('Still reading the entry forms');
+    const more = await api('forms', { comp_id: A.comp }); if (!more.ok) break;
+    f = Object.assign({}, more, { forms: f.forms.filter(x => !x.later && !more.forms.some(m => m.file_id === x.file_id)).concat(more.forms), up_to_date: (f.up_to_date || 0) + (more.up_to_date || 0) });
+  }
   const r = await api('importRoutines'); waitHide(); if (!r.ok) return toast(esc(r.error));
   const tab = r.added ? `${r.added} routine${r.added === 1 ? '' : 's'} added from the Import tab. ` : '', bad = r.problems ? `<b>${r.problems} Import tab row${r.problems === 1 ? ' has' : 's have'} a problem</b> (see its result column). ` : '';
   if (f.forms.length) { A.edit = { forms: f.forms, schools: f.schools || [] }; A.tab = 'tracker'; toast(tab + bad + `${f.forms.length} entry form${f.forms.length === 1 ? '' : 's'} to check below.`); render(); window.scrollTo({ top: 0, behavior: 'smooth' }); }
