@@ -2850,21 +2850,20 @@ function parentMsg(c, url, which) {
   var price = money(c.price), gf = dm(c.date_text), xmas = dm(c.main_text), shut = dm(c.close_text) + ', ' + pm(c.close_time);
   // Rewritten 8 Dec 2026 after Jeff: name Born2Perform, short, a clear hierarchy (bold headline, link, one line each), plainly optional,
   // and a B2P keepsake the school is passing on, not the school selling a shirt. WhatsApp shows *text* as bold.
-  // 8 Dec 2026: no emojis (Jeff); critique committee: shirt is available (not made for each child), name not on the shirt,
-  // say parents pay Born2Perform directly, optional in every version, e-card at no extra cost and what it does.
-  var hand = 'We hand the shirts out at the Grand Final on ' + gf + '.', pay = 'You order and pay Born2Perform directly.';
-  var what = 'Born2Perform\'s Official Grand Finalist shirt is ', back = ', ' + price + ', with all the finalist schools on the back, including ours. ';
-  if (which === 'luck') return '*Born2Perform Grand Final shirts*\n\n' + what + 'still available' + back + pay + '\n\n' +
-    'See the shirt and order here:\n' + url + '\n\n' +
-    'At no extra cost, you can add a good luck e-card from you that reveals their shirt.\n\n' +
-    'Orders close *' + shut + '*. ' + hand;
-  if (which === 'nudge') return '*Christmas present reminder*\n\n' +
-    'To give the Born2Perform Grand Final shirt (' + price + ') as a Christmas present, order by *Christmas Eve, ' + xmas + '*. Your dancer gets an e-card from you on Christmas morning that reveals their shirt, at no extra cost.\n\n' +
-    'See it and order here:\n' + url + '\n\n' + pay + ' ' + hand;
-  return '*Born2Perform Grand Final shirts*\n\n' + what + 'now available' + back + pay + '\n\n' +
-    'See the shirt and order here:\n' + url + '\n\n' +
-    '*Christmas present idea:* at no extra cost, add an e-card from you. It stays ‘wrapped’ until Christmas morning, then reveals their shirt. Order by Christmas Eve, ' + xmas + '.\n\n' +
-    'Orders close *' + shut + '*. ' + hand;
+  // Jeff's own wording, 8 Dec 2026 4:20 AM (from his ChatGPT pass); dates and price come from the event.
+  var head = '*Born2Perform Grand Finalist shirts*\n\n',
+    intro = 'We\u2019ve qualified for the Born2Perform Grand Final, and now there\u2019s an official shirt to mark the occasion!\n\n' +
+      'The ' + price + ' shirt features every finalist school on the back, including ours. It\u2019s printed to order and won\u2019t be available to buy on the day.\n\n',
+    link = 'See it and order directly from Born2Perform:\n' + url + '\n\n';
+  if (which === 'luck') return head + intro + link +
+    'Add a personalised good luck e-card at no extra cost. It reveals your message and their shirt.\n\n' +
+    'Orders close *' + shut + '*. Shirts handed out on ' + gf + '.';
+  if (which === 'nudge') return '*Christmas e-card reminder*\n\n' +
+    'To give the Born2Perform Grand Finalist shirt (' + price + ') as a Christmas present, order by *' + xmas + '*. Your child gets to unwrap a personalised e-card on Christmas morning, revealing your message and their shirt.\n\n' + link +
+    'Shirts handed out at the Grand Final on ' + gf + '.';
+  return head + intro + link +
+    'An idea for Christmas: add a personalised e-card at no extra cost. Your child gets to unwrap it digitally on Christmas morning, revealing your message and their shirt.\n\n' +
+    'Christmas e-card orders by *' + xmas + '*. All shirt orders close *' + shut + '*. Shirts handed out on ' + gf + '.';
 }
 function dayN(iso) { return Date.parse(iso + 'T12:00:00Z'); }
 function draw(r) {
