@@ -2848,20 +2848,22 @@ function pm(t) { var m = /^(\d{1,2}):(\d{2})$/.exec(t || '21:00'); if (!m) retur
 /* The parent message (agreed wording: link early, one signpost emoji, optional and never pushy, no school credit, shirt never "at Christmas") */
 function parentMsg(c, url, which) {
   var price = money(c.price), gf = dm(c.date_text), xmas = dm(c.main_text), shut = dm(c.close_text) + ', ' + pm(c.close_time);
-  var handed = 'Nothing is posted: we hand the shirts out at the Grand Final on ' + gf + '.';
-  if (which === 'luck') return '⭐ There is still time to order the Grand Final shirt. Orders close ' + shut + '.\n\n' +
-    'See the shirt and a good luck e-card with your dancer\'s name: ' + url + '\n\n' +
-    'The Official Grand Finalist t-shirt is ' + price + ', with every finalist school on the back, including ours. Add a good luck message and your dancer gets an e-card from you that reveals their shirt. The e-card is included in the ' + price + '.\n\n' +
-    'Printed to order for Grand Finalists only, not sold on the day. ' + handed;
-  if (which === 'nudge') return '🎁 A reminder if you would like to give the Grand Final shirt as a Christmas present: order by Christmas Eve, ' + xmas + '.\n\n' +
-    'See the e-card with your dancer\'s name: ' + url + '\n\n' +
-    'Their e-card from you stays ‘wrapped’ until Christmas morning, then shows your message and reveals their shirt. ' + handed + '\n\n' +
-    'After Christmas you can still order until ' + shut + ', with a good luck e-card instead.';
-  return 'Our dancers are off to the Grand Final! The Official Grand Finalist t-shirt is ready to order: ' + price + ', with every finalist school on the back, including ours.\n\n' +
-    'See the shirt and a preview of the e-card with your dancer\'s name: ' + url + '\n\n' +
-    '🎁 Make it a Christmas present if you like. Your dancer gets an e-card from you that stays ‘wrapped’ with a countdown until Christmas morning, then shows your message and reveals their shirt. The e-card is included in the ' + price + '. Order by Christmas Eve, ' + xmas + '.\n\n' +
-    'Printed to order for Grand Finalists only, not sold on the day. ' + handed + '\n' +
-    'Orders close ' + shut + '.';
+  // Rewritten 8 Dec 2026 after Jeff: name Born2Perform, short, a clear hierarchy (bold headline, link, one line each), plainly optional,
+  // and a B2P keepsake the school is passing on, not the school selling a shirt. WhatsApp shows *text* as bold.
+  var hand = 'We hand them out at the Grand Final on ' + gf + '.';
+  if (which === 'luck') return '⭐ *Born2Perform Grand Final shirts*\n\n' +
+    'Born2Perform have made a keepsake shirt for every Grand Finalist, with all the finalist schools on the back, including ours. Only if you would like one.\n\n' +
+    'See it and a good luck e-card with your dancer\'s name:\n' + url + '\n\n' +
+    price + '. Orders close *' + shut + '*. ' + hand;
+  if (which === 'nudge') return '🎁 *Christmas present reminder*\n\n' +
+    'Order the Born2Perform Grand Final shirt by *' + xmas + '* and your dancer gets an e-card from you that opens on Christmas morning.\n\n' +
+    'See it with your dancer\'s name:\n' + url + '\n\n' +
+    'The shirt itself is handed out at the Grand Final on ' + gf + '.';
+  return '⭐ *Born2Perform Grand Final shirts*\n\n' +
+    'Born2Perform have made a keepsake shirt for every Grand Finalist, with all the finalist schools on the back, including ours. Only if you would like one.\n\n' +
+    'See it and its e-card with your dancer\'s name:\n' + url + '\n\n' +
+    '🎁 *Christmas present idea:* it comes with an e-card from you, ‘wrapped’ until Christmas morning. Order by *' + xmas + '*.\n\n' +
+    price + '. Orders close *' + shut + '*. ' + hand;
 }
 function dayN(iso) { return Date.parse(iso + 'T12:00:00Z'); }
 function draw(r) {
@@ -2901,7 +2903,7 @@ function draw(r) {
   [].forEach.call($('msgPick').children, function (b) { b.setAttribute('aria-pressed', String(b.dataset.m === which)); });
   var msg = parentMsg(c, r.school.parent_url, which);
   var tm = new Date(), hm = ('0' + tm.getHours()).slice(-2) + ':' + ('0' + tm.getMinutes()).slice(-2);
-  $('waMsg').innerHTML = h(msg).split(h(r.school.parent_url)).join('<a>' + h(r.school.parent_url) + '</a>') + '<span class="ts">' + hm + ' ✓✓</span>';
+  $('waMsg').innerHTML = h(msg).split(h(r.school.parent_url)).join('<a>' + h(r.school.parent_url) + '</a>').replace(/\*([^*\n]+)\*/g, '<b>$1</b>') + '<span class="ts">' + hm + ' ✓✓</span>';
   $('wa').href = 'https://wa.me/?text=' + encodeURIComponent(msg);
   $('copyMsg').onclick = function () { copyText(msg); }; $('copy').onclick = function () { copyText(r.school.parent_url); };
   $('closedNote').hidden = !closed; $('closedNote').textContent = 'Shirt orders have closed. If anything on your list is wrong, please email info@born2performevents.co.uk.';
