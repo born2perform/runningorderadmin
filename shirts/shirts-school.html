@@ -179,6 +179,11 @@ h2.t{margin:0;font:800 22px/1.1 var(--disp);color:var(--navy);letter-spacing:-.0
 .tag{display:inline-flex;align-items:center;gap:4px;font:700 11.5px/1 var(--disp);padding:4px 8px;border-radius:99px;margin-top:4px}
 .tag.card{background:#e6f5ec;color:var(--green)}
 .tag.you{background:#fff3d1;color:#6b4a00}
+.tag.us{background:#e8f6ee;color:#14532d}
+/* shirts on us (Jeff, 9 Dec 2026): quiet, never a banner */
+.onus{margin:10px 0 0;font-size:14px;line-height:1.45;color:#4a4d68}
+.onus button{display:inline;border:0;background:none;padding:12px 2px;margin:-12px 0;font:inherit;font-weight:700;color:var(--navy,#130E88);text-decoration:underline;cursor:pointer}
+.onusnote{margin:12px 0 0;padding:10px 12px;border-radius:10px;background:#e8f6ee;color:#14532d;font-size:14px;line-height:1.45}
 .tag.off{background:var(--tint);color:var(--soft)}
 .pb{font:800 15px var(--disp);color:var(--navy)}
 .kid{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:6px 0 0 12px;margin-top:6px;border-left:3px solid #ececf6;font-size:15px}
@@ -465,6 +470,7 @@ dialog::backdrop{background:rgba(12,8,96,.45)}
       <div id="list"></div>
       <p class="muted" id="empty" hidden>No orders yet. Send your message and they will appear here.</p>
       <button type="button" class="addb" id="addBtn">+ Add a family who is paying you</button>
+      <p class="onus" id="onUs" hidden></p>
       <p class="help" id="help"></p>
     </section>
 
@@ -478,6 +484,7 @@ dialog::backdrop{background:rgba(12,8,96,.45)}
   <div id="aKids"></div>
   <button type="button" class="lnk" id="aMore">+ Another shirt</button>
   <label class="l" for="aEmail">Parent's email (optional: they get the e-card for their dancer)</label><input type="email" id="aEmail" maxlength="120">
+  <p class="onusnote" id="aOnUsNote" hidden>Born2Perform covers this shirt. It is the same shirt, handed out the same way as everyone else’s, and nobody else is told. Please keep it between you and the family.</p>
   <label class="tick" style="margin-top:12px" id="aAgreeBox"><input type="checkbox" id="aAgree"><span id="aAgreeText">Add these shirts to our Grand Final invoice</span></label>
   <p class="err" id="aErr" role="alert" hidden></p>
   <div class="row2" style="margin-top:var(--s4)"><button type="button" class="btn sec slim" id="aCancel">Cancel</button><button type="button" class="btn slim" id="aSave"><span class="spin"></span>Add</button></div>
@@ -2915,7 +2922,11 @@ function draw(r) {
   $('notOrderingNote').hidden = !r.school.not_ordering; $('notOrderingNote').textContent = 'You have told us you are not taking part this year, so we will not send reminders and parents cannot order from your link.';
   $('notOrdering').textContent = r.school.not_ordering ? 'We are taking part after all' : 'Not taking part this year? Tell us here (stops all reminders)';
   $('addBtn').disabled = closed;
-  $('help').innerHTML = closed ? '' : 'You can change a size until <b>' + h(short(c.close_text)) + '</b>. A family who gives you the money instead goes on your Grand Final invoice at <b>' + money(c.price - c.commission) + '</b> a shirt. To cancel a card order, email info@born2performevents.co.uk and we refund the family.';
+  var t = r.totals, left = t.us_left || 0; $('onUs').hidden = closed;
+  $('onUs').innerHTML = left ? 'A family who can\u2019t afford one? <button type="button" id="onUsBtn">Add a shirt on us</button> (' + left + ' left). One for every 10 your families order, up to 3.'
+    : 'Shirts on us for families who can\u2019t afford one: one for every 10 your families order, up to 3.' + (t.us_shirts ? ' You have used ' + (t.us_shirts === 1 ? 'yours.' : 'all ' + t.us_shirts + '.') : '');
+  if (left) $('onUsBtn').onclick = function () { openAdd(true); };
+  $('help').innerHTML = closed ? '' : 'You can change a size until <b>' + h(short(c.close_text)) + '</b>. A family who gives you the money instead goes on your Born2Perform Grand Final invoice at <b>' + money(c.price - c.commission) + '</b> a shirt. To cancel a card order, email info@born2performevents.co.uk and we refund the family.';
   drawList();
 }
 function drawList() {
@@ -2927,10 +2938,10 @@ function drawList() {
   $('empty').hidden = D.orders.length > 0;
   $('list').innerHTML = D.orders.filter(function (o) { return FILTER === 'all' || o.paid_by === FILTER; }).map(function (o) {
     var card = o.paid_by === 'card';
-    var tag = o.removed ? '<span class="tag off">' + (card ? 'Cancelled and refunded' : 'Removed') + '</span>' : card ? '<span class="tag card">✓ Paid by card</span>' : '<span class="tag you">Paying you, on your invoice</span>';
+    var tag = o.removed ? '<span class="tag off">' + (card ? 'Cancelled and refunded' : 'Removed') + '</span>' : card ? '<span class="tag card">✓ Paid by card</span>' : o.paid_by === 'us' ? '<span class="tag us">On us, from Born2Perform</span>' : '<span class="tag you">Paying you, on your invoice</span>';
     return '<div class="fam' + (o.removed ? ' gone' : '') + '" data-o="' + h(o.order_id) + '">' +
       '<div class="row"><div><div class="pn">' + h(o.parent_name) + '</div>' + tag + '</div>' +
-      (o.removed ? (closed || card ? '' : '<button type="button" class="lnk" data-act="undo">Put back</button>') : '<span class="pb">' + money(o.items.length * D.comp.price) + '</span>') + '</div>' +
+      (o.removed ? (closed || card ? '' : '<button type="button" class="lnk" data-act="undo">Put back</button>') : '<span class="pb">' + (o.paid_by === 'us' ? '£0' : money(o.items.length * D.comp.price)) + '</span>') + '</div>' +
       (o.removed ? '' : o.items.map(function (i) {
         return '<div class="kid"><span class="nm">' + h(i.first_name + ' ' + i.last_name) + (i.gift ? '<span class="gf" title="A present, with an e-card from the family"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11h16v9a1 1 0 01-1 1H5a1 1 0 01-1-1zM3 7h18v4H3zM12 7v14M12 7S10.5 3 8 3.6 7.6 7 12 7zm0 0s1.5-4 4-3.4S16.4 7 12 7z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>Present</span>' : '') + (i.twice ? ' <span class="pill" title="This name is on another order too">ordered twice?</span>' : '') + '</span>' + (closed ? '<b>' + h(i.size) + '</b>' :
           '<select data-item="' + h(i.item_id) + '" data-was="' + h(i.size) + '" aria-label="Size for ' + h(i.first_name) + '">' + D.comp.sizes.map(function (z) { return '<option' + (z === i.size ? ' selected' : '') + '>' + h(z) + '</option>'; }).join('') + '</select>') + '</div>';
@@ -2953,7 +2964,11 @@ $('notOrdering').onclick = function () { var on = !D.school.not_ordering; if (on
 /* add a family who pays the school */
 function kidRow() { return '<div class="mini" style="margin-top:8px"><input type="text" placeholder="First name" data-f="first_name" aria-label="First name" maxlength="40"><input type="text" placeholder="Surname" data-f="last_name" aria-label="Surname" maxlength="40"></div>' +
   '<select data-f="size" aria-label="Size" style="margin-top:6px"><option value="">Size…</option>' + D.comp.sizes.map(function (z) { return '<option>' + h(z) + '</option>'; }).join('') + '</select>'; }
-$('addBtn').onclick = function () { $('aKids').innerHTML = '<div class="kidbox">' + kidRow() + '</div>'; $('aParent').value = ''; $('aEmail').value = ''; $('aAgree').checked = false; $('aErr').hidden = true; agreeText(); $('addDlg').showModal(); };
+var ONUS = false;
+function openAdd(onUs) { ONUS = !!onUs; $('aKids').innerHTML = '<div class="kidbox">' + kidRow() + '</div>'; $('aParent').value = ''; $('aEmail').value = ''; $('aAgree').checked = false; $('aErr').hidden = true;
+  $('addH').textContent = ONUS ? 'A shirt on us' : 'Add a family who is paying you'; $('aAgreeBox').hidden = ONUS; $('aOnUsNote').hidden = !ONUS; $('aMore').hidden = ONUS && (D.totals.us_left || 0) < 2;
+  agreeText(); $('addDlg').showModal(); }
+$('addBtn').onclick = function () { openAdd(false); };
 $('aMore').onclick = function () { $('aKids').insertAdjacentHTML('beforeend', '<div class="kidbox">' + kidRow() + '</div>'); agreeText(); };
 $('aKids').addEventListener('input', agreeText);
 function kids() { return [].map.call($('aKids').querySelectorAll('.kidbox'), function (k) { var o = {}; k.querySelectorAll('[data-f]').forEach(function (f) { o[f.dataset.f] = f.value; }); return o; }).filter(function (o) { return o.first_name || o.last_name || o.size; }); }
@@ -2961,8 +2976,8 @@ function agreeText() { var n = Math.max(1, kids().length); $('aAgreeText').textC
 $('aAgree').onchange = function () { $('aAgreeBox').classList.toggle('on', this.checked); };
 $('aCancel').onclick = function () { $('addDlg').close(); };
 $('aSave').onclick = function () {
-  call({ action: 'school.addOrder', parent_name: $('aParent').value, parent_email: $('aEmail').value, agree: $('aAgree').checked, items: kids() }, this)
-    .then(function () { $('addDlg').close(); toast('Added to your list'); }, function (e) { $('aErr').textContent = e.message; $('aErr').hidden = false; });
+  call({ action: 'school.addOrder', parent_name: $('aParent').value, parent_email: $('aEmail').value, agree: $('aAgree').checked, covered: ONUS, items: kids() }, this)
+    .then(function () { $('addDlg').close(); toast(ONUS ? 'Added: this shirt is on us' : 'Added to your list'); }, function (e) { $('aErr').textContent = e.message; $('aErr').hidden = false; });
 };
 
 /* poster */

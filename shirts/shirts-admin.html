@@ -492,6 +492,7 @@ function draw(r) {
         '<div class="line"><span>Paid by card</span><b>' + s.totals.card_shirts + ' shirts, ' + money(s.totals.card_income) + '</b></div>' +
         '<div class="line"><span>Thank you credit</span><b>' + money(s.totals.credit) + ' off their invoice</b></div>' +
         (s.totals.school_shirts ? '<div class="line"><span>Paying the school</span><b>' + s.totals.school_shirts + ' shirts, add ' + money(s.totals.invoice) + ' to their invoice</b></div>' : '') +
+        (s.totals.us_shirts ? '<div class="line"><span>On us (Born2Perform covers)</span><b>' + s.totals.us_shirts + ' of ' + s.totals.us_allowed + ' allowed</b></div>' : '') +
         (s.waiting ? '<div class="line"><span>At the payment page</span><span>' + s.waiting + '</span></div>' : '') +
         '<div class="line"><span>Principal</span><span>' + h(s.contact_name) + ', ' + h(s.email) + '</span></div>' +
         '<div class="line"><span>Opening email</span><span>' + (s.launch_sent ? 'sent ' + h(s.launch_sent) : 'not sent') + '</span></div>' +
