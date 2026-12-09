@@ -543,6 +543,8 @@ body.typing .nextbar{position:static}
 .ptl li+li b{background:var(--gold);color:#1a1300}
 .ptl span{font-size:14px;line-height:1.35;color:rgba(255,255,255,.78)}
 .ptl strong{display:block;font:700 16px/1.2 var(--disp);color:#fff;margin-bottom:2px}
+/* room under the last line for the sticky Order bar, so it never covers text (Jeff, 9 Dec 2026) */
+#s0{padding-bottom:calc(84px + env(safe-area-inset-bottom))}
 </style>
 </head>
 <body>
