@@ -459,7 +459,9 @@ function startReveal(nm, comp, card, sch) {
       an.playbackRate = RATE;
       at(240, () => { pops.push({ flash: true, x, y: y + up, w: fw, t0: performance.now(), dur: 950, layer: 1 }); sparkBurst(x, y + up, fw, fh);
         try { if (navigator.vibrate && (!navigator.userActivation || navigator.userActivation.hasBeenActive)) navigator.vibrate(18); } catch (e) {} });
-      at(2420, () => { el.remove(); if (lift === el) lift = null; mi.classList.remove('lifted'); list.classList.remove('hush'); });
+      at(2420, () => { // landed back on the shirt: show the printed line again at once, underneath the copy, and only then take the copy away (Jeff, 9 Dec 2026: it blinked out and faded back)
+        mi.style.transition = 'none'; mi.classList.remove('lifted'); void mi.offsetWidth; el.remove(); if (lift === el) lift = null; list.classList.remove('hush');
+        requestAnimationFrame(() => { mi.style.transition = ''; }); });
       at(SCHOOL_MS - 380, () => { schoolBusy = false; });
     });
   }
