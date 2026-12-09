@@ -180,11 +180,37 @@ canvas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 .paper .from{font:700 min(8.8cqw,5cqh)/1.1 var(--hand);margin:0}
 .paper .k,.paper .dear,.paper .msg,.paper .from{opacity:0}
 .letter.in .paper .k{animation:ink .6s ease .5s forwards}
-.letter.in .paper .dear{animation:write .9s cubic-bezier(.4,0,.3,1) .8s forwards}
-.letter.in .paper .msg{animation:ink 1s ease 1.5s forwards}
-.letter.in .paper .from{animation:write .9s cubic-bezier(.4,0,.3,1) 2.3s forwards}
+/* 9 Dec 2026 (Jeff: the letter must feel magical). A point of light writes their name and the signature, the message
+   appears word by word as if being written, gold dust drifts in the warm light behind the paper, the gold lettering catches
+   the light, and when it is signed the star on top glints. Real light only. Timings are set by timeLetter(). */
+.paper .dear,.paper .from,.paper .msg{opacity:1}
+.paper .wl{position:relative;display:inline-block}
+.paper .w{display:inline-block;clip-path:inset(0 100% 0 0)}
+.letter.in .paper .w{animation:write var(--wd,.9s) cubic-bezier(.45,.05,.55,.95) var(--wt,.8s) forwards}
+.paper .pen{position:absolute;left:0;top:58%;width:0;height:0;opacity:0;pointer-events:none}
+.paper .pen::before,.paper .pen::after{content:"";position:absolute;left:0;top:0;translate:-50% -50%;border-radius:50%}
+.paper .pen::before{width:2em;height:2em;background:radial-gradient(circle,#fff 0,rgba(255,248,220,.95) 12%,rgba(255,206,90,.55) 32%,rgba(255,185,13,0) 68%)}
+.paper .pen::after{width:2.6em;height:2.6em;border-radius:0;background:radial-gradient(closest-side,rgba(255,252,235,.95),rgba(255,214,110,0)) 50% 50%/2.6em 2px no-repeat,radial-gradient(closest-side,rgba(255,252,235,.9),rgba(255,214,110,0)) 50% 50%/2px 1.5em no-repeat}
+.letter.in .paper .pen{animation:pen var(--wd,.9s) cubic-bezier(.45,.05,.55,.95) var(--wt,.8s) forwards}
+@keyframes pen{0%{left:0;opacity:0}8%{opacity:1}88%{opacity:1}100%{left:100%;opacity:0}}
+.paper .msg .wd{display:inline-block;opacity:0;white-space:pre}
+.letter.in .paper .msg .wd{animation:inkw .55s ease forwards}
+@keyframes inkw{from{opacity:0;transform:translateY(.18em);filter:blur(2px)}to{opacity:1;transform:none;filter:none}}
+.paper .k{background:linear-gradient(100deg,#8a5a00 0%,#c98f0c 30%,#ffe7a0 46%,#c98f0c 60%,#8a5a00 100%) 0 0/260% 100%;-webkit-background-clip:text;background-clip:text;color:transparent}
+.letter.in .paper .k{animation:ink .6s ease .5s forwards,foil 2.6s cubic-bezier(.4,0,.2,1) 1s forwards}
+@keyframes foil{from{background-position:100% 0}to{background-position:0 0}}
+.paper::after{content:"";position:absolute;inset:min(1.6cqh,2.4cqw);border:1px solid rgba(190,140,30,.42);border-radius:.4cqw;box-shadow:inset 0 0 0 3px rgba(255,255,255,0),inset 0 0 0 4px rgba(190,140,30,.2);pointer-events:none}
+.lgl{position:absolute;left:50%;top:max(-6cqw,-4cqh);width:min(15cqw,10cqh);aspect-ratio:1;translate:-50% 0;z-index:2;pointer-events:none;opacity:0;mix-blend-mode:screen;
+  background:radial-gradient(circle at 50% 30%,#fff 0,rgba(255,246,214,.9) 4%,rgba(255,214,120,.35) 16%,transparent 34%),
+    radial-gradient(closest-side,rgba(255,255,245,.95),rgba(255,230,160,0)) 50% 30%/420% 3px no-repeat,radial-gradient(closest-side,rgba(255,255,245,.9),rgba(255,230,160,0)) 50% 30%/3px 180% no-repeat}
+.letter.in .lgl{animation:lgl 1.6s ease-out var(--gt,3.4s) forwards}
+@keyframes lgl{0%{opacity:0;transform:scale(.5)}22%{opacity:1;transform:scale(1.15)}100%{opacity:0;transform:scale(.9)}}
+#lDust{position:absolute;inset:0;width:100%;height:100%;z-index:0;pointer-events:none}
+.letter.re .paper .pen,.still .letter .paper .pen,.letter.re .lgl,.still .letter .lgl{opacity:0!important;animation:none!important}
+.letter.re .paper .w,.still .letter .paper .w{clip-path:none!important}
+@media (prefers-reduced-motion:reduce){.paper .pen,.lgl{display:none}.paper .w{clip-path:none}.paper .msg .wd{opacity:1}}
 @keyframes ink{from{opacity:0;transform:translateY(.25em)}to{opacity:1;transform:none}}
-@keyframes write{from{opacity:1;clip-path:inset(0 100% 0 0)}to{opacity:1;clip-path:inset(0 -5% 0 0)}}
+@keyframes write{from{opacity:1;clip-path:inset(-20% 100% -20% 0)}to{opacity:1;clip-path:inset(-20% -5% -20% 0)}}
 .letter .open{margin-top:4cqh;opacity:0;transition:opacity .5s ease,transform .1s}
 .letter.in .open{opacity:1;transition-delay:2.6s,0s}
 .letter.re .paper *{animation:none!important;opacity:1!important}
@@ -216,9 +242,9 @@ canvas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
     <div class="btns"><button class="again" id="again" type="button">Watch again</button><button class="again" id="reread" type="button" hidden>Read the message</button></div>
   </div>
 
-  <div class="letter gone" id="letter" role="dialog" aria-label="Your message">
-    <div style="width:100%;text-align:center">
-      <div class="paper"><p class="k" id="lK">Merry Christmas</p><p class="dear" id="lDear"></p><p class="msg" id="lMsg"></p><p class="from" id="lFrom"></p></div>
+  <div class="letter gone" id="letter" role="dialog" aria-label="Your message"><canvas id="lDust" aria-hidden="true"></canvas>
+    <div style="width:100%;text-align:center;position:relative;z-index:1">
+      <div class="paper"><i class="lgl" aria-hidden="true"></i><p class="k" id="lK">Merry Christmas</p><p class="dear" id="lDear"></p><p class="msg" id="lMsg"></p><p class="from" id="lFrom"></p></div>
       <button class="open go" id="present" type="button">Open your present</button><button class="open rd" id="lClose" type="button">Back to your shirt</button>
     </div>
   </div>
@@ -250,8 +276,8 @@ function startReveal(nm, comp, card, sch) {
   requestAnimationFrame(() => $e('env').classList.remove('wait'));
   const env = $e('env');
   if (card) { $e('envK').textContent = card.theme === 'luck' ? 'Good luck!' : 'Merry Christmas!'; $e('envFrom').textContent = 'from ' + card.signed;
-    $e('lK').textContent = card.theme === 'luck' ? 'Good luck' : 'Merry Christmas'; $e('lDear').textContent = 'Dear ' + nm + ',';
-    $e('lMsg').textContent = card.message; $e('lFrom').textContent = 'Love, ' + card.signed + ' x'; $e('reread').hidden = false;
+    $e('lK').textContent = card.theme === 'luck' ? 'Good luck' : 'Merry Christmas'; writeLine($e('lDear'), 'Dear ' + nm + ',');
+    wordsIn($e('lMsg'), card.message); writeLine($e('lFrom'), 'Love, ' + card.signed + ' x'); timeLetter(); $e('reread').hidden = false;
     // wrapped until Christmas morning, unless the parent is previewing it from their own card page
     const preview = location.hash.slice(1).split('&').includes('preview');
     if (card.demo) { // the demo shows the ‘wrapped’ present first, exactly as the dancer sees it before Christmas
@@ -513,6 +539,27 @@ function startReveal(nm, comp, card, sch) {
 
   /* ---- the envelope and the letter ---- */
   const letter = $e('letter');
+  // the letter's lines: a written line (revealed by a point of light), and a message that appears word by word
+  function writeLine(el, t) { el.textContent = ''; const wl = document.createElement('span'), w = document.createElement('span'), pen = document.createElement('i');
+    wl.className = 'wl'; w.className = 'w'; w.textContent = t; pen.className = 'pen'; pen.setAttribute('aria-hidden', 'true'); wl.append(w, pen); el.append(wl); }
+  function wordsIn(el, t) { el.textContent = ''; el.setAttribute('aria-label', t); String(t).split(/(\s+)/).forEach(x => { if (!x) return; if (/^\s+$/.test(x)) { el.append(' '); return; }
+    const s = document.createElement('span'); s.className = 'wd'; s.setAttribute('aria-hidden', 'true'); s.textContent = x; el.append(s); }); }
+  function timeLetter() { // name 0.8s, then the message word by word, then the signature, then the star glints and the button appears
+    const dear = $e('lDear'), from = $e('lFrom'), ws = [...$e('lMsg').querySelectorAll('.wd')], dd = Math.min(1.3, .55 + dear.textContent.length * .045);
+    dear.style.setProperty('--wt', '.8s'); dear.style.setProperty('--wd', dd + 's');
+    let t = .8 + dd + .15; const step = Math.max(.07, Math.min(.16, 2.4 / Math.max(1, ws.length)));
+    ws.forEach((w, i) => { w.style.animationDelay = (t + i * step).toFixed(2) + 's'; }); t += ws.length * step + .35;
+    const fd = Math.min(1.3, .55 + from.textContent.length * .04); from.style.setProperty('--wt', t.toFixed(2) + 's'); from.style.setProperty('--wd', fd + 's'); t += fd;
+    const L = $e('letter'); L.style.setProperty('--gt', (t + .05).toFixed(2) + 's'); L.querySelector('.open').style.transitionDelay = (t + .5).toFixed(2) + 's,0s'; }
+  // gold dust drifting up through the warm light behind the paper: soft, out of focus, a few catching the light
+  (function dust() { const cv = $e('lDust'), c = cv.getContext('2d'); let on = false, P = [], w = 0, h = 0; const dpr = Math.min(2, devicePixelRatio || 1);
+    function seed() { const b = cv.getBoundingClientRect(); w = b.width; h = b.height; cv.width = w * dpr; cv.height = h * dpr; P = [];
+      for (let i = 0; i < 46; i++) P.push({ x: R() * w, y: R() * h, r: 1 + R() * (R() < .2 ? 7 : 3), v: 6 + R() * 16, s: R() * 6.3, a: .15 + R() * .45 }); }
+    function f(now) { if (!on) return; requestAnimationFrame(f); if (!w) seed(); const t = now / 1000; c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, w, h); c.globalCompositeOperation = 'lighter';
+      for (const p of P) { p.y -= p.v / 60; p.x += Math.sin(t * .6 + p.s) * .15; if (p.y < -10) { p.y = h + 10; p.x = R() * w; }
+        const tw = .6 + .4 * Math.sin(t * 1.7 + p.s * 3), a = p.a * tw * (p.r > 4 ? .45 : 1), g = c.createRadialGradient(p.x, p.y, 0, p.x, p.y, p.r * 2.2);
+        g.addColorStop(0, 'rgba(255,236,180,' + a + ')'); g.addColorStop(.4, 'rgba(255,200,90,' + a * .45 + ')'); g.addColorStop(1, 'rgba(255,185,13,0)'); c.fillStyle = g; c.beginPath(); c.arc(p.x, p.y, p.r * 2.2, 0, 7); c.fill(); } }
+    new MutationObserver(() => { const vis = !letter.classList.contains('gone') && !reduce; if (vis && !on) { on = true; w = 0; requestAnimationFrame(f); } else if (!vis) on = false; }).observe(letter, { attributes: true, attributeFilter: ['class'] }); })();
   function showLetter(re) { letter.classList.toggle('re', !!re); letter.classList.remove('gone', 'in'); void letter.offsetWidth; requestAnimationFrame(() => letter.classList.add('in')); }
   // wrapped: now and then the light catches the gold seal
   if (env.classList.contains('locked') || card) { const wr = env.classList.contains('locked') || env.classList.contains('wrapdemo'), seal = env.querySelector(wr ? '.ebow' : '.eseal'), spots = wr ? [[50, 50], [20, 22], [80, 22]] : starSpots;
