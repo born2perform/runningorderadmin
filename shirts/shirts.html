@@ -3516,7 +3516,7 @@ $('tryBtn').onclick = function () { if (!WHO_ASKED && !TRYN) return whoOpen(); v
   setTimeout(function () { tryIt(); setTimeout(function () { p.classList.remove('go'); }, 400); }, rm ? 0 : 260); };
 function tryClose() { $('tryOver').hidden = true; $('tryFrame').src = 'about:blank'; document.body.style.overflow = ''; }
 $('tryClose').onclick = tryClose; $('tryGo').onclick = function () { tryClose(); if (S.step === 1) $('giftOpts').querySelector('[data-g=yes]').click(); else $('presentBtn').click(); };
-$('demoBtn').onclick = function () { var d = D(); tryIt({ name: d.first, from: d.gift === true ? d.signed : '', msg: d.gift === true ? d.msg : '', noGo: d.gift === true }); };
+$('demoBtn').onclick = function () { var d = D(); tryIt({ name: d.first || TRYN, from: d.gift === true ? d.signed : '', msg: d.gift === true ? d.msg : '', noGo: d.gift === true }); };
 try { new IntersectionObserver(function (es) { var on = !es[0].isIntersecting && es[0].boundingClientRect.top < 0 && S.step === 0; $('dock').classList.toggle('on', on); $('dock').setAttribute('aria-hidden', String(!on)); $('dockBtn').tabIndex = on ? 0 : -1; }).observe($('buyRow')); } catch (e) {}
 /* C1 hero light (Jeff, 9 Dec 2026). The follow spot sways on its own (CSS, transform only). Here: the sheen mask, pausing the sway
    when the hero is off screen or the page is hidden, and now and then real light catching the star (bloom, hot core, hairline rays)
