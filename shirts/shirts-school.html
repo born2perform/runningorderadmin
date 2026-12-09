@@ -260,6 +260,7 @@ dialog::backdrop{background:rgba(12,8,96,.45)}
  *   single: () => true    only ever one shooting star (or one comet) at a time, never a shower; the arrival is one bright star
  *     glints: () => true/false    false = no glints on the star right now (default: always on)
  *     arrival: () => true/false   true = a welcoming meteor shower when the page first opens (default: off)
+ *     arrivalKind: () => 'comet' | 'massive'   arrivalAt: () => ms   what the arrival is and how long after opening (defaults 'massive', 450)
  *   (3 Dec 2026, Jeff: on the full-screen sign-in the little flashes looked silly beside the long comet trail;
  *    arrive with a massive shower instead.)
  *   B2P_SKY('comet' | 'few' | 'big' | 'massive') shows one by hand; B2P_GLINT('big' | 'small' | 'sheen') for glints.
@@ -428,7 +429,11 @@ dialog::backdrop{background:rgba(12,8,96,.45)}
   }
   function next(ms) { setTimeout(() => { if (!document.hidden) launch(); next(20000 + R() * 25000); }, ms); }
   let arrive = false; try { arrive = !!(opts.arrival && opts.arrival()); } catch (e) {}
-  if (arrive) { setTimeout(() => { if (!document.hidden) launch('massive'); }, 450); next(22000 + R() * 15000); } else next(3000 + R() * 4000);
+  // opt-in (Jeff, 9 Dec 2026, shirts page): arrivalKind: () => 'comet' and arrivalAt: () => ms choose what the arrival is and when.
+  // It waits (up to 4 s more) while quiet() says another effect has the screen. Pages without them behave exactly as before.
+  let aKind = 'massive', aAt = 450; try { if (opts.arrivalKind) aKind = opts.arrivalKind() || aKind; if (opts.arrivalAt) aAt = +opts.arrivalAt() || aAt; } catch (e) {}
+  function arrival(tries) { if (document.hidden) return; const n = heads.length; launch(aKind); if (heads.length === n && tries < 20) setTimeout(() => arrival(tries + 1), 200); }
+  if (arrive) { setTimeout(() => arrival(0), aAt); next(22000 + R() * 15000); } else next(3000 + R() * 4000);
   window.B2P_SKY = launch; // B2P_SKY('comet' | 'few' | 'big') to see one by hand
 })();
 </script>
