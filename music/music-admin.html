@@ -697,6 +697,7 @@ async function sendTrack(base, prefix, routineId, file, secs, note, onProgress) 
  *   single: () => true    only ever one shooting star (or one comet) at a time, never a shower; the arrival is one bright star
  *     glints: () => true/false    false = no glints on the star right now (default: always on)
  *     arrival: () => true/false   true = a welcoming meteor shower when the page first opens (default: off)
+ *     arrivalKind: () => 'comet' | 'massive'   arrivalAt: () => ms   what the arrival is and how long after opening (defaults 'massive', 450)
  *   (3 Dec 2026, Jeff: on the full-screen sign-in the little flashes looked silly beside the long comet trail;
  *    arrive with a massive shower instead.)
  *   B2P_SKY('comet' | 'few' | 'big' | 'massive') shows one by hand; B2P_GLINT('big' | 'small' | 'sheen') for glints.
@@ -865,7 +866,11 @@ async function sendTrack(base, prefix, routineId, file, secs, note, onProgress) 
   }
   function next(ms) { setTimeout(() => { if (!document.hidden) launch(); next(20000 + R() * 25000); }, ms); }
   let arrive = false; try { arrive = !!(opts.arrival && opts.arrival()); } catch (e) {}
-  if (arrive) { setTimeout(() => { if (!document.hidden) launch('massive'); }, 450); next(22000 + R() * 15000); } else next(3000 + R() * 4000);
+  // opt-in (Jeff, 9 Dec 2026, shirts page): arrivalKind: () => 'comet' and arrivalAt: () => ms choose what the arrival is and when.
+  // It waits (up to 4 s more) while quiet() says another effect has the screen. Pages without them behave exactly as before.
+  let aKind = 'massive', aAt = 450; try { if (opts.arrivalKind) aKind = opts.arrivalKind() || aKind; if (opts.arrivalAt) aAt = +opts.arrivalAt() || aAt; } catch (e) {}
+  function arrival(tries) { if (document.hidden) return; const n = heads.length; launch(aKind); if (heads.length === n && tries < 20) setTimeout(() => arrival(tries + 1), 200); }
+  if (arrive) { setTimeout(() => arrival(0), aAt); next(22000 + R() * 15000); } else next(3000 + R() * 4000);
   window.B2P_SKY = launch; // B2P_SKY('comet' | 'few' | 'big') to see one by hand
 })();
 
@@ -1413,13 +1418,13 @@ async function loadEmSt() {
 }
 async function preview(kind) {
   const r = await api('preview', { comp_id: A.comp, kind }); if (!r.ok) return toast(esc(r.error));
-  A.pv = { kind, mode: r.mode, to: r.to };
+  A.pv = { kind, mode: r.mode, to: r.to, shown: r.sample && r.sample.school_id };
   const NAME = { request: 'Music request', chaser: 'Reminder', ro_out: 'Running order numbers' }[kind], pick = kind !== 'ro_out';
   $('#pv').innerHTML = `<div class="card pvc" id="pvCard"><div class="pvh"><button class="btn small link" onclick="pvClose()">&larr; Back</button></div><h3>${NAME}: who gets it?</h3>
     ${r.warnings.map(w => `<div class="alertbox bad" role="alert">${esc(w)}</div>`).join('')}
     ${pvList(r, kind, pick)}
     ${r.note_ok ? '' : '<!--'}<label for="pvNote" class="pvnl">Your own note at the top <span>(optional)</span></label><textarea id="pvNote" rows="3" maxlength="1500" placeholder="For example: We are trying out a new music system. If anything does not work, just reply to this email." oninput="pvNoteShow()"></textarea>${r.note_ok ? '' : '-->'}
-    ${r.sample ? `<details class="pvmail"><summary>See the email</summary><p><b>${esc(r.sample.subject)}</b></p><div class="preview" id="pvHtml">${r.sample.html}</div></details>` : ''}
+    ${r.sample ? `<details class="pvmail"><summary>See the email</summary><div id="pvMail">${pvMailHtml(r.sample, r.to)}</div></details>` : ''}
     <div class="pvsend"><button class="btn primary" id="pvSend" onclick="send()">Send</button><span class="note">${r.mode === 'live' ? 'Goes to the schools' : 'Test mode: comes to you'}</span></div></div>`;
   const em = $('.emcard'); if (em) em.hidden = true; pvCount(); scrollTo({ top: $('#pvCard').getBoundingClientRect().top + scrollY - 12 });
 }
@@ -1442,6 +1447,20 @@ function pvList(r, kind, pick) {
   if (done.length) h += `<div class="pvgh"><span>Already sent (${done.length})</span></div><ul class="pvl">${done.map(([x, i]) => row(x, i)).join('')}</ul>`;
   return h;
 }
+/* The email shown is the one the ticked school will get (Jeff, 9 Dec 2026: it always showed the first school on the list).
+ * An older Code.gs ignores the school and sends no school_id back, so the page then says plainly whose email it is. */
+function pvMailHtml(sm, to) {
+  const who = sm.school_id ? (to.find(x => x.school_id === sm.school_id) || {}).name : '';
+  return `<p class="note">${who ? 'This is the email for <b>' + esc(who) + '</b>.' : 'Example only: this is the email for the first school on the list, not necessarily the one you ticked.'}</p><p><b>${esc(sm.subject)}</b></p><div class="preview" id="pvHtml">${sm.html}</div>`;
+}
+async function pvSample() {
+  const p = A.pv; if (!p || p.kind === 'ro_out' || !$('#pvMail')) return;
+  const first = pvPicked()[0]; if (!first || first.school_id === p.shown) return;
+  p.shown = first.school_id; const want = first.school_id;
+  const r = await rawCall({ action: 'staff.preview', t: A.t, comp_id: A.comp, kind: p.kind, school_id: want }).catch(() => null);
+  if (!r || !r.ok || !r.sample || A.pv !== p || p.shown !== want || !$('#pvMail')) return;
+  $('#pvMail').innerHTML = pvMailHtml(r.sample, p.to); pvNoteShow();
+}
 function pvNoteShow() {
   const el = $('#pvHtml'), v = $('#pvNote').value.trim(); if (!el) return;
   const old = el.querySelector('.pvnote'); if (old) old.remove(); if (!v) return;
@@ -1455,6 +1474,7 @@ function pvTick() { const cs = [...document.querySelectorAll('.pvck')].filter(c 
 function pvCount() {
   const b = $('#pvSend'); if (!b || !A.pv) return; const n = pvPicked().length;
   b.textContent = n ? `Send to ${n} school${n === 1 ? '' : 's'}` : 'Tick the schools to send to'; b.disabled = !n;
+  pvSample();
   const all = $('#pvAll'); if (all) { const cs = [...document.querySelectorAll('.pvck')].filter(c => !c.disabled && !c.dataset.sent); all.textContent = cs.length && cs.every(c => c.checked) ? 'Untick all' : 'Tick all'; }
 }
 async function send() {
