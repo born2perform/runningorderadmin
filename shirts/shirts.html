@@ -3506,7 +3506,8 @@ function tryIt(o) { o = o && o.name !== undefined ? o : { name: TRYN || (S.dance
 var WHO_ASKED = false;
 function whoOpen() { WHO_ASKED = true; $('who').hidden = false; $('whoName').value = TRYN || (S.dancers[0] && S.dancers[0].first) || ''; whoLabel(); setTimeout(function () { $('whoName').focus(); }, 60); }
 function whoLabel() { var n = cleanName($('whoName').value); $('whoGo').textContent = n ? 'Watch ' + n + '\u2019s e-card' : 'Watch their e-card'; }
-function whoDone(v) { $('who').hidden = true; if (v !== null) setTryName(v); $('tryBtn').click(); }
+var WHO_THEN = null; // set when the sheet was opened from the order steps: carry on there instead of the first screen
+function whoDone(v) { $('who').hidden = true; if (v !== null) setTryName(v); var t = WHO_THEN; WHO_THEN = null; if (t) t(v); else $('tryBtn').click(); }
 $('whoName').addEventListener('input', whoLabel);
 $('whoForm').onsubmit = function (e) { e.preventDefault(); var v = cleanName($('whoName').value); if (!v) { $('whoName').focus(); return; } $('whoGo').textContent = 'Opening\u2026'; whoDone(v); };
 $('whoSkip').onclick = function () { whoDone(null); };
@@ -3516,7 +3517,12 @@ $('tryBtn').onclick = function () { if (!WHO_ASKED && !TRYN) return whoOpen(); v
   setTimeout(function () { tryIt(); setTimeout(function () { p.classList.remove('go'); }, 400); }, rm ? 0 : 260); };
 function tryClose() { $('tryOver').hidden = true; $('tryFrame').src = 'about:blank'; document.body.style.overflow = ''; }
 $('tryClose').onclick = tryClose; $('tryGo').onclick = function () { tryClose(); if (S.step === 1) $('giftOpts').querySelector('[data-g=yes]').click(); else $('presentBtn').click(); };
-$('demoBtn').onclick = function () { var d = D(); tryIt({ name: d.first || TRYN, from: d.gift === true ? d.signed : '', msg: d.gift === true ? d.msg : '', noGo: d.gift === true }); };
+/* Jeff, 9 Dec 2026: the demo said "Mia" when no name had been typed yet. With no name, ask for it first (the same sheet as the first screen),
+   put it in their name box, then play the demo with it. */
+$('demoBtn').onclick = function () { var d = D();
+  var go = function () { tryIt({ name: d.first || TRYN, from: d.gift === true ? d.signed : '', msg: d.gift === true ? d.msg : '', noGo: d.gift === true }); };
+  if (cleanName(d.first) || TRYN) return go();
+  WHO_THEN = function (v) { if (v) { d.first = cleanName(v); $('first').value = d.first; mini(); saveDraft(); } go(); }; whoOpen(); };
 try { new IntersectionObserver(function (es) { var on = !es[0].isIntersecting && es[0].boundingClientRect.top < 0 && S.step === 0; $('dock').classList.toggle('on', on); $('dock').setAttribute('aria-hidden', String(!on)); $('dockBtn').tabIndex = on ? 0 : -1; }).observe($('buyRow')); } catch (e) {}
 /* C1 hero light (Jeff, 9 Dec 2026). The follow spot sways on its own (CSS, transform only). Here: the sheen mask, pausing the sway
    when the hero is off screen or the page is hidden, and now and then real light catching the star (bloom, hot core, hairline rays)
