@@ -850,7 +850,7 @@ body.typing .nextbar{position:static}
   <section class="screen" id="s2" hidden aria-labelledby="h2q">
     <div class="prog"><button type="button" class="back" data-back><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>Back</button><div class="segs"><i></i><i></i><i></i></div><small>Step 2 of 3</small></div>
     <h2 class="qtitle" id="h2q">Which size for Mia?</h2>
-    <p class="muted p5sub">Between two sizes? Pick the bigger one.</p>
+    <p class="muted p5sub">Not sure? Choose a size up.</p>
     <p class="p5lab"><b id="p5labC">Children</b><span>by age</span></p>
     <div class="sizes" id="childSizes" role="group" aria-labelledby="p5labC"></div>
     <p class="p5lab"><b id="p5labA">Teens and adults</b><span>14 and over, or a bigger build</span></p>
@@ -3523,7 +3523,7 @@ $('tryName').addEventListener('keydown', function (e) { if (e.key === 'Enter') {
 /* The e-card demo, from any step: their name and message if typed, else a sample. It starts ‘wrapped’, exactly as the dancer sees it. */
 function tryIt(o) { o = o && o.name !== undefined ? o : { name: TRYN || (S.dancers[0] && S.dancers[0].first) || '' };
   var n = cleanName(o.name) || 'Mia';
-  $('tryFrame').src = 'shirts-reveal.html?v=mxhcfcnz#name=' + encodeURIComponent(n) + '&from=' + encodeURIComponent(o.from || 'Mum and Dad') + (o.msg ? '&msg=' + encodeURIComponent(o.msg) : '') + '&demo=1' + (S.comp && S.comp.theme === 'luck' ? '&luck=1' : '') + (S.school ? '&school=' + encodeURIComponent(S.school.name) : '') + (S.finalists && S.finalists.length ? '&schools=' + encodeURIComponent(S.finalists.slice(0, 30).join('|')) : '');
+  $('tryFrame').src = 'shirts-reveal.html?v=mxhcsikw#name=' + encodeURIComponent(n) + '&from=' + encodeURIComponent(o.from || 'Mum and Dad') + (o.msg ? '&msg=' + encodeURIComponent(o.msg) : '') + '&demo=1' + (S.comp && S.comp.theme === 'luck' ? '&luck=1' : '') + (S.school ? '&school=' + encodeURIComponent(S.school.name) : '') + (S.finalists && S.finalists.length ? '&schools=' + encodeURIComponent(S.finalists.slice(0, 30).join('|')) : '');
   $('tryGo').hidden = !!o.noGo;
   $('tryOver').hidden = false; document.body.style.overflow = 'hidden'; $('tryClose').focus(); }
 /* tapping the mini e-card: the seal lifts at once, then the full e-card opens */
@@ -3719,6 +3719,8 @@ function p5Fill(d) {
   $('p5rows').innerHTML = all.map(function (z) { var v = CHEST_CM[z]; if (v) any = true;
     return '<tr' + (d.size === z ? ' class="on"' : '') + '><td>' + h(p5Name(z)) + '</td>' + (v ? '<td>' + h(v) + ' cm</td>' : '<td class="tbc">TBC</td>') + '</tr>'; }).join('');
   $('p5tbc').hidden = any;
+  // no chart from the printer (Jeff, 10 Dec 2026): the size guide stays out of sight; fill CHEST_CM and it comes back by itself
+  $('measureBtn').hidden = !any; if (!any) $('measure').hidden = true;
   var pk = $('p5pick');
   if (d.size) { pk.textContent = '\u2713 ' + d.first + ': ' + p5Name(d.size); pk.hidden = false; if (p5Last !== null && p5Last !== d.size) { pk.classList.remove('pop'); void pk.offsetWidth; pk.classList.add('pop'); } }
   else pk.hidden = true;
