@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex"><meta name="referrer" content="no-referrer">
 <title>Their Grand Finalist card</title>
 <meta name="theme-color" content="#130E88">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -2741,7 +2742,7 @@ function drawCard(cv, o) {
     c.textAlign = 'left'; c.fillStyle = NAVY; c.font = '800 54px "Bricolage Grotesque", Arial, sans-serif';
     c.fillText(o.qr ? 'Scan me for your surprise' : 'Open your link for your surprise', tx, 1840, W - 100 - tx);
     c.font = '500 34px Figtree, Arial, sans-serif'; c.fillStyle = '#3a3d55'; c.fillText(luck ? 'Something special is waiting for you.' : 'Something special is waiting. Open it on Christmas morning.', tx, 1912, W - 100 - tx);
-    var p1 = 'See you at the Grand Final, ' + (o.place || 'Gloucester') + ', ', p2 = (o.date_text || '') + '.';
+    var p1 = 'See you at the Born2Perform Grand Final, ' + (o.place || 'Gloucester') + ', ', p2 = (o.date_text || '') + '.';
     c.fillText(p1, tx, 1956, W - 100 - tx);
     var w1 = Math.min(c.measureText(p1).width, W - 100 - tx); c.font = '700 34px Figtree, Arial, sans-serif'; c.fillStyle = NAVY; if (tx + w1 + c.measureText(p2).width < W - 90) c.fillText(p2, tx + w1, 1956);
     if (o.line) { c.font = '500 24px Figtree, Arial, sans-serif'; c.fillStyle = '#7a7c8c'; c.fillText(o.line, tx, 2024, W - 100 - tx); }
@@ -2865,7 +2866,7 @@ $('printBtn').onclick = function () {
 $('share').onclick = function () {
   // only the link, never the picture: the picture would give the surprise away before they open it
   var wrapped = D.opens_on && D.today < D.opens_on;
-  var text = D.theme === 'luck' ? D.first_name + ', you have a surprise from ' + D.signed + '! ⭐ Open it here: ' : D.first_name + ', you have a Christmas present from ' + D.signed + '! 🎁 ' + (wrapped ? 'It opens on Christmas morning: ' : 'Open it here: ');
+  var text = D.theme === 'luck' ? D.first_name + ', you have a surprise from ' + D.signed + '! Open it here: ' : D.first_name + ', you have a Christmas present from ' + D.signed + '! ' + (wrapped ? 'It opens on Christmas morning: ' : 'Open it here: ');
   var b = this; b.disabled = true; setTimeout(function () { b.disabled = false; }, 1200);
   if (navigator.share) return navigator.share({ text: text, url: D.reveal_url }).catch(function () {});
   copyText(text + D.reveal_url); toast('Copied. Paste it into a message to their phone.');

@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex"><meta name="referrer" content="no-referrer">
 <title>Their Born2Perform Grand Final shirt</title>
 <meta name="description" content="Order your dancer's Born2Perform Official Grand Finalist shirt.">
 <meta name="theme-color" content="#130E88">
@@ -3310,7 +3311,7 @@ function drawCard(cv, o) {
     c.textAlign = 'left'; c.fillStyle = NAVY; c.font = '800 54px "Bricolage Grotesque", Arial, sans-serif';
     c.fillText(o.qr ? 'Scan me for your surprise' : 'Open your link for your surprise', tx, 1840, W - 100 - tx);
     c.font = '500 34px Figtree, Arial, sans-serif'; c.fillStyle = '#3a3d55'; c.fillText(luck ? 'Something special is waiting for you.' : 'Something special is waiting. Open it on Christmas morning.', tx, 1912, W - 100 - tx);
-    var p1 = 'See you at the Grand Final, ' + (o.place || 'Gloucester') + ', ', p2 = (o.date_text || '') + '.';
+    var p1 = 'See you at the Born2Perform Grand Final, ' + (o.place || 'Gloucester') + ', ', p2 = (o.date_text || '') + '.';
     c.fillText(p1, tx, 1956, W - 100 - tx);
     var w1 = Math.min(c.measureText(p1).width, W - 100 - tx); c.font = '700 34px Figtree, Arial, sans-serif'; c.fillStyle = NAVY; if (tx + w1 + c.measureText(p2).width < W - 90) c.fillText(p2, tx + w1, 1956);
     if (o.line) { c.font = '500 24px Figtree, Arial, sans-serif'; c.fillStyle = '#7a7c8c'; c.fillText(o.line, tx, 2024, W - 100 - tx); }
@@ -3416,7 +3417,10 @@ function newDancer(from) { return { first: '', last: from ? from.last : '', msg:
 function D() { return S.dancers[S.cur]; }
 
 /* ---------- screens ---------- */
+var NAVPOP = false;
 function show(n) {
+  // review 10 Dec 2026: each step is a history entry, so the phone's Back button goes back a step instead of leaving the page
+  if (!NAVPOP && typeof n === 'number' && n >= 1 && n <= 3 && n !== S.step) { try { history.pushState({ step: n }, '', location.href); } catch (e) {} }
   S.step = n; document.body.classList.toggle('onoffer', n === 0); if (n !== 0) $('dock').classList.remove('on');
   ['s0', 's1', 's2', 's3', 's4', 'sPay'].forEach(function (id, i) { $(id).hidden = id !== (typeof n === 'number' ? 's' + n : n); });
   if (typeof n === 'number' && n >= 1 && n <= 3) document.querySelectorAll('#s' + n + ' .segs i').forEach(function (x, i) { x.className = i + 1 < n ? 'done' : i + 1 === n ? 'now' : ''; });
@@ -3425,6 +3429,11 @@ function show(n) {
   var h = document.querySelector('#s' + n + ' h2'); if (h) { h.setAttribute('tabindex', '-1'); try { h.focus({ preventScroll: true }); } catch (e) {} }
 }
 document.querySelectorAll('[data-back]').forEach(function (b) { b.onclick = function () { show(S.step === 3 ? 2 : S.step - 1); }; });
+addEventListener('popstate', function (e) {
+  if (S.step === 4 || S.step === 'sPay') return;   // after paying, Back does nothing to the order
+  var n = e.state && typeof e.state.step === 'number' ? e.state.step : 0;
+  NAVPOP = true; try { show(n); } finally { NAVPOP = false; }
+});
 
 /* ---------- 0. offer ---------- */
 $('start').onclick = function () { if (!S.dancers.length) S.dancers = [newDancer()]; S.cur = 0; show(1); };
@@ -3670,6 +3679,7 @@ $('next1').onclick = function () {
   if (e) { $('e1').textContent = e; $('e1').hidden = false; if (f.tagName !== 'DIV') { f.classList.add('bad'); f.focus(); } f.scrollIntoView({ behavior: 'smooth', block: 'center' }); return; }
   show(2);
 };
+['first', 'last', 'msg', 'fromOwn'].forEach(function (id) { var el = $(id); if (el) el.addEventListener('input', function () { el.classList.remove('bad'); if (!document.querySelector('#s1 .bad')) $('e1').hidden = true; }); });
 /* the little card at the top redraws as they type (a moment after they stop) */
 var miniT = 0, miniBusy = false;
 function mini() {
@@ -3773,11 +3783,12 @@ function done(r) {
   try { sessionStorage.removeItem('b2p-shirt-draft'); } catch (e) {}
   var one = r.cards.length === 1, lk = r.theme === 'luck', gifts = r.cards.filter(function (c) { return c.gift !== false; }), g1 = gifts.length === 1;
   var gd = S.comp.date_text.replace(/ \d{4}$/, ''), pl = h((S.comp.venue || 'Gloucester').split(',').pop().trim());
-  $('readyH').textContent = gifts.length ? (g1 ? 'Paid. ' + gifts[0].first_name + '\'s present is set.' : 'Paid. Their presents are set.') : (one ? r.cards[0].first_name + '\'s shirt is ordered.' : 'Their shirts are ordered.');
+  var names = r.cards.map(function (c) { return c.first_name; }), nl = names.length > 1 ? names.slice(0, -1).join(', ') + ' and ' + names[names.length - 1] : names[0];
+  $('readyH').textContent = gifts.length === r.cards.length ? (g1 ? 'Paid. ' + gifts[0].first_name + '\'s present is set.' : 'Paid. Their presents are set.') : 'Paid: ' + (one ? nl + '\'s shirt.' : r.cards.length + ' shirts, for ' + nl + '.');
   $('readyEmail').textContent = 'Thank you. Your receipt is on its way to ' + r.email + '.';
   $('readyCards').innerHTML = gifts.map(function (c, i) { return '<a class="btn' + (i ? ' sec' : ' gold') + '" href="' + h(c.url) + '">' + h(c.first_name) + '\'s e-card: send or print</a>'; }).join('');
   $('readyCv').hidden = !gifts.length;
-  var col = '<li><b class="n gold">' + h(gd.replace(/^\w{3} /, '')) + '</b><span><strong>The Grand Final</strong>' + h(S.school.name) + ' hands out the shirts on the day. ' + pl + ', ' + boldDate(gd) + '. Nothing is posted.</span></li>';
+  var col = '<li><b class="n gold">' + h(gd.replace(/^\w{3} /, '')) + '</b><span><strong>The Born2Perform Grand Final</strong>' + h(S.school.name) + ' hands out the shirts on the day. ' + pl + ', ' + boldDate(gd) + '. Nothing is posted.</span></li>';
   $('todo').innerHTML = (gifts.length ? (lk ? '<li><b class="n">Now</b><span><strong>Send ' + (g1 ? 'the e-card' : 'the e-cards') + '</strong>To their phone or tablet, or open ' + (g1 ? 'it' : 'them') + ' on yours. Or print a card.</span></li>' +
       '<li><b class="n">Then</b><span><strong>The reveal</strong>Their shirt appears with your message.</span></li>'
     : '<li><b class="n">Now</b><span><strong>Send ' + (g1 ? 'the e-card' : 'the e-cards') + '</strong>To their phone or tablet whenever you like. ' + (g1 ? 'It stays' : 'They stay') + ' ‘wrapped’, with a countdown, until Christmas morning. Or print a card.</span></li>' +
@@ -3817,7 +3828,7 @@ else api({ action: 'parent.get', s: S.code }).then(function (r) {
   if (param('demo_pay') && fakeStripe(param('demo_pay'))) return;
   if (param('paid')) { loadDraft(); return checkPaid(param('paid'), 0); }
   if (r.comp.phase === 'soon') return problem('Orders open on ' + r.comp.opens_text, 'Come back then to order their Official Grand Finalist shirt.');
-  if (r.comp.phase === 'closed') return problem('Shirt orders have closed', 'They were printed to order. Please speak to ' + r.school.name + ' if you have a question.');
+  if (r.comp.phase === 'closed') return problem('Shirt orders have closed', 'They are printed to order. Please speak to ' + r.school.name + ' if you have a question.');
   if (r.school.not_ordering) return problem(r.school.name + ' is not taking part this year', 'Please speak to them if you would like a shirt.');
   var lk = r.comp.theme === 'luck', place = (r.comp.venue || 'Gloucester').split(',').pop().trim();
   var gd = r.comp.date_text.replace(/ \d{4}$/, '');
