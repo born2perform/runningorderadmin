@@ -114,7 +114,7 @@ canvas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 .env p{font:500 min(4.4cqw,2.8cqh) var(--disp);color:rgba(255,255,255,.85);margin:0}
 .open{margin-top:3.6cqh;font:800 min(5cqw,3cqh) var(--disp);color:#1a1300;background:var(--gold);border:0;border-radius:99px;padding:0 10cqw;min-height:50px;cursor:pointer;
   box-shadow:0 1cqh 3cqh rgba(255,185,13,.3),inset 0 -2px 0 rgba(120,70,0,.25)}
-.sleeps{margin:3.4cqh auto 0;display:inline-block;padding:1.4cqh 6cqw;border-radius:99px;background:rgba(255,255,255,.08);border:1.5px solid rgba(255,255,255,.28);font:700 min(4.4cqw,2.8cqh)/1.3 var(--disp);max-width:88cqw}
+.sleeps{margin:3.4cqh auto 0;display:block;padding:0;background:none;border:0;color:rgba(255,255,255,.88);font:700 min(4.4cqw,2.8cqh)/1.3 var(--disp);max-width:88cqw}
 .sleeps b{color:var(--gold);white-space:nowrap}
 .env .pv{display:inline-block;margin:0 0 2.6cqh;padding:.7cqh 4cqw;border-radius:99px;background:rgba(255,185,13,.16);border:1px solid rgba(255,185,13,.55);color:var(--gold);font:700 min(3.2cqw,2cqh) var(--disp);max-width:92cqw}
 .env.opening .k,.env.opening h1,.env.opening p,.env.opening .open,.env.opening .pv,.env.opening .sleeps{opacity:0!important}
@@ -264,8 +264,8 @@ canvas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
       <div class="k" id="envK">Born2Perform Grand Final</div>
       <h1 id="envTitle"></h1>
       <p id="envFrom">from Born2Perform</p>
-      <button class="open" id="open" type="button">Tap to open</button>
       <div class="sleeps" id="sleeps" hidden></div>
+      <button class="open" id="open" type="button">Tap to open</button>
     </div>
   </div>
 </div>
@@ -282,8 +282,11 @@ function startReveal(nm, comp, card, sch) {
     const preview = location.hash.slice(1).split('&').includes('preview');
     if (card.demo) { // the demo shows the ‘wrapped’ present first, exactly as the dancer sees it before Christmas
       $e('pv').hidden = false; $e('pv').textContent = 'Demo';
-      if (card.theme !== 'luck') { $e('envTitle').textContent = 'A Christmas present for ' + nm; $e('sleeps').hidden = false; $e('sleeps').innerHTML = '‘Wrapped’ until <b>Christmas morning</b>';
-        $e('open').textContent = 'Demo: open it now'; env.classList.add('wrapdemo'); } }
+      if (card.theme !== 'luck') { $e('envTitle').textContent = 'A Christmas present for ' + nm; $e('sleeps').hidden = false;
+        // the same countdown the dancer sees before Christmas, then a button that jumps the demo forward (Jeff, 10 Dec 2026)
+        const t = new Date(), xm = Date.UTC(t.getMonth() === 11 && t.getDate() > 25 ? t.getFullYear() + 1 : t.getFullYear(), 11, 25), d = Math.max(1, Math.round((xm - Date.UTC(t.getFullYear(), t.getMonth(), t.getDate())) / 864e5));
+        $e('sleeps').innerHTML = t.getMonth() === 11 && t.getDate() === 25 ? 'Opens on Christmas morning.' : d === 1 ? 'Opens tomorrow morning.<br><b>1 sleep</b> to go!' : 'Opens on Christmas morning.<br><b>' + d + ' sleeps</b> to go!';
+        $e('open').textContent = 'Skip to Christmas morning'; env.classList.add('wrapdemo'); } }
     if (card.opens_on && card.today && card.today < card.opens_on) {
       if (preview) $e('pv').hidden = false;
       else { const d = Math.round((Date.parse(card.opens_on) - Date.parse(card.today)) / 864e5);
