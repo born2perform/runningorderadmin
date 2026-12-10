@@ -106,6 +106,23 @@ p,li,.muted{text-wrap:pretty}
 
 
 body{background:var(--page)}
+/* first look: 3 taps the first time a principal opens their page (Jeff, 10 Dec 2026) */
+.tour{position:fixed;inset:0;z-index:60}
+.tour .tspot{position:fixed;border-radius:18px;box-shadow:0 0 0 200vmax rgba(8,5,50,.74),0 0 0 3px var(--gold),0 0 26px 6px rgba(255,200,80,.45);transition:top .45s cubic-bezier(.3,.7,.2,1),left .45s cubic-bezier(.3,.7,.2,1),width .45s cubic-bezier(.3,.7,.2,1),height .45s cubic-bezier(.3,.7,.2,1);pointer-events:none}
+.tour .tspot::after{content:"";position:absolute;inset:-3px;border-radius:inherit;border:2px solid var(--gold);animation:tpulse 1.8s ease-out infinite}
+@keyframes tpulse{from{opacity:.9;transform:scale(1)}to{opacity:0;transform:scale(1.08)}}
+.tour .tcard{position:fixed;left:16px;right:16px;max-width:420px;margin:0 auto;background:#fff;color:var(--ink);border-radius:18px;padding:16px 18px 14px;box-shadow:0 18px 50px rgba(0,0,0,.45);transition:top .45s cubic-bezier(.3,.7,.2,1),opacity .25s;animation:tin .35s ease both}
+@keyframes tin{from{opacity:0;transform:translateY(8px)}}
+.tour .tstep{display:flex;gap:6px;margin:0 0 10px}
+.tour .tstep i{flex:1;height:4px;border-radius:2px;background:#e3e1f2}
+.tour .tstep i.on{background:var(--gold)}
+.tour h3{margin:0;font:800 20px/1.15 var(--disp);color:var(--navy,#130E88)}
+.tour .ttext{margin:6px 0 0;font-size:15.5px;line-height:1.45}
+.tour .trow{display:flex;justify-content:space-between;align-items:center;margin-top:14px}
+.tour .trow .lnk{font-size:15px;padding:10px 4px}
+.tour .trow .btn{width:auto;padding:0 26px}
+@media (prefers-reduced-motion:reduce){.tour .tspot,.tour .tcard{transition:none;animation:none}.tour .tspot::after{animation:none}}
+
 /* hero */
 .top.hero{padding:calc(var(--s4) + env(safe-area-inset-top)) var(--s4) var(--s5);background:radial-gradient(70% 50% at 85% 55%,rgba(255,200,90,.22),transparent 65%),radial-gradient(60% 45% at 20% 40%,rgba(80,70,230,.5),transparent 70%),linear-gradient(180deg,#0c0860 0%,#16109a 55%,#0b0760 100%)}
 .top.hero::after{display:none}
@@ -474,10 +491,20 @@ dialog::backdrop{background:rgba(12,8,96,.45)}
       <p class="help" id="help"></p>
     </section>
 
+    <p class="foot"><button type="button" class="lnk" id="tourAgain">Show me around again</button></p>
     <p class="foot"><button type="button" class="lnk" id="notOrdering"></button></p>
   </div>
 </main>
 
+
+<div class="tour" id="tour" hidden>
+  <div class="tspot" id="tSpot"></div>
+  <div class="tcard" id="tCard" role="dialog" aria-modal="true" aria-labelledby="tTitle">
+    <div class="tstep" id="tStep" aria-hidden="true"><i></i><i></i><i></i></div>
+    <h3 id="tTitle"></h3><p class="ttext" id="tText"></p>
+    <div class="trow"><button type="button" class="lnk" id="tSkip">Skip</button><button type="button" class="btn slim" id="tNext">Next</button></div>
+  </div>
+</div>
 <dialog id="addDlg" aria-labelledby="addH">
   <h3 id="addH">Add a family who is paying you</h3>
   <label class="l" for="aParent">Family name</label><input type="text" id="aParent" placeholder="e.g. The Smiths" maxlength="60">
@@ -485,7 +512,7 @@ dialog::backdrop{background:rgba(12,8,96,.45)}
   <button type="button" class="lnk" id="aMore">+ Another shirt</button>
   <label class="l" for="aEmail">Parent's email (optional: they get the e-card for their dancer)</label><input type="email" id="aEmail" maxlength="120">
   <p class="onusnote" id="aOnUsNote" hidden>Born2Perform covers this shirt. It is the same shirt, handed out the same way as everyone else’s, and nobody else is told. Please keep it between you and the family.</p>
-  <label class="tick" style="margin-top:12px" id="aAgreeBox"><input type="checkbox" id="aAgree"><span id="aAgreeText">Add these shirts to our Grand Final invoice</span></label>
+  <label class="tick" style="margin-top:12px" id="aAgreeBox"><input type="checkbox" id="aAgree"><span id="aAgreeText">Add these shirts to our Born2Perform Grand Final invoice</span></label>
   <p class="err" id="aErr" role="alert" hidden></p>
   <div class="row2" style="margin-top:var(--s4)"><button type="button" class="btn sec slim" id="aCancel">Cancel</button><button type="button" class="btn slim" id="aSave"><span class="spin"></span>Add</button></div>
 </dialog>
@@ -2884,7 +2911,7 @@ function draw(r) {
   var luck = c.theme === 'luck';
   $('hi').textContent = r.staff ? 'B2P staff view' : 'Hi ' + (r.school.contact_name || 'there');
   $('schip').textContent = r.school.name;
-  $('eyebrow').innerHTML = 'Grand Final<i>★</i>' + h(short(c.date_text));
+  $('eyebrow').innerHTML = 'Born2Perform Grand Final<i>★</i>' + h(short(c.date_text));
   $('nShirts').textContent = t.shirts;
   $('nShirtsLbl').textContent = (t.shirts === 1 ? 'Official Finalist shirt' : 'Official Finalist shirts') + ' ordered';
   $('sCredit').textContent = money(t.credit); $('sCreditL').textContent = 'off your invoice';
@@ -2972,7 +2999,7 @@ $('addBtn').onclick = function () { openAdd(false); };
 $('aMore').onclick = function () { $('aKids').insertAdjacentHTML('beforeend', '<div class="kidbox">' + kidRow() + '</div>'); agreeText(); };
 $('aKids').addEventListener('input', agreeText);
 function kids() { return [].map.call($('aKids').querySelectorAll('.kidbox'), function (k) { var o = {}; k.querySelectorAll('[data-f]').forEach(function (f) { o[f.dataset.f] = f.value; }); return o; }).filter(function (o) { return o.first_name || o.last_name || o.size; }); }
-function agreeText() { var n = Math.max(1, kids().length); $('aAgreeText').textContent = 'Add ' + (n === 1 ? 'this shirt' : 'these ' + n + ' shirts') + ' to our Grand Final invoice (' + money(n * (D.comp.price - D.comp.commission)) + '). The family pays us.'; }
+function agreeText() { var n = Math.max(1, kids().length); $('aAgreeText').textContent = 'Add ' + (n === 1 ? 'this shirt' : 'these ' + n + ' shirts') + ' to our Born2Perform Grand Final invoice (' + money(n * (D.comp.price - D.comp.commission)) + '). The family pays us.'; }
 $('aAgree').onchange = function () { $('aAgreeBox').classList.toggle('on', this.checked); };
 $('aCancel').onclick = function () { $('addDlg').close(); };
 $('aSave').onclick = function () {
@@ -3001,7 +3028,44 @@ $('pPrint').onclick = function () {
     '<script>onload=function(){print()}<\/script>');
   w.document.close();
 };
-load();
+/* ---------- first look: three taps, once, on their own page ---------- */
+var TOUR = null;
+function tourSteps() {
+  var c = D.comp, card = $('hList').closest('.card');
+  return [
+    { el: $('wa'), pad: 8, t: 'Your one job: send this', x: 'Tap the green button and pick your parents\u2019 WhatsApp group. The message and your school\u2019s order link are already written for you.' },
+    { el: card, pad: 0, cap: 210, t: 'Orders appear here by themselves', x: 'Parents order and pay Born2Perform directly, and each one shows up on your list with their dancer\u2019s size. If a parent asks, you can change a size here until ' + short(c.close_text) + '.' },
+    { el: $('addBtn'), pad: 8, t: 'A family who would rather pay you?', x: 'Add them here. Their shirt goes on your Born2Perform Grand Final invoice at ' + money(c.price - c.commission) + ', and you keep what they give you.' }];
+}
+function tourKey() { return 'b2p-shirts-tour-' + K; }
+function tourSeen() { try { return localStorage.getItem(tourKey()) === '1'; } catch (e) { return false; } }
+function tourPlace() {
+  if (!TOUR) return; var st = TOUR.steps[TOUR.i], r = st.el.getBoundingClientRect(), p = st.pad, hgt = Math.min(r.height + 2 * p, st.cap || 1e4);
+  var sp = $('tSpot'); sp.style.left = (r.left - p) + 'px'; sp.style.top = (r.top - p) + 'px'; sp.style.width = (r.width + 2 * p) + 'px'; sp.style.height = hgt + 'px';
+  var cd = $('tCard'), ch = cd.offsetHeight, below = r.top - p + hgt + 14, above = r.top - p - 14 - ch;
+  cd.style.top = (below + ch < innerHeight - 8 ? below : Math.max(8, above)) + 'px';
+}
+function tourShow(i) {
+  TOUR.i = i; var st = TOUR.steps[i];
+  $('tTitle').textContent = st.t; $('tText').textContent = st.x;
+  [].forEach.call($('tStep').children, function (b, k) { b.className = k <= i ? 'on' : ''; });
+  $('tNext').textContent = i === TOUR.steps.length - 1 ? 'Got it' : 'Next';
+  var r = st.el.getBoundingClientRect(), want = 28 + st.pad;
+  window.scrollBy({ top: r.top - want, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+  tourPlace(); setTimeout(tourPlace, 500);
+  $('tNext').focus({ preventScroll: true });
+}
+function tourEnd() { if (!TOUR) return; TOUR = null; $('tour').hidden = true; try { localStorage.setItem(tourKey(), '1'); } catch (e) {} removeEventListener('scroll', tourPlace); removeEventListener('resize', tourPlace); }
+function tourStart() {
+  if (!D || closed) return; TOUR = { steps: tourSteps(), i: 0 }; $('tour').hidden = false;
+  addEventListener('scroll', tourPlace, { passive: true }); addEventListener('resize', tourPlace); tourShow(0);
+}
+$('tNext').onclick = function () { if (TOUR.i < TOUR.steps.length - 1) tourShow(TOUR.i + 1); else tourEnd(); };
+$('tSkip').onclick = tourEnd;
+$('tour').addEventListener('keydown', function (e) { if (e.key === 'Escape') tourEnd(); });
+$('tourAgain').onclick = function () { scrollTo(0, 0); setTimeout(tourStart, 300); };
+
+load().then(function () { if (D && !D.staff && !closed && !tourSeen()) setTimeout(tourStart, 1400); });
 document.addEventListener('visibilitychange', function () { if (!document.hidden && D && !document.querySelector('dialog[open]')) api({ action: 'school.get', k: K, t: staffT() || undefined }).then(draw, function () {}); });
 })();
 </script>
