@@ -895,7 +895,7 @@ body.typing .nextbar{position:static}
     </div>
     <!-- the legal right to cancel must be told before paying (Consumer Contracts Regulations 2013 reg 31); Jeff 10 Dec 2026: low key, not encouraged, kept out of the sticky pay bar -->
     <p class="cancel">We use your details only for this order. Your dance school sees your name and your dancer's name and size; Stripe takes the payment. Names and emails are deleted 90 days after the Born2Perform Grand Final. <a href="shirts-privacy.html" target="_blank" rel="noopener">How we use your details</a></p>
-    <p class="cancel" id="cancelRight">Printed to order. Changed your mind? Email info@born2performevents.co.uk within 14 days of receiving the shirt, and return it unworn and unwashed. You pay any return postage. If it has been worn or washed, we may reduce the refund. A faulty shirt is replaced or refunded.</p>
+    <p class="cancel" id="cancelRight">Printed to order. Changed your mind? Email info@born2performevents.co.uk within 14 days of receiving the shirt, and return it unworn and unwashed. You pay any return postage. If it has been worn or washed, we will reduce the refund by its loss in value, which can be the full price. A faulty shirt is replaced or refunded.</p>
   </section>
 
   <!-- 4. present ready -->
@@ -3534,7 +3534,7 @@ $('tryName').addEventListener('keydown', function (e) { if (e.key === 'Enter') {
 /* The e-card demo, from any step: their name and message if typed, else a sample. It starts ‘wrapped’, exactly as the dancer sees it. */
 function tryIt(o) { o = o && o.name !== undefined ? o : { name: TRYN || (S.dancers[0] && S.dancers[0].first) || '' };
   var n = cleanName(o.name) || 'Mia';
-  $('tryFrame').src = 'shirts-reveal.html?v=mxhq8yzw#name=' + encodeURIComponent(n) + '&from=' + encodeURIComponent(o.from || 'Mum and Dad') + (o.msg ? '&msg=' + encodeURIComponent(o.msg) : '') + '&demo=1' + (S.comp && S.comp.theme === 'luck' ? '&luck=1' : '') + (S.school ? '&school=' + encodeURIComponent(S.school.name) : '') + (S.finalists && S.finalists.length ? '&schools=' + encodeURIComponent(S.finalists.slice(0, 30).join('|')) : '');
+  $('tryFrame').src = 'shirts-reveal.html?v=mxhqbc0p#name=' + encodeURIComponent(n) + '&from=' + encodeURIComponent(o.from || 'Mum and Dad') + (o.msg ? '&msg=' + encodeURIComponent(o.msg) : '') + '&demo=1' + (S.comp && S.comp.theme === 'luck' ? '&luck=1' : '') + (S.school ? '&school=' + encodeURIComponent(S.school.name) : '') + (S.finalists && S.finalists.length ? '&schools=' + encodeURIComponent(S.finalists.slice(0, 30).join('|')) : '');
   $('tryGo').hidden = !!o.noGo;
   $('tryOver').hidden = false; document.body.style.overflow = 'hidden'; $('tryClose').focus(); }
 /* tapping the mini e-card: the seal lifts at once, then the full e-card opens */
