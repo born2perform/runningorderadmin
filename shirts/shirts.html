@@ -428,6 +428,7 @@ body.typing .nextbar{position:static}
 /* step 3: lock icon centred with its line instead of stranded at the left edge */
 .secure{display:block;margin:var(--s2) auto 0;max-width:34ch;line-height:1.4;font-size:12.5px}
 .secure svg{display:inline-block;vertical-align:-2px;margin-right:5px}
+.cancel{margin:var(--s4) auto 0;max-width:40ch;text-align:center;font-size:11.5px;line-height:1.4;color:var(--soft)}
 /* paid screen: date labels are one quiet style, not three coloured pills */
 .ready h2{margin:var(--s4) 0 var(--s2)}
 .how.dated{gap:var(--s4)}
@@ -889,6 +890,8 @@ body.typing .nextbar{position:static}
       <button type="button" class="btn gold" id="pay"><span class="spin" aria-hidden="true"></span><span id="payText">Pay £20 by card</span></button>
       <p class="secure"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>Secure payment by Stripe. Apple Pay and Google Pay work too.</p>
     </div>
+    <!-- the legal right to cancel must be told before paying (Consumer Contracts Regulations 2013 reg 31); Jeff 10 Dec 2026: low key, not encouraged, kept out of the sticky pay bar -->
+    <p class="cancel" id="cancelNote">Printed to order. You can cancel up to 14 days after you receive the shirt by emailing info@born2performevents.co.uk. A faulty shirt is replaced or refunded.</p>
   </section>
 
   <!-- 4. present ready -->
@@ -3523,7 +3526,7 @@ $('tryName').addEventListener('keydown', function (e) { if (e.key === 'Enter') {
 /* The e-card demo, from any step: their name and message if typed, else a sample. It starts ‘wrapped’, exactly as the dancer sees it. */
 function tryIt(o) { o = o && o.name !== undefined ? o : { name: TRYN || (S.dancers[0] && S.dancers[0].first) || '' };
   var n = cleanName(o.name) || 'Mia';
-  $('tryFrame').src = 'shirts-reveal.html?v=mxhcsikw#name=' + encodeURIComponent(n) + '&from=' + encodeURIComponent(o.from || 'Mum and Dad') + (o.msg ? '&msg=' + encodeURIComponent(o.msg) : '') + '&demo=1' + (S.comp && S.comp.theme === 'luck' ? '&luck=1' : '') + (S.school ? '&school=' + encodeURIComponent(S.school.name) : '') + (S.finalists && S.finalists.length ? '&schools=' + encodeURIComponent(S.finalists.slice(0, 30).join('|')) : '');
+  $('tryFrame').src = 'shirts-reveal.html?v=mxhhwr3p#name=' + encodeURIComponent(n) + '&from=' + encodeURIComponent(o.from || 'Mum and Dad') + (o.msg ? '&msg=' + encodeURIComponent(o.msg) : '') + '&demo=1' + (S.comp && S.comp.theme === 'luck' ? '&luck=1' : '') + (S.school ? '&school=' + encodeURIComponent(S.school.name) : '') + (S.finalists && S.finalists.length ? '&schools=' + encodeURIComponent(S.finalists.slice(0, 30).join('|')) : '');
   $('tryGo').hidden = !!o.noGo;
   $('tryOver').hidden = false; document.body.style.overflow = 'hidden'; $('tryClose').focus(); }
 /* tapping the mini e-card: the seal lifts at once, then the full e-card opens */
