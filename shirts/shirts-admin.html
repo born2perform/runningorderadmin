@@ -136,6 +136,43 @@ p,li,.muted{text-wrap:pretty}
 .pick input{width:22px;height:22px;accent-color:var(--navy)}
 .prev{border:1.5px solid var(--line);border-radius:var(--r1);max-height:380px;overflow:auto;margin-top:var(--s3)}
 .signin{max-width:420px;margin:0 auto}
+/* sales hero (Jeff 10 Dec 2026: make the staff page celebratory) */
+.pulse{background:var(--hero);color:#fff;border-radius:var(--r3);padding:20px 18px 18px;margin-bottom:var(--s4);position:relative;overflow:hidden;box-shadow:var(--shadow)}
+.pulse::after{content:"";position:absolute;right:-70px;top:-60px;width:230px;height:230px;background:var(--bstar) center/contain no-repeat;opacity:.16;pointer-events:none}
+.pulse .eb{font:700 12px var(--body);letter-spacing:.12em;text-transform:uppercase;color:var(--gold)}
+.pulse .big{display:flex;align-items:flex-end;gap:12px;flex-wrap:wrap;margin:2px 0 6px}
+.pulse .big b{font:800 76px/0.95 var(--disp);color:var(--gold);letter-spacing:-.03em;text-shadow:0 2px 24px rgba(255,185,13,.35)}
+.pulse .big span{font:700 17px/1.2 var(--disp);padding-bottom:8px}
+.pulse .chips{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 14px}
+.pulse .chip{font:700 13px var(--body);background:rgba(255,255,255,.13);border-radius:999px;padding:5px 11px}
+.pulse .chip.hot{background:var(--gold);color:#120d86}
+.pulse .bar{height:12px;border-radius:999px;background:rgba(255,255,255,.16);position:relative;overflow:visible;margin:18px 0 6px}
+.pulse .bar i{position:absolute;left:0;top:0;bottom:0;border-radius:999px;background:linear-gradient(90deg,#ffcf4d,var(--gold));box-shadow:0 0 16px rgba(255,185,13,.55);width:0;transition:width 1.4s cubic-bezier(.2,.8,.2,1)}
+.pulse .bar em{position:absolute;top:-17px;transform:translateX(-50%);white-space:nowrap;font:700 10px var(--body);font-style:normal;color:rgba(255,255,255,.7)}
+.pulse .bar em::after{content:"";position:absolute;left:50%;top:15px;width:2px;height:16px;background:rgba(255,255,255,.35)}
+.pulse .bar em.got{color:var(--gold)}
+.pulse .bar em.end{transform:translateX(-100%)}.pulse .bar em.end::after{left:auto;right:0}
+.pulse .goal{font:600 13px var(--body);color:rgba(255,255,255,.85);margin:0}
+.pulse .goal b{color:#fff}
+.pulse .money{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:16px}
+.pulse .money div{background:rgba(255,255,255,.09);border-radius:var(--r1);padding:9px 10px}
+.pulse .money b{display:block;font:800 19px/1.1 var(--disp)}
+.pulse .money span{font-size:11.5px;color:rgba(255,255,255,.75)}
+.pulse h4{font:700 13px var(--body);color:rgba(255,255,255,.8);margin:18px 0 6px;letter-spacing:.02em}
+.pulse svg{display:block;width:100%;height:auto}
+.pulse .lead{display:grid;grid-template-columns:22px 1fr 34px;gap:4px 8px;align-items:center;font-size:13.5px}
+.pulse .lead .rk{font:800 13px var(--disp);color:rgba(255,255,255,.6)}
+.pulse .lead .rk.g{color:var(--gold)}
+.pulse .lead .nm{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.pulse .lead .nm i{display:block;height:5px;border-radius:3px;background:var(--gold);margin-top:3px;opacity:.85}
+.pulse .lead .ct{font:800 15px var(--disp);text-align:right}
+.pulse .feed{font-size:13px;color:rgba(255,255,255,.85);margin:0;padding:0;list-style:none}
+.pulse .feed li{padding:4px 0;border-top:1px solid rgba(255,255,255,.1)}
+.pulse .feed li:first-child{border:0}
+.pulse .feed b{color:var(--gold)}
+.pulse .new{background:var(--gold);color:#120d86;font:800 14px var(--disp);border-radius:var(--r1);padding:8px 12px;margin:0 0 12px;display:inline-block}
+@media (prefers-reduced-motion:reduce){.pulse .bar i{transition:none}}
+
 </style>
 </head>
 <body>
@@ -363,14 +400,28 @@ p,li,.muted{text-wrap:pretty}
     <div class="notice" id="warn" role="alert" hidden></div>
     <div class="notice" id="checkNote" role="alert" hidden></div>
     <div class="notice green" id="waitNote" hidden></div>
-    <section class="card">
-      <p class="muted small" style="margin:0 0 8px" id="stripeLine"></p>
-      <div class="tot">
-        <div><b id="tShirts">0</b><span>shirts ordered</span></div>
-        <div><b id="tSchools">0</b><span>schools ordering</span></div>
+    <section class="pulse" aria-labelledby="pEb">
+      <div class="new" id="pNew" hidden></div>
+      <div class="eb" id="pEb">Shirts sold</div>
+      <div class="big"><b id="pSold">0</b><span id="pSoldL">Official Finalist shirts</span></div>
+      <div class="chips" id="pChips"></div>
+      <div class="bar" id="pBar"><i id="pFill"></i></div>
+      <p class="goal" id="pGoal"></p>
+      <div class="money">
         <div><b id="tCard">£0</b><span>paid by card</span></div>
         <div><b id="tInv">£0</b><span>to add to invoices</span></div>
+        <div><b id="tSchools">0</b><span>schools ordering</span></div>
       </div>
+      <h4>Shirts sold each day</h4>
+      <div id="pDays"></div>
+      <h4 id="pLeadH">Top schools</h4>
+      <div class="lead" id="pLead"></div>
+      <h4 id="pFeedH">Latest orders</h4>
+      <ul class="feed" id="pFeed"></ul>
+    </section>
+    <section class="card">
+      <p class="muted small" style="margin:0 0 8px" id="stripeLine"></p>
+      <p class="muted small" style="margin:0 0 8px"><b id="tShirts">0</b> shirts to print in all, including helping hand shirts.</p>
       <h3 style="margin-top:var(--s4)">Sizes</h3>
       <div class="sizes" id="sizes"></div>
       <div class="row2" style="margin-top:var(--s4)">
@@ -484,6 +535,53 @@ function err(e) { $('sErr').textContent = e.message; $('sErr').hidden = false; }
 $('signOut').onclick = function () { api({ action: 'staff.signOut', t: T }).catch(function () {}); signOutLocal(); };
 
 function start() { $('signin').hidden = true; return call({ action: 'staff.overview' }).then(function (r) { $('main').hidden = false; draw(r); }, function () {}); }
+/* The sales hero: big number, today and this week, last year's total to beat, sales by day, top schools, latest orders. */
+function ago(iso) { var m = Math.max(0, Math.round((Date.now() - Date.parse(iso)) / 60000)); if (m < 1) return 'just now'; if (m < 60) return m + ' min ago'; var hr = Math.round(m / 60); if (hr < 24) return hr + (hr === 1 ? ' hour ago' : ' hours ago'); var d = Math.round(hr / 24); return d + (d === 1 ? ' day ago' : ' days ago'); }
+function countUp(el, to) {
+  var from = Number(el.getAttribute('data-n') || 0); el.setAttribute('data-n', to);
+  if (from === to || (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches)) { el.textContent = to; return; }
+  var t0 = performance.now(), dur = Math.min(1600, 500 + Math.abs(to - from) * 12);
+  (function step(now) { var k = Math.min(1, (now - t0) / dur); k = 1 - Math.pow(1 - k, 3); el.textContent = Math.round(from + (to - from) * k); if (k < 1) requestAnimationFrame(step); })(t0);
+}
+function drawPulse(r) {
+  var p = r.pulse; if (!p) { document.querySelector('.pulse').hidden = true; return; }
+  var goal = p.last_year || 0, sold = p.sold;
+  countUp($('pSold'), sold);
+  $('pSoldL').textContent = sold === 1 ? 'Official Finalist shirt' : 'Official Finalist shirts';
+  var chips = [];
+  if (p.today) chips.push('<span class="chip hot">+' + p.today + ' today</span>');
+  if (p.week) chips.push('<span class="chip">+' + p.week + ' this week</span>');
+  if (p.latest) chips.push('<span class="chip">Last order ' + ago(p.latest) + '</span>');
+  if (!sold) chips.push('<span class="chip">The first order will show here</span>');
+  $('pChips').innerHTML = chips.join('');
+  // last year's total to beat, with milestones
+  var top = Math.max(goal, sold) || 1, marks = [50, 100, 150].filter(function (m) { return m < goal; }).concat(goal ? [goal] : []);
+  $('pBar').innerHTML = '<i id="pFill"></i>' + marks.map(function (m) { return '<em class="' + (sold >= m ? 'got' : '') + (m / top > 0.92 ? ' end' : '') + '" style="left:' + (m / top * 100) + '%">' + (m === goal ? '★ ' + m : m) + '</em>'; }).join('');
+  requestAnimationFrame(function () { requestAnimationFrame(function () { $('pFill').style.width = Math.min(100, sold / top * 100) + '%'; }); });
+  $('pGoal').innerHTML = !goal ? '' : sold > goal ? '<b>Last year beaten!</b> ' + (sold - goal) + ' more than last year’s ' + goal + '.' : sold === goal ? '<b>Level with last year’s ' + goal + '.</b> One more beats it.'
+    : '<b>' + Math.round(sold / goal * 100) + '%</b> of last year’s ' + goal + '. ' + (goal - sold) + ' to go to beat it.';
+  // shirts sold each day (bars; today in gold)
+  var days = p.days || [], mx = Math.max.apply(null, [1].concat(days.map(function (d) { return d.n; }))), W = 320, H = 92, gap = 2, bw = days.length ? (W - gap * (days.length - 1)) / days.length : W;
+  var svg = '<svg viewBox="0 0 ' + W + ' ' + (H + 16) + '" role="img" aria-label="Shirts sold each day">';
+  days.forEach(function (d, i) { var hh = d.n ? Math.max(3, d.n / mx * H) : 1.5, x = i * (bw + gap), last = i === days.length - 1;
+    svg += '<rect x="' + x.toFixed(1) + '" y="' + (H - hh).toFixed(1) + '" width="' + bw.toFixed(1) + '" height="' + hh.toFixed(1) + '" rx="' + Math.min(3, bw / 3).toFixed(1) + '" fill="' + (last ? '#FFB90D' : d.n ? 'rgba(255,255,255,.78)' : 'rgba(255,255,255,.22)') + '"><title>' + d.d + ': ' + d.n + '</title></rect>';
+    if (d.n && d.n === mx) svg += '<text x="' + (x + bw / 2).toFixed(1) + '" y="' + (H - hh - 4).toFixed(1) + '" text-anchor="middle" font-size="10" font-weight="700" fill="#fff">' + d.n + '</text>'; });
+  if (days.length) { var lab = function (iso) { var q = iso.split('-'); return +q[2] + ' ' + ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][+q[1] - 1]; };
+    svg += '<text x="0" y="' + (H + 13) + '" font-size="10" fill="rgba(255,255,255,.7)">' + lab(days[0].d) + '</text><text x="' + W + '" y="' + (H + 13) + '" text-anchor="end" font-size="10" fill="#FFB90D" font-weight="700">Today</text>'; }
+  $('pDays').innerHTML = svg + '</svg>';
+  // top schools
+  var ranked = r.schools.map(function (s) { return { name: s.name, n: s.totals.card_shirts + s.totals.school_shirts }; }).filter(function (s) { return s.n; }).sort(function (a, b) { return b.n - a.n; }).slice(0, 5);
+  $('pLeadH').hidden = $('pLead').hidden = !ranked.length;
+  $('pLead').innerHTML = ranked.map(function (s, i) { return '<span class="rk' + (i ? '' : ' g') + '">' + (i ? i + 1 : '★') + '</span><span class="nm">' + h(s.name) + '<i style="width:' + Math.max(4, s.n / ranked[0].n * 100) + '%"></i></span><span class="ct">' + s.n + '</span>'; }).join('');
+  // latest orders (school and shirt count only)
+  $('pFeedH').hidden = $('pFeed').hidden = !(p.recent || []).length;
+  $('pFeed').innerHTML = (p.recent || []).map(function (x) { return '<li><b>' + x.n + (x.n === 1 ? ' shirt' : ' shirts') + '</b> for ' + h(x.school) + ', ' + ago(x.at) + '</li>'; }).join('');
+  // new since you last looked: say so, and a shooting star shower
+  var seen = null; try { seen = localStorage.getItem('b2p-shirts-seen-' + r.comp.comp_id); localStorage.setItem('b2p-shirts-seen-' + r.comp.comp_id, String(sold)); } catch (e) {}
+  var more = seen === null ? 0 : sold - Number(seen);
+  $('pNew').hidden = more <= 0; $('pNew').textContent = '+' + more + (more === 1 ? ' shirt' : ' shirts') + ' since you last looked';
+  if (more > 0 || (goal && sold >= goal && Number(seen) < goal)) setTimeout(function () { try { window.B2P_SKY && B2P_SKY('massive'); } catch (e) {} }, 700);
+}
 function draw(r) {
   D = r; var c = r.comp;
   $('sub').innerHTML = h(c.name) + ', ' + boldDate(c.date_text).replace(/^\w{3} /, '') + ' · ' + ({ soon: 'opens ' + h(c.opens_text), open: 'open', last: 'January window', closed: 'closed' })[c.phase];
@@ -497,6 +595,7 @@ function draw(r) {
   $('tShirts').textContent = t.shirts || 0;
   $('tSchools').textContent = r.schools.filter(function (s) { return s.totals.shirts; }).length + ' of ' + r.schools.filter(function (s) { return !s.not_ordering; }).length;
   $('tCard').textContent = money(t.card_income || 0); $('tInv').textContent = money(t.invoice || 0);
+  drawPulse(r);
   $('sizes').innerHTML = r.by_size.map(function (x) { return '<div><b>' + x.n + '</b><span>' + h(x.size) + '</span></div>'; }).join('');
   $('printerNote').innerHTML = 'Orders close ' + boldDate(c.close_text) + '. The printer order has sizes and counts only, never names. Add any spares you want when you send it. Paid shirts, shirts schools added and helping hand shirts are all counted. Send it to the printer on ' + boldDate(c.printer_order ? niceIso(c.printer_order, 0) : niceIso(c.close, 2)) + '. The packing list has the names, school by school, for bagging and handing out: it stays with B2P. Each principal is emailed their own final list as a PDF the morning after orders close.';
   $('schools').innerHTML = r.schools.map(function (s) {
