@@ -2829,7 +2829,7 @@ function load() {
     $('title').textContent = r.first_name + '\'s ' + kind();
     var wrapped = r.opens_on && r.today < r.opens_on;
     $('sub').textContent = r.theme === 'luck' ? 'Send it to them before the Born2Perform Grand Final. Their dance school hands the shirt out on the day.' : wrapped ? 'Send it whenever you like. It stays ‘wrapped’ until Christmas morning, with a countdown. Their dance school hands the shirt out at the Born2Perform Grand Final.' : 'Their present is ready to open. Their dance school hands the shirt out at the Born2Perform Grand Final.';
-    $('openHere').href = r.reveal_url + (wrapped ? '#preview' : ''); $('openHere').textContent = wrapped ? 'Preview it yourself first' : 'Open it on this phone or tablet'; $('shareText').textContent = 'Send ' + r.first_name + '\'s e-card to a phone';
+    $('openHere').href = wrapped ? (r.preview_url || r.reveal_url) + '#preview' : r.reveal_url; $('openHere').textContent = wrapped ? 'Preview it yourself first' : 'Open it on this phone or tablet'; $('shareText').textContent = 'Send ' + r.first_name + '\'s e-card to a phone';
     document.title = r.first_name + ', ' + kind();
     $('printText').textContent = 'Print ' + r.first_name + '\'s card';
     $('peek').href = r.reveal_url;
