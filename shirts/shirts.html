@@ -860,8 +860,8 @@ body.typing .nextbar{position:static}
       <p class="p5pick" id="p5pick" aria-live="polite" hidden></p></div>
     <button type="button" id="adultBtn" hidden></button>
     <div class="ipanel p5panel" id="measure" hidden>
-      <p><b>Relaxed, unisex fit.</b> Lay a T-shirt that fits them flat. Measure across, armpit to armpit. Pick the size that is the same or a bit bigger.</p>
-      <table><thead><tr><th scope="col">Size</th><th scope="col">Chest width, flat (cm)</th></tr></thead><tbody id="p5rows"></tbody></table>
+      <p>Measure round their chest, under the arms. If they are between sizes, choose the bigger one.</p>
+      <table><thead><tr><th scope="col">Size</th><th scope="col">To fit chest</th></tr></thead><tbody id="p5rows"></tbody></table>
       <p class="p5tbc" id="p5tbc">Measurements coming soon</p>
     </div>
     <p class="muted small" id="sizeNote">Need to change it later? Ask your dance school before orders close.</p>
@@ -3526,7 +3526,7 @@ $('tryName').addEventListener('keydown', function (e) { if (e.key === 'Enter') {
 /* The e-card demo, from any step: their name and message if typed, else a sample. It starts ‘wrapped’, exactly as the dancer sees it. */
 function tryIt(o) { o = o && o.name !== undefined ? o : { name: TRYN || (S.dancers[0] && S.dancers[0].first) || '' };
   var n = cleanName(o.name) || 'Mia';
-  $('tryFrame').src = 'shirts-reveal.html?v=mxhm0zil#name=' + encodeURIComponent(n) + '&from=' + encodeURIComponent(o.from || 'Mum and Dad') + (o.msg ? '&msg=' + encodeURIComponent(o.msg) : '') + '&demo=1' + (S.comp && S.comp.theme === 'luck' ? '&luck=1' : '') + (S.school ? '&school=' + encodeURIComponent(S.school.name) : '') + (S.finalists && S.finalists.length ? '&schools=' + encodeURIComponent(S.finalists.slice(0, 30).join('|')) : '');
+  $('tryFrame').src = 'shirts-reveal.html?v=mxhmvhxw#name=' + encodeURIComponent(n) + '&from=' + encodeURIComponent(o.from || 'Mum and Dad') + (o.msg ? '&msg=' + encodeURIComponent(o.msg) : '') + '&demo=1' + (S.comp && S.comp.theme === 'luck' ? '&luck=1' : '') + (S.school ? '&school=' + encodeURIComponent(S.school.name) : '') + (S.finalists && S.finalists.length ? '&schools=' + encodeURIComponent(S.finalists.slice(0, 30).join('|')) : '');
   $('tryGo').hidden = !!o.noGo;
   $('tryOver').hidden = false; document.body.style.overflow = 'hidden'; $('tryClose').focus(); }
 /* tapping the mini e-card: the seal lifts at once, then the full e-card opens */
@@ -3713,14 +3713,15 @@ $('addSib').onclick = function () { if (!needSize()) addSibling(); };
 $('addSib2').onclick = addSibling;
 /* size step, retail UX panel 7 Dec 2026: size guide table + "you picked" line. CHEST_CM: chest width of the shirt laid flat, in cm,
    from the printer's chart. Blank = not supplied yet (shows "TBC"). Keys must match comp.sizes exactly. */
-var CHEST_CM = { 'Age 5 to 6': '', 'Age 7 to 8': '', 'Age 9 to 11': '', 'Age 12 to 13': '', 'Adult S': '', 'Adult M': '', 'Adult L': '', 'Adult XL': '', 'Adult 2XL': '' };
+// "to fit chest" (round the body) from the blank maker's size guide, given by Jeff 10 Dec 2026: kids ES08, adults CHP03
+var CHEST_CM = { 'Age 5 to 6': '28 in (71 cm)', 'Age 7 to 8': '30 in (76 cm)', 'Age 9 to 11': '32 in (81 cm)', 'Age 12 to 13': '34 in (86 cm)', 'Adult S': '35 to 37 in (89 to 94 cm)', 'Adult M': '38 to 40 in (97 to 102 cm)', 'Adult L': '41 to 43 in (104 to 109 cm)', 'Adult XL': '44 to 46 in (112 to 117 cm)', 'Adult 2XL': '47 to 49 in (119 to 124 cm)' };
 var p5Last = null;
 function p5Name(z) { var m = /^Age (\d+) to (\d+)$/.exec(z); return m ? 'Age ' + m[1] + ' to ' + m[2] : z; }
 function p5Fill(d) {
   $('adultSizes').hidden = false;
   var all = CHILD.concat(ADULT), any = false;
   $('p5rows').innerHTML = all.map(function (z) { var v = CHEST_CM[z]; if (v) any = true;
-    return '<tr' + (d.size === z ? ' class="on"' : '') + '><td>' + h(p5Name(z)) + '</td>' + (v ? '<td>' + h(v) + ' cm</td>' : '<td class="tbc">TBC</td>') + '</tr>'; }).join('');
+    return '<tr' + (d.size === z ? ' class="on"' : '') + '><td>' + h(p5Name(z)) + '</td>' + (v ? '<td>' + h(v) + '</td>' : '<td class="tbc">TBC</td>') + '</tr>'; }).join('');
   $('p5tbc').hidden = any;
   // no chart from the printer (Jeff, 10 Dec 2026): the size guide stays out of sight; fill CHEST_CM and it comes back by itself
   $('measureBtn').hidden = !any; if (!any) $('measure').hidden = true;
