@@ -3526,7 +3526,7 @@ $('tryName').addEventListener('keydown', function (e) { if (e.key === 'Enter') {
 /* The e-card demo, from any step: their name and message if typed, else a sample. It starts ‘wrapped’, exactly as the dancer sees it. */
 function tryIt(o) { o = o && o.name !== undefined ? o : { name: TRYN || (S.dancers[0] && S.dancers[0].first) || '' };
   var n = cleanName(o.name) || 'Mia';
-  $('tryFrame').src = 'shirts-reveal.html?v=mxhlkchc#name=' + encodeURIComponent(n) + '&from=' + encodeURIComponent(o.from || 'Mum and Dad') + (o.msg ? '&msg=' + encodeURIComponent(o.msg) : '') + '&demo=1' + (S.comp && S.comp.theme === 'luck' ? '&luck=1' : '') + (S.school ? '&school=' + encodeURIComponent(S.school.name) : '') + (S.finalists && S.finalists.length ? '&schools=' + encodeURIComponent(S.finalists.slice(0, 30).join('|')) : '');
+  $('tryFrame').src = 'shirts-reveal.html?v=mxhlkuuu#name=' + encodeURIComponent(n) + '&from=' + encodeURIComponent(o.from || 'Mum and Dad') + (o.msg ? '&msg=' + encodeURIComponent(o.msg) : '') + '&demo=1' + (S.comp && S.comp.theme === 'luck' ? '&luck=1' : '') + (S.school ? '&school=' + encodeURIComponent(S.school.name) : '') + (S.finalists && S.finalists.length ? '&schools=' + encodeURIComponent(S.finalists.slice(0, 30).join('|')) : '');
   $('tryGo').hidden = !!o.noGo;
   $('tryOver').hidden = false; document.body.style.overflow = 'hidden'; $('tryClose').focus(); }
 /* tapping the mini e-card: the seal lifts at once, then the full e-card opens */
