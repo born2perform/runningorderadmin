@@ -471,7 +471,7 @@ var $ = function (id) { return document.getElementById(id); }, T = '', D = null,
 try { T = localStorage.getItem('b2p-shirts-staff') || sessionStorage.getItem('b2p-shirts-staff') || ''; } catch (e) {}
 function call(req, btn) { req.t = T; return busy(btn, api(req)).catch(function (e) { if (e.code === 'auth') { signOutLocal(); } toast(e.message, true); throw e; }); }
 function signOutLocal() { T = ''; try { localStorage.removeItem('b2p-shirts-staff'); sessionStorage.removeItem('b2p-shirts-staff'); } catch (e) {} $('main').hidden = true; $('signin').hidden = false; }
-$('getCode').onclick = function () { $('sErr').hidden = true; busy(this, api({ action: 'staff.requestCode', email: $('em').value })).then(function () { $('sentTo').textContent = $('em').value.trim(); $('s1').hidden = true; $('s2').hidden = false; $('code').focus(); }, err); };
+$('getCode').onclick = function () { $('sErr').hidden = true; busy(this, api({ action: 'staff.requestCode', email: $('em').value })).then(function (r) { if (r && r.note) toast(r.note); $('sentTo').textContent = $('em').value.trim(); $('s1').hidden = true; $('s2').hidden = false; $('code').focus(); }, err); };
 $('again').onclick = function () { $('sErr').hidden = true; $('code').value = ''; $('s2').hidden = true; $('s1').hidden = false; $('em').focus(); };
 $('verify').onclick = function () { busy(this, api({ action: 'staff.verifyCode', email: $('em').value, code: $('code').value, remember: $('rem').checked })).then(function (r) {
   T = r.t; try { ($('rem').checked ? localStorage : sessionStorage).setItem('b2p-shirts-staff', T); } catch (e) {} start(); }, err); };
