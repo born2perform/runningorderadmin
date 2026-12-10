@@ -2934,10 +2934,11 @@ function draw(r) {
   $('eyebrow').innerHTML = 'Born2Perform Grand Final<i>★</i>' + h(short(c.date_text));
   $('nShirts').textContent = t.shirts;
   $('nShirtsLbl').textContent = (t.shirts === 1 ? 'Official Finalist shirt' : 'Official Finalist shirts') + ' ordered';
-  $('sCredit').textContent = money(t.credit); $('sCreditL').textContent = 'off your invoice';
+  var per = c.commission === undefined ? 1 : Number(c.commission), bought = t.card_shirts + t.school_shirts;   // £1 for every shirt a family buys, by card or through the school (Jeff 10 Dec 2026: the two numbers must agree)
+  $('sCredit').textContent = money(bought * per); $('sCreditL').textContent = 'off your invoice, ' + money(per) + ' a shirt';
   $('sFam').textContent = t.families; $('sFamL').textContent = t.families === 1 ? 'family ordered' : 'families ordered';
   $('sSchoolBox').hidden = !t.school_shirts; $('sSchool').textContent = t.school_shirts;
-  $('sSchoolL').textContent = (t.school_shirts === 1 ? 'shirt' : 'shirts') + ' paying you (' + money(t.invoice) + ' on invoice)';
+  $('sSchoolL').textContent = (t.school_shirts === 1 ? 'shirt' : 'shirts') + ' paying you (' + money(Math.round((t.invoice + t.school_shirts * per) * 100) / 100) + ' on your invoice)';
   // key dates
   var now = Date.now(), steps = [
     { d: null, b: 'Today', s: closed ? 'Orders closed' : 'Orders open' },
