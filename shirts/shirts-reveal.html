@@ -402,7 +402,7 @@ function startReveal(nm, comp, card, sch) {
       if (t >= 1 && h.pop) pops.push({ x, y, t0: now, dur: 900, size: h.size * (1.4 + R() * .8), layer: h.layer });
       return t < 1;
     });
-    sparks = sparks.filter(drawSpark.bind(null, now));
+    sparks = sparks.filter(drawSpark.bind(null, now)).concat(sparkKids); sparkKids = [];
     pops = pops.filter(p => { const t = (now - p.t0) / p.dur; if (t >= 1) return false;
       if (p.flash) { drawFlash(cx[1], p, t); return true; }
       if (p.streak) { const a = t < .08 ? t / .08 : Math.pow(1 - (t - .08) / .92, 2); // the release: an anamorphic streak of light, no blob
@@ -425,22 +425,29 @@ function startReveal(nm, comp, card, sch) {
   }
   // Stars shooting out from behind the name: each starts somewhere along the name, flies outwards radially with real velocity,
   // decelerates (exponential drag), and fades. The tail is where it was a moment ago, so it is long while fast and shrinks as it slows.
+  // an exploding shower of real sparks (Jeff, 10 Dec 2026: never stylised star shapes): thrown out fast from the whole name,
+  // slowed by air, pulled down by gravity, cooling white > gold > orange, drawn as motion-blurred streaks; a few crackle and split.
   function sparkBurst(x, y, w, h) {
-    const now = performance.now(), M = Math.max(W, H), N = 30, D = 16;
-    for (let k = 0; k < N + D; k++) { const dust = k >= N, th = Math.PI * 2 * ((dust ? k - N : k) + R() * .9) / (dust ? D : N), rr = .25 + .75 * Math.sqrt(R()), dir = th + (R() - .5) * .22;
-      sparks.push({ x0: x + Math.cos(th) * w * .5 * rr, y0: y + Math.sin(th) * h * .55 * rr, dx: Math.cos(dir), dy: Math.sin(dir) * .92,
-        v: M * (dust ? 1.5 + R() * 1.3 : 1.05 + R() * 1.35), k: 3.1 + R() * 1.2, t0: now + R() * (dust ? 260 : 140), life: dust ? 700 + R() * 450 : 950 + R() * 650,
-        size: dust ? 5 + R() * 5 : 13 + R() * 17, tw: R() * 9 }); }
+    const now = performance.now(), u = Math.min(W, 520) / 390;
+    for (let k = 0; k < 170; k++) { const ox = (R() * 2 - 1) * w * .5, oy = (R() - .5) * h * .6, ang = -Math.PI / 2 + (R() * 2 - 1) * Math.PI * .78 + ox / (w * .5) * .35,
+      sp = (180 + Math.pow(R(), .6) * 620) * u;
+      sparks.push({ x: x + ox, y: y + oy, vx: Math.cos(ang) * sp, vy: Math.sin(ang) * sp, t0: now + (k < 120 ? R() * 60 : 60 + R() * 220), last: 0, life: 550 + R() * 900,
+        w: (.7 + R() * 1.3) * u, split: R() < .18, fl: R() * 6 }); }
     go();
   }
+  let sparkKids = [];
+  const sparkCol = (f, a) => 'rgba(255,' + ((f < .25 ? 250 - f * 120 : Math.max(120, 220 - (f - .25) * 160)) | 0) + ',' + ((f < .15 ? 230 - f * 900 : Math.max(20, 95 - f * 100)) | 0) + ',' + a.toFixed(3) + ')';
   function drawSpark(now, s) {
     if (now < s.t0) return true;
     const ms = now - s.t0, f = ms / s.life; if (f >= 1) return false;
-    const c = cx[1], d = t => s.v / s.k * (1 - Math.exp(-s.k * Math.max(0, t) / 1000)), d1 = d(ms), d0 = d(ms - 80);
-    const a = (f < .05 ? f / .05 : Math.pow(1 - (f - .05) / .95, 1.5)) * (.85 + .15 * Math.sin(ms / 45 + s.tw)), x = s.x0 + s.dx * d1, y = s.y0 + s.dy * d1, len = d1 - d0;
-    if (len > 1.5) { const th = Math.max(3.5, s.size * .36); c.globalAlpha = Math.min(1, a * .95); c.save(); c.translate(x, y); c.rotate(Math.atan2(s.dy, s.dx)); c.drawImage(TAIL, -len, -th / 2, len + th * .2, th); c.restore(); } // the motion streak
-    const z = s.size * (1 - f * .45);
-    img(c, BLOOM, x, y, z * .9, z * .9, a * .55); img(c, RAY, x, y, z * 2.6, z * 2.6, a * .85); img(c, HAIR, x, y, z * 1.5, z * 1.5, a * .6, Math.PI / 2); img(c, DOT, x, y, z * .34, z * .34, a);
+    const dt = Math.min(.033, s.last ? (now - s.last) / 1000 : .016), u = Math.min(W, 520) / 390, k = Math.exp(-2.6 * dt); s.last = now;
+    s.vx *= k; s.vy = s.vy * k + 520 * u * dt; s.x += s.vx * dt; s.y += s.vy * dt;
+    const c = cx[1], fl = .75 + .25 * Math.sin(s.fl + ms / 18) * Math.sin(s.fl * 2 + ms / 31), a = (f < .05 ? f / .05 : Math.pow(1 - f, 1.2)) * fl;
+    const tx = s.x - s.vx * .045, ty = s.y - s.vy * .045, g = c.createLinearGradient(tx, ty, s.x, s.y); g.addColorStop(0, sparkCol(f, 0)); g.addColorStop(1, sparkCol(f, a));
+    c.globalAlpha = 1; c.lineCap = 'round'; c.strokeStyle = g; c.lineWidth = s.w * (1 - f * .5); c.beginPath(); c.moveTo(tx, ty); c.lineTo(s.x, s.y); c.stroke();
+    c.fillStyle = sparkCol(f * .6, a * .9); c.beginPath(); c.arc(s.x, s.y, s.w * .6, 0, 7); c.fill();
+    if (s.split && f > .4) { s.split = false;
+      for (let j = 0; j < 5; j++) { const aa = R() * 7, s2 = (60 + R() * 140) * u; sparkKids.push({ x: s.x, y: s.y, vx: s.vx * .3 + Math.cos(aa) * s2, vy: s.vy * .3 + Math.sin(aa) * s2, t0: now, last: now, life: 220 + R() * 260, w: s.w * .55, split: false, fl: R() * 6 }); } }
     return true;
   }
 

@@ -3429,48 +3429,59 @@ document.querySelectorAll('[data-back]').forEach(function (b) { b.onclick = func
 /* ---------- 0. offer ---------- */
 $('start').onclick = function () { if (!S.dancers.length) S.dancers = [newDancer()]; S.cur = 0; show(1); };
 
-/* The school name leaves the back of the shirt in a burst of real light (Jeff, 7 and 8 Dec 2026): a flash with hairline rays behind
-   the name, then stars that start at the name and SHOOT OUTWARDS with a tapering streak, slowing and fading. Drawn like the B2P sky. */
+/* The school name leaves the back of the shirt in an exploding shower of sparks (Jeff, 10 Dec 2026: not stylised star shapes).
+   Real-sparkler physics: hot white sparks thrown out fast, slowed by air, pulled down by gravity, cooling white > gold > orange
+   as they fly, drawn as short motion-blurred streaks. Some crackle and split into smaller sparks. One soft flash, no rays. */
 function starShower(el) {
   try { if (matchMedia('(prefers-reduced-motion: reduce)').matches) return; } catch (e) {}
   var cv = $('shower'); if (!cv) { cv = document.createElement('canvas'); cv.id = 'shower'; cv.setAttribute('aria-hidden', 'true'); document.body.appendChild(cv); }
   var dpr = Math.min(2, window.devicePixelRatio || 1), W = innerWidth, H = innerHeight; cv.width = W * dpr; cv.height = H * dpr;
   var c = cv.getContext('2d'); c.setTransform(dpr, 0, 0, dpr, 0, 0);
   var r = el.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2, hw = Math.max(r.width / 2, 30), u = Math.min(W, 520) / 390;
-  var ps = [], t0 = performance.now();
-  for (var i = 0; i < 46; i++) {
-    var ox = (Math.random() * 2 - 1) * hw * .9, oy = (Math.random() - .5) * r.height * .5;
-    // direction: away from the middle of the name, flattened so the burst fans out sideways and up like light from behind a word
-    var ang = Math.atan2(oy - .2 * r.height - Math.random() * 2.2 * r.height, ox * .7 + (Math.random() - .5) * hw * .6) + (Math.random() - .5) * .35;
-    var big = i % 7 === 0, sp = (big ? 300 : 360 + Math.random() * 520) * u;
-    ps.push({ x0: cx + ox, y0: cy + oy, dx: Math.cos(ang), dy: Math.sin(ang), sp: sp, s: (big ? 38 + Math.random() * 20 : 12 + Math.random() * 14) * u,
-      d: i < 30 ? Math.random() * 90 : 160 + Math.random() * 260, life: 900 + Math.random() * 700, tw: Math.random() * 6 });
+  var ps = [], t0 = performance.now(), last = t0, G = 520 * u, DRAG = 2.6;
+  function spark(x, y, vx, vy, life, w, delay) { ps.push({ x: x, y: y, px: x, py: y, vx: vx, vy: vy, age: -(delay || 0), life: life, w: w, split: Math.random() < .18 && w > 1.2, fl: Math.random() * 6 }); }
+  for (var i = 0; i < 170; i++) {
+    var ox = (Math.random() * 2 - 1) * hw, oy = (Math.random() - .5) * r.height * .6;
+    // thrown out from along the whole name, mostly up and sideways, a few downwards
+    var ang = -Math.PI / 2 + (Math.random() * 2 - 1) * (Math.PI * .78) + ox / hw * .35, sp = (180 + Math.pow(Math.random(), .6) * 620) * u;
+    spark(cx + ox, cy + oy, Math.cos(ang) * sp, Math.sin(ang) * sp, 550 + Math.random() * 900, (.7 + Math.random() * 1.3) * u, i < 120 ? Math.random() * 60 : 60 + Math.random() * 220);
   }
   window.B2P_SHOWER_ON = true; document.body.classList.add('showering');
-  function rays(x, y, s, a, soft) {
-    c.globalAlpha = a;
-    var br = soft ? .22 : .45, b = c.createRadialGradient(x, y, 0, x, y, s * br); b.addColorStop(0, 'rgba(255,250,235,.95)'); b.addColorStop(.3, 'rgba(255,226,150,.4)'); b.addColorStop(1, 'rgba(255,185,13,0)');
-    c.fillStyle = b; c.beginPath(); c.arc(x, y, s * br, 0, 7); c.fill();
-    [[1.5, soft ? .012 : .03, 0], [soft ? .3 : .8, soft ? .01 : .025, Math.PI / 2]].forEach(function (k) { c.save(); c.translate(x, y); c.rotate(k[2]);
-      var g = c.createLinearGradient(-s * k[0], 0, s * k[0], 0); g.addColorStop(0, 'rgba(255,255,255,0)'); g.addColorStop(.5, '#fff'); g.addColorStop(1, 'rgba(255,255,255,0)');
-      c.fillStyle = g; c.beginPath(); c.moveTo(-s * k[0], 0); c.lineTo(0, -s * k[1]); c.lineTo(s * k[0], 0); c.lineTo(0, s * k[1]); c.fill(); c.restore(); });
-    if (!soft) { c.fillStyle = '#fff'; c.beginPath(); c.arc(x, y, Math.max(1, s * .06), 0, 7); c.fill(); }
+  // colour cools as the spark ages: white-hot, then gold, then deep orange
+  function col(f, a) {
+    var rr = 255, gg = f < .25 ? 250 - f * 120 : Math.max(120, 220 - (f - .25) * 160), bb = f < .15 ? 230 - f * 900 : Math.max(20, 95 - f * 100);
+    return 'rgba(' + rr + ',' + (gg | 0) + ',' + (bb | 0) + ',' + a.toFixed(3) + ')';
   }
-  function pos(p, k) { var q = k / 1000, e = (1 - Math.exp(-q * 3.2)) / 3.2; return [p.x0 + p.dx * p.sp * e, p.y0 + p.dy * p.sp * e + 40 * u * q * q]; }
   (function frame(now) {
-    var t = now - t0, alive = t < 500; c.clearRect(0, 0, W, H); c.globalCompositeOperation = 'lighter';
-    // the flash behind the name: a wide horizontal flare, never a disc
-    if (t < 650) { var f = t < 90 ? t / 90 : Math.pow(1 - (t - 90) / 560, 2); rays(cx, cy, Math.max(hw * 1.5, 120 * u), f * .7, true); }
+    var t = now - t0, dt = Math.min(.033, (now - last) / 1000); last = now;
+    c.clearRect(0, 0, W, H); c.globalCompositeOperation = 'lighter';
+    // one soft flash behind the name: light, not a shape
+    if (t < 420) {
+      var f = t < 60 ? t / 60 : Math.pow(1 - (t - 60) / 360, 2), R = Math.max(hw * 1.3, 90 * u);
+      c.save(); c.translate(cx, cy); c.scale(1, .45);
+      var b = c.createRadialGradient(0, 0, 0, 0, 0, R); b.addColorStop(0, 'rgba(255,248,225,' + (.75 * f) + ')'); b.addColorStop(.35, 'rgba(255,214,120,' + (.3 * f) + ')'); b.addColorStop(1, 'rgba(255,170,40,0)');
+      c.fillStyle = b; c.beginPath(); c.arc(0, 0, R, 0, 7); c.fill(); c.restore();
+    }
+    var alive = t < 300, born = [];
+    c.lineCap = 'round';
     ps.forEach(function (p) {
-      var k = t - p.d; if (k < 0) { alive = true; return; } if (k > p.life) return; alive = true;
-      var a1 = pos(p, k), a0 = pos(p, Math.max(0, k - 120)), f = k / p.life, a = (f < .08 ? f / .08 : Math.pow(1 - f, 1.4)) * (.8 + .2 * Math.sin(p.tw + k / 60));
-      // the streak: a tapering line back along the path, brightest at the head
-      var g = c.createLinearGradient(a0[0], a0[1], a1[0], a1[1]); g.addColorStop(0, 'rgba(255,210,120,0)'); g.addColorStop(1, 'rgba(255,245,220,' + (.85 * a) + ')');
-      c.globalAlpha = 1; c.strokeStyle = g; c.lineCap = 'round'; c.lineWidth = Math.max(1.4, p.s * .12); c.beginPath(); c.moveTo(a0[0], a0[1]); c.lineTo(a1[0], a1[1]); c.stroke();
-      rays(a1[0], a1[1], p.s * (1 - f * .4), a);
+      p.age += dt * 1000; if (p.age < 0) { alive = true; return; } if (p.age > p.life) return; alive = true;
+      p.px = p.x; p.py = p.y;
+      var k = Math.exp(-DRAG * dt); p.vx *= k; p.vy = p.vy * k + G * dt; p.x += p.vx * dt; p.y += p.vy * dt;
+      var f = p.age / p.life, fl = .75 + .25 * Math.sin(p.fl + p.age / 18) * Math.sin(p.fl * 2 + p.age / 31), a = (f < .05 ? f / .05 : Math.pow(1 - f, 1.2)) * fl;
+      // motion blur: streak from where the eye last saw it, longer when fast
+      var tx = p.x - p.vx * .045, ty = p.y - p.vy * .045;
+      var g = c.createLinearGradient(tx, ty, p.x, p.y); g.addColorStop(0, col(f, 0)); g.addColorStop(1, col(f, a));
+      c.strokeStyle = g; c.lineWidth = p.w * (1 - f * .5); c.beginPath(); c.moveTo(tx, ty); c.lineTo(p.x, p.y); c.stroke();
+      // hot head with a tiny glow
+      c.fillStyle = col(f * .6, a * .9); c.beginPath(); c.arc(p.x, p.y, p.w * .6, 0, 7); c.fill();
+      // crackle: a few sparks burst into smaller ones part way through
+      if (p.split && f > .35 + Math.random() * .2) { p.split = false;
+        for (var j = 0; j < 5; j++) { var aa = Math.random() * 7, s2 = (60 + Math.random() * 140) * u; born.push([p.x, p.y, p.vx * .3 + Math.cos(aa) * s2, p.vy * .3 + Math.sin(aa) * s2, 220 + Math.random() * 260, p.w * .55]); } }
     });
-    c.globalAlpha = 1; c.globalCompositeOperation = 'source-over';
-    if (alive && t < 2600) requestAnimationFrame(frame); else { c.clearRect(0, 0, W, H); window.B2P_SHOWER_ON = false; document.body.classList.remove('showering'); }
+    born.forEach(function (q) { spark(q[0], q[1], q[2], q[3], q[4], q[5], 0); });
+    c.globalCompositeOperation = 'source-over';
+    if (alive && t < 2800) requestAnimationFrame(frame); else { c.clearRect(0, 0, W, H); window.B2P_SHOWER_ON = false; document.body.classList.remove('showering'); }
   })(t0);
 }
 var popT = 0;
