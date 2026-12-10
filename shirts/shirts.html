@@ -357,6 +357,7 @@ body.typing .nextbar{position:static}
 #s2 .sizes{margin:0;gap:8px}
 #s2 .sizes button{position:relative;min-height:56px;border-width:1.5px;border-color:#c9cad6;font-size:18px;line-height:1.1;transition:background .15s,border-color .15s}
 #s2 .sizes button small{font-size:11.5px;margin-top:2px}
+#s2 .sizes:not(.adult){grid-template-columns:repeat(3,1fr)}
 #s2 .sizes.adult{display:grid;grid-template-columns:repeat(5,1fr)}
 #s2 .sizes.adult button{min-height:52px;font-size:17px;padding:4px 0}
 #s2 .sizes button[aria-pressed=true]{background:var(--navy);border-color:var(--navy);color:#fff;box-shadow:0 0 0 2px var(--gold)}
@@ -3533,7 +3534,7 @@ $('tryName').addEventListener('keydown', function (e) { if (e.key === 'Enter') {
 /* The e-card demo, from any step: their name and message if typed, else a sample. It starts ‘wrapped’, exactly as the dancer sees it. */
 function tryIt(o) { o = o && o.name !== undefined ? o : { name: TRYN || (S.dancers[0] && S.dancers[0].first) || '' };
   var n = cleanName(o.name) || 'Mia';
-  $('tryFrame').src = 'shirts-reveal.html?v=mxhppud3#name=' + encodeURIComponent(n) + '&from=' + encodeURIComponent(o.from || 'Mum and Dad') + (o.msg ? '&msg=' + encodeURIComponent(o.msg) : '') + '&demo=1' + (S.comp && S.comp.theme === 'luck' ? '&luck=1' : '') + (S.school ? '&school=' + encodeURIComponent(S.school.name) : '') + (S.finalists && S.finalists.length ? '&schools=' + encodeURIComponent(S.finalists.slice(0, 30).join('|')) : '');
+  $('tryFrame').src = 'shirts-reveal.html?v=mxhpsxfz#name=' + encodeURIComponent(n) + '&from=' + encodeURIComponent(o.from || 'Mum and Dad') + (o.msg ? '&msg=' + encodeURIComponent(o.msg) : '') + '&demo=1' + (S.comp && S.comp.theme === 'luck' ? '&luck=1' : '') + (S.school ? '&school=' + encodeURIComponent(S.school.name) : '') + (S.finalists && S.finalists.length ? '&schools=' + encodeURIComponent(S.finalists.slice(0, 30).join('|')) : '');
   $('tryGo').hidden = !!o.noGo;
   $('tryOver').hidden = false; document.body.style.overflow = 'hidden'; $('tryClose').focus(); }
 /* tapping the mini e-card: the seal lifts at once, then the full e-card opens */
@@ -3724,7 +3725,7 @@ $('addSib2').onclick = addSibling;
 /* size step, retail UX panel 7 Dec 2026: size guide table + "you picked" line. CHEST_CM: chest width of the shirt laid flat, in cm,
    from the printer's chart. Blank = not supplied yet (shows "TBC"). Keys must match comp.sizes exactly. */
 // "to fit chest" (round the body) from the blank maker's size guide, given by Jeff 10 Dec 2026: kids ES08, adults CHP03
-var CHEST_CM = { 'Age 5 to 6': '28 in (71 cm)', 'Age 7 to 8': '30 in (76 cm)', 'Age 9 to 11': '32 in (81 cm)', 'Age 12 to 13': '34 in (86 cm)', 'Adult S': '35 to 37 in (89 to 94 cm)', 'Adult M': '38 to 40 in (97 to 102 cm)', 'Adult L': '41 to 43 in (104 to 109 cm)', 'Adult XL': '44 to 46 in (112 to 117 cm)', 'Adult 2XL': '47 to 49 in (119 to 124 cm)' };
+var CHEST_CM = { 'Age 3 to 4': '26 in (66 cm)', 'Age 5 to 6': '28 in (71 cm)', 'Age 7 to 8': '30 in (76 cm)', 'Age 9 to 11': '32 in (81 cm)', 'Age 12 to 13': '34 in (86 cm)', 'Adult S': '35 to 37 in (89 to 94 cm)', 'Adult M': '38 to 40 in (97 to 102 cm)', 'Adult L': '41 to 43 in (104 to 109 cm)', 'Adult XL': '44 to 46 in (112 to 117 cm)', 'Adult 2XL': '47 to 49 in (119 to 124 cm)' };
 var p5Last = null;
 function p5Name(z) { var m = /^Age (\d+) to (\d+)$/.exec(z); return m ? 'Age ' + m[1] + ' to ' + m[2] : z; }
 function p5Fill(d) {
