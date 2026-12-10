@@ -392,6 +392,12 @@ p,li,.muted{text-wrap:pretty}
     </section>
 
     <section class="card">
+      <h2>Helping hand</h2>
+      <p class="muted" id="fundLine"></p>
+      <div id="fundList"></div>
+    </section>
+
+    <section class="card">
       <h2>Opening email to principals</h2>
       <p class="muted">Their own page link, their parent link and how the money works. Choose who gets it.</p>
       <button type="button" class="btn sec slim" id="openPick"><span class="spin"></span>Choose schools</button>
@@ -483,7 +489,7 @@ function draw(r) {
   $('tSchools').textContent = r.schools.filter(function (s) { return s.totals.shirts; }).length + ' of ' + r.schools.filter(function (s) { return !s.not_ordering; }).length;
   $('tCard').textContent = money(t.card_income || 0); $('tInv').textContent = money(t.invoice || 0);
   $('sizes').innerHTML = r.by_size.map(function (x) { return '<div><b>' + x.n + '</b><span>' + h(x.size) + '</span></div>'; }).join('');
-  $('printerNote').innerHTML = 'Orders close ' + boldDate(c.close_text) + '. The printer order has sizes and counts only (plus 5% spares for swaps on the day), never names. Paid shirts, shirts schools added and shirts on us are all counted. Send it to the printer on ' + boldDate(c.printer_order ? niceIso(c.printer_order, 0) : niceIso(c.close, 2)) + '. The packing list has the names, school by school, for bagging and handing out: it stays with B2P.';
+  $('printerNote').innerHTML = 'Orders close ' + boldDate(c.close_text) + '. The printer order has sizes and counts only (plus 5% spares for swaps on the day), never names. Paid shirts, shirts schools added and helping hand shirts are all counted. Send it to the printer on ' + boldDate(c.printer_order ? niceIso(c.printer_order, 0) : niceIso(c.close, 2)) + '. The packing list has the names, school by school, for bagging and handing out: it stays with B2P.';
   $('schools').innerHTML = r.schools.map(function (s) {
     var mk = s.not_ordering ? 'stop' : s.totals.shirts ? 'ok' : 'none';
     var right = s.not_ordering ? 'not this year' : s.totals.shirts ? '' : s.launch_sent ? 'none yet' : 'email not sent';
@@ -493,7 +499,7 @@ function draw(r) {
         '<div class="line"><span>Paid by card</span><b>' + s.totals.card_shirts + ' shirts, ' + money(s.totals.card_income) + '</b></div>' +
         '<div class="line"><span>Thank you credit</span><b>' + money(s.totals.credit) + ' off their invoice</b></div>' +
         (s.totals.school_shirts ? '<div class="line"><span>Paying the school</span><b>' + s.totals.school_shirts + ' shirts, add ' + money(s.totals.invoice) + ' to their invoice</b></div>' : '') +
-        (s.totals.us_shirts ? '<div class="line"><span>On us (Born2Perform covers)</span><b>' + s.totals.us_shirts + ' of ' + s.totals.us_allowed + ' allowed</b></div>' : '') +
+        (s.totals.us_shirts || s.totals.us_allowed ? '<div class="line"><span>Helping hand</span><b>' + s.totals.us_shirts + ' given, fair share ' + s.totals.us_allowed + '</b></div>' : '') +
         (s.waiting ? '<div class="line"><span>At the payment page</span><span>' + s.waiting + '</span></div>' : '') +
         '<div class="line"><span>Principal</span><span>' + h(s.contact_name) + ', ' + h(s.email) + '</span></div>' +
         '<div class="line"><span>Opening email</span><span>' + (s.launch_sent ? 'sent ' + h(s.launch_sent) : 'not sent') + '</span></div>' +
@@ -502,6 +508,11 @@ function draw(r) {
         '<p class="muted small" style="margin:6px 0 0">To cancel and refund a card order, use Open their page.</p>' +
         '</div>' : '') + '</div>';
   }).join('') || '<p class="muted">No schools yet. Add them below, or run importSchoolsFromMusic in the script editor.</p>';
+  var F = r.fund || { requests: [] };
+  $('fundLine').innerHTML = 'Principals can ask from ' + boldDate(F.opens_text) + '. A request within the school\'s fair share (1 shirt from 3 sold, 2 from 15, 3 from 25 and so on) is a yes at once; the rest wait, and on ' + boldDate(F.decide_text) +
+    ' what is left of the fund goes to them, schools with none first. Fund so far: <b>' + F.fund + '</b> (1 for every 10 sold), given: <b>' + F.given + '</b>' + (F.waiting ? ', waiting: <b>' + F.waiting + '</b>' : '') + '. No names are taken.';
+  $('fundList').innerHTML = F.requests.map(function (q) { return '<div class="line"><span>' + h(q.school) + ', ' + h(q.size) + '</span><span>' + ({ yes: '\u2713 yes', no: 'not this time', wait: 'waiting' })[q.status] +
+    (q.status !== 'yes' ? ' <button type="button" class="lnk" data-fyes="' + h(q.order_id) + '">Say yes</button>' : '') + (q.status === 'wait' ? ' <button type="button" class="lnk" data-fno="' + h(q.order_id) + '">Say no</button>' : '') + '</span></div>'; }).join('') || '<p class="muted small">No requests yet.</p>';
   var off = r.reminders.length && r.reminders[0].off;
   $('autoPill').textContent = off ? 'Off' : 'Automatic'; $('autoPill').className = 'pill ' + (off ? 'grey' : 'green');
   $('plan').innerHTML = r.reminders.map(function (x) { return '<span class="d">' + boldDate(x.date_text) + '</span><span class="' + (x.done ? 'done' : x.next ? 'nx' : '') + '">' + h(x.what) + ' <span class="muted">(' + h(x.to) + ')</span></span>'; }).join('');
@@ -515,6 +526,9 @@ $('schools').addEventListener('click', function (e) {
   if (b.dataset.resetp && confirm('Make a new parent link for this school? The old one stops working, so the principal must share the new one. Use this only if the link is being misused.')) return call({ action: 'staff.links', school_id: b.dataset.resetp, reset_parent: true }, b).then(function (r) { copyText(r.parent_url); toast('New parent link copied. Send it to the principal.'); }, function () {});
   if (b.dataset.reset && confirm('Make a new principal link? The old one stops working. The parent link stays the same.')) call({ action: 'staff.links', school_id: b.dataset.reset, reset: true }, b).then(function (r) { copyText(r.principal_url); toast('New link copied. Send it to the principal.'); }, function () {});
 });
+$('fundList').addEventListener('click', function (e) { var b = e.target.closest('button'); if (!b) return; var yes = !!b.dataset.fyes;
+  if (!confirm(yes ? 'Say yes to this request? The principal is emailed and the shirt goes in their bag.' : 'Say no to this request? The principal gets the kind "it has all been given out" email.')) return;
+  call({ action: 'staff.fund', order_id: b.dataset.fyes || b.dataset.fno, yes: yes, comp_id: D.comp.comp_id }, b).then(function (r) { draw(r); toast('Done'); }, function () {}); });
 $('refresh').onclick = function () { call({ action: 'staff.overview', comp_id: D.comp.comp_id }, this).then(draw, function () {}); };
 function saveCsv(r) { var a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['\ufeff' + r.csv], { type: 'text/csv' })); a.download = r.file_name; document.body.appendChild(a); a.click(); setTimeout(function () { a.remove(); }, 1000); }
 $('packing').onclick = function () { call({ action: 'staff.packing', comp_id: D.comp.comp_id }, this).then(saveCsv, function () {}); };
