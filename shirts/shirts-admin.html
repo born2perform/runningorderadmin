@@ -352,7 +352,9 @@ p,li,.muted{text-wrap:pretty}
       <button type="button" class="btn" id="getCode" style="margin-top:12px"><span class="spin"></span>Email me a code</button></div>
     <div id="s2" hidden><label class="l" for="code">The 6 digit code we emailed you</label><input type="text" id="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6">
       <label class="tick" style="margin-top:10px"><input type="checkbox" id="rem"><span>Remember this phone for 30 days</span></label>
-      <button type="button" class="btn" id="verify" style="margin-top:12px"><span class="spin"></span>Sign in</button></div>
+      <button type="button" class="btn" id="verify" style="margin-top:12px"><span class="spin"></span>Sign in</button>
+      <p class="muted small" style="margin:12px 0 0">The code goes to <b id="sentTo"></b> if it is on the staff list. It can take a minute, and may land in spam.</p>
+      <p style="margin:8px 0 0"><button type="button" class="lnk" id="again">Didn't get it? Send again, or use a different email</button></p></div>
     <p class="err" id="sErr" hidden></p>
   </section>
 
@@ -469,7 +471,8 @@ var $ = function (id) { return document.getElementById(id); }, T = '', D = null,
 try { T = localStorage.getItem('b2p-shirts-staff') || sessionStorage.getItem('b2p-shirts-staff') || ''; } catch (e) {}
 function call(req, btn) { req.t = T; return busy(btn, api(req)).catch(function (e) { if (e.code === 'auth') { signOutLocal(); } toast(e.message, true); throw e; }); }
 function signOutLocal() { T = ''; try { localStorage.removeItem('b2p-shirts-staff'); sessionStorage.removeItem('b2p-shirts-staff'); } catch (e) {} $('main').hidden = true; $('signin').hidden = false; }
-$('getCode').onclick = function () { $('sErr').hidden = true; busy(this, api({ action: 'staff.requestCode', email: $('em').value })).then(function () { $('s1').hidden = true; $('s2').hidden = false; $('code').focus(); }, err); };
+$('getCode').onclick = function () { $('sErr').hidden = true; busy(this, api({ action: 'staff.requestCode', email: $('em').value })).then(function () { $('sentTo').textContent = $('em').value.trim(); $('s1').hidden = true; $('s2').hidden = false; $('code').focus(); }, err); };
+$('again').onclick = function () { $('sErr').hidden = true; $('code').value = ''; $('s2').hidden = true; $('s1').hidden = false; $('em').focus(); };
 $('verify').onclick = function () { busy(this, api({ action: 'staff.verifyCode', email: $('em').value, code: $('code').value, remember: $('rem').checked })).then(function (r) {
   T = r.t; try { ($('rem').checked ? localStorage : sessionStorage).setItem('b2p-shirts-staff', T); } catch (e) {} start(); }, err); };
 function err(e) { $('sErr').textContent = e.message; $('sErr').hidden = false; }
