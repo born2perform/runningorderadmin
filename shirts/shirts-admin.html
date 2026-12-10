@@ -151,8 +151,9 @@ p,li,.muted{text-wrap:pretty}
 .pulse .bar em{position:absolute;top:-17px;transform:translateX(-50%);white-space:nowrap;font:700 10px var(--body);font-style:normal;color:rgba(255,255,255,.7)}
 .pulse .bar em::after{content:"";position:absolute;left:50%;top:15px;width:2px;height:16px;background:rgba(255,255,255,.35)}
 .pulse .bar em.got{color:var(--gold)}
+.pulse .bar em.ly{top:20px;color:var(--gold);font-size:11px}.pulse .bar em.ly::after{top:-10px;height:12px;background:var(--gold)}
 .pulse .bar em.end{transform:translateX(-100%)}.pulse .bar em.end::after{left:auto;right:0}
-.pulse .goal{font:600 13px var(--body);color:rgba(255,255,255,.85);margin:0}
+.pulse .goal{font:600 13px var(--body);color:rgba(255,255,255,.85);margin:24px 0 0}
 .pulse .goal b{color:#fff}
 .pulse .money{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:16px}
 .pulse .money div{background:rgba(255,255,255,.09);border-radius:var(--r1);padding:9px 10px}
@@ -555,11 +556,14 @@ function drawPulse(r) {
   if (!sold) chips.push('<span class="chip">The first order will show here</span>');
   $('pChips').innerHTML = chips.join('');
   // last year's total to beat, with milestones
-  var top = Math.max(goal, sold) || 1, marks = [50, 100, 150].filter(function (m) { return m < goal; }).concat(goal ? [goal] : []);
-  $('pBar').innerHTML = '<i id="pFill"></i>' + marks.map(function (m) { return '<em class="' + (sold >= m ? 'got' : '') + (m / top > 0.92 ? ' end' : '') + '" style="left:' + (m / top * 100) + '%">' + (m === goal ? '★ ' + m : m) + '</em>'; }).join('');
+  // the bar runs to every dancer taking part (Jeff 10 Dec 2026: a goal we will never quite reach), with last year's total marked to beat
+  var all = p.dancers || 0, top = Math.max(all, goal, sold) || 1, step = top > 400 ? 100 : 50;
+  var marks = []; for (var mm = step; mm < top - step / 2; mm += step) if (Math.abs(mm - goal) > top * 0.06 && top - mm > top * 0.25) marks.push(mm);
+  if (goal) marks.push(goal); if (all) marks.push(all); marks.sort(function (a, b) { return a - b; });
+  $('pBar').innerHTML = '<i id="pFill"></i>' + marks.map(function (m) { return '<em class="' + (sold >= m ? 'got' : '') + (m / top > 0.86 ? ' end' : '') + (m === goal ? ' ly' : '') + '" style="left:' + (m / top * 100) + '%">' + (m === goal ? 'Last year ' + m : m === all ? 'All ' + m + ' dancers' : m) + '</em>'; }).join('');
   requestAnimationFrame(function () { requestAnimationFrame(function () { $('pFill').style.width = Math.min(100, sold / top * 100) + '%'; }); });
-  $('pGoal').innerHTML = !goal ? '' : sold > goal ? '<b>Last year beaten!</b> ' + (sold - goal) + ' more than last year’s ' + goal + '.' : sold === goal ? '<b>Level with last year’s ' + goal + '.</b> One more beats it.'
-    : '<b>' + Math.round(sold / goal * 100) + '%</b> of last year’s ' + goal + '. ' + (goal - sold) + ' to go to beat it.';
+  $('pGoal').innerHTML = !goal ? '' : sold > goal ? '<b>Last year beaten!</b> ' + (sold - goal) + ' more than last year’s ' + goal + '.' + (all ? ' ' + Math.round(sold / all * 100) + '% of the ' + all + ' dancers have one.' : '') : sold === goal ? '<b>Level with last year’s ' + goal + '.</b> One more beats it.'
+    : '<b>' + (goal - sold) + ' to go</b> to beat last year’s ' + goal + '.' + (all ? ' ' + Math.round(sold / all * 100) + '% of the ' + all + ' dancers have one.' : '');
   // shirts sold each day (bars; today in gold)
   var days = p.days || [], mx = Math.max.apply(null, [1].concat(days.map(function (d) { return d.n; }))), W = 320, H = 92, gap = 2, bw = days.length ? (W - gap * (days.length - 1)) / days.length : W;
   var svg = '<svg viewBox="0 0 ' + W + ' ' + (H + 16) + '" role="img" aria-label="Shirts sold each day">';
