@@ -292,7 +292,11 @@ function startReveal(nm, comp, card, sch) {
       if (preview) $e('pv').hidden = false;
       else { const d = Math.round((Date.parse(card.opens_on) - Date.parse(card.today)) / 864e5);
         $e('open').hidden = true; $e('envTitle').textContent = 'A Christmas present for ' + nm; env.classList.add('locked'); ['stage', 'letter'].forEach(function (id) { const x = $e(id); if (x) { x.inert = true; x.setAttribute('aria-hidden', 'true'); } });   // wrapped for everyone, keyboards and screen readers too
-        $e('sleeps').hidden = false; $e('sleeps').innerHTML = d === 1 ? 'Opens tomorrow morning.<br><b>1 sleep</b> to go!' : 'Opens on Christmas morning.<br><b>' + d + ' sleeps</b> to go!'; }
+        $e('sleeps').hidden = false; $e('sleeps').innerHTML = d === 1 ? 'Opens tomorrow morning.<br><b>1 sleep</b> to go!' : 'Opens on Christmas morning.<br><b>' + d + ' sleeps</b> to go!';
+        // review 2: a tab left open overnight opens by itself on Christmas morning (it asks again once the London date reaches opens_on)
+        const ld = function () { try { return new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/London' }).format(new Date()); } catch (e) { return ''; } };
+        const chk = function () { if (ld() >= card.opens_on) location.reload(); };
+        setInterval(chk, 60000); document.addEventListener('visibilitychange', function () { if (!document.hidden) chk(); }); }
     } }
   $e('eDear').textContent = card ? 'Dear ' + nm + ',' : '';
   const st = $e('stage'), box = $e('shirtbox');
@@ -654,10 +658,10 @@ function boldDate(t) { var m = /^(\w{3}) (.*)$/.exec(t || ''); return m ? h(m[1]
     // Try-it mode from the order page: #name=Mia&from=Mum%20and%20Dad&msg=... shows a sample reveal, nothing is saved or fetched
     var hp = {}, cl = function (t, n) { return String(t || '').replace(/[^\p{L}' -]/gu, '').trim().slice(0, n); };
     location.hash.slice(1).split('&').forEach(function (kv) { var i = kv.indexOf('='); if (i > 0) try { hp[kv.slice(0, i)] = decodeURIComponent(kv.slice(i + 1)); } catch (e) {} });
-    if (hp.name) return startReveal(cl(hp.name, 14) || 'Mia', null, { theme: hp.luck ? 'luck' : 'christmas', demo: true, signed: cl(hp.from, 30) || 'Mum and Dad', message: String(hp.msg || 'We are so proud of you. Go and shine at the Born2Perform Grand Final!').slice(0, 120) }, sampleSchools(hp));
-    var hn = ''; try { hn = decodeURIComponent(location.hash.slice(1).split('&')[0]).replace(/[^\p{L}' -]/gu, '').trim().slice(0, 14); } catch (e) {} return startReveal(hn || 'Mia', null, null, sampleSchools(hp));
+    if (hp.name) return startReveal(cl(hp.name, 20) || 'Mia', null, { theme: hp.luck ? 'luck' : 'christmas', demo: true, signed: cl(hp.from, 30) || 'Mum and Dad', message: String(hp.msg || 'We are so proud of you. Go and shine at the Born2Perform Grand Final!').slice(0, 120) }, sampleSchools(hp));
+    var hn = ''; try { hn = decodeURIComponent(location.hash.slice(1).split('&')[0]).replace(/[^\p{L}' -]/gu, '').trim().slice(0, 20); } catch (e) {} return startReveal(hn || 'Mia', null, null, sampleSchools(hp));
   }
-  api({ action: 'card.get', o: o, n: n }).then(function (r) { startReveal(r.first_name.slice(0, 14), r.comp, r, { school: cs(r.school), list: (r.finalists || []).map(cs).filter(Boolean) }); },
+  api({ action: 'card.get', o: o, n: n }).then(function (r) { startReveal(r.first_name.slice(0, 20), r.comp, r, { school: cs(r.school), list: (r.finalists || []).map(cs).filter(Boolean) }); },
     function (e) { var v = document.getElementById('env'); document.getElementById('envTitle').textContent = e.message; document.getElementById('open').hidden = true; v.classList.add('err'); v.classList.remove('wait'); });
 })();
 </script>

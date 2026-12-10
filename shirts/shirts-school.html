@@ -524,6 +524,7 @@ dialog::backdrop{background:rgba(12,8,96,.45)}
   <button type="button" class="lnk" id="aMore">+ Another shirt</button>
   <label class="l" for="aEmail">Parent's email (optional: they get the e-card for their dancer)</label><input type="email" id="aEmail" maxlength="120">
     <label class="tick" style="margin-top:12px" id="aAgreeBox"><input type="checkbox" id="aAgree"><span id="aAgreeText">Add these shirts to our Born2Perform Grand Final invoice</span></label>
+    <p class="muted small" style="margin:8px 0 0">Only add families who have asked you to. If you give their email, we send them a receipt and tell them how we use their details.</p>
   <p class="err" id="aErr" role="alert" hidden></p>
   <div class="row2" style="margin-top:var(--s4)"><button type="button" class="btn sec slim" id="aCancel">Cancel</button><button type="button" class="btn slim" id="aSave"><span class="spin"></span>Add</button></div>
 </dialog>
@@ -2989,11 +2990,11 @@ function drawList() {
     var tag = o.removed ? '<span class="tag off">' + (card ? 'Cancelled and refunded' : 'Removed') + '</span>' : card ? '<span class="tag card">✓ Paid by card</span>' : o.paid_by === 'us' ? '<span class="tag us">On us, from Born2Perform</span>' : '<span class="tag you">Paying you, on your invoice</span>';
     return '<div class="fam' + (o.removed ? ' gone' : '') + '" data-o="' + h(o.order_id) + '">' +
       '<div class="row"><div><div class="pn">' + h(o.parent_name) + '</div>' + tag + '</div>' +
-      (o.removed ? (closed || card ? '' : '<button type="button" class="lnk" data-act="undo">Put back</button>') : '<span class="pb">' + (o.paid_by === 'us' ? '£0' : money(o.items.length * D.comp.price)) + '</span>') + '</div>' +
+      (o.removed ? (closed || card ? '' : '<button type="button" class="lnk" data-act="undo">Put back</button>') : '<span class="pb">' + (o.paid_by === 'us' ? '£0' : money(o.items.length * (o.each !== undefined ? o.each : D.comp.price))) + '</span>') + '</div>' +
       (o.removed ? '' : o.items.map(function (i) {
         return '<div class="kid"><span class="nm">' + h(i.first_name + ' ' + i.last_name) + (i.gift ? '<span class="gf" title="A present, with an e-card from the family"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11h16v9a1 1 0 01-1 1H5a1 1 0 01-1-1zM3 7h18v4H3zM12 7v14M12 7S10.5 3 8 3.6 7.6 7 12 7zm0 0s1.5-4 4-3.4S16.4 7 12 7z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>Present</span>' : '') + (i.twice ? ' <span class="pill" title="This name is on another order too">ordered twice?</span>' : '') + '</span>' + (closed ? '<b>' + h(i.size) + '</b>' :
           '<select data-item="' + h(i.item_id) + '" data-was="' + h(i.size) + '" aria-label="Size for ' + h(i.first_name) + '">' + D.comp.sizes.map(function (z) { return '<option' + (z === i.size ? ' selected' : '') + '>' + h(z) + '</option>'; }).join('') + '</select>') + '</div>';
-      }).join('') + (closed ? '' : card ? (D.staff ? '<div class="ra"><button type="button" class="lnk red" data-act="remove">Cancel and refund ' + money(o.items.length * D.comp.price) + '</button></div>' : '')
+      }).join('') + (closed ? '' : card ? (D.staff ? '<div class="ra"><button type="button" class="lnk" data-act="resend">Resend receipt</button> <button type="button" class="lnk red" data-act="remove">Cancel and refund ' + money(o.items.length * (o.each !== undefined ? o.each : D.comp.price)) + '</button></div>' : '')
         : '<div class="ra"><button type="button" class="lnk red" data-act="remove">Remove</button></div>')) + '</div>';
   }).join('');
 }
@@ -3001,7 +3002,8 @@ $('msgPick').addEventListener('click', function (e) { var b = e.target.closest('
 $('filter').addEventListener('click', function (e) { var b = e.target.closest('button'); if (!b) return; FILTER = b.dataset.f; drawList(); });
 $('list').addEventListener('click', function (e) {
   var b = e.target.closest('button'); if (!b) return; var id = b.closest('[data-o]').dataset.o, o = D.orders.filter(function (x) { return x.order_id === id; })[0];
-  if (b.dataset.act === 'remove') { if (confirm(o.paid_by === 'card' ? 'Cancel ' + o.parent_name + '\'s order and refund ' + money(o.items.length * D.comp.price) + ' to their card? This cannot be undone.' : 'Remove ' + o.parent_name + '\'s order? You can put it back.')) call({ action: 'school.removeOrder', order_id: id }, b).then(function () { toast(o.paid_by === 'card' ? 'Cancelled and refunded' : 'Order removed'); }, function () {}); }
+  if (b.dataset.act === 'remove') { if (confirm(o.paid_by === 'card' ? 'Cancel ' + o.parent_name + '\'s order and refund ' + money(o.items.length * (o.each !== undefined ? o.each : D.comp.price)) + ' to their card? This cannot be undone.' : 'Remove ' + o.parent_name + '\'s order? You can put it back.')) call({ action: 'school.removeOrder', order_id: id }, b).then(function () { toast(o.paid_by === 'card' ? 'Cancelled and refunded' : 'Order removed'); }, function () {}); }
+  if (b.dataset.act === 'resend') { var to = prompt('Send the receipt and e-card links again to:', o.parent_email || ''); if (to) call({ action: 'school.resend', order_id: id, email: to }, b).then(function () { toast('Receipt sent to ' + to); }, function () {}); return; }
   if (b.dataset.act === 'undo') call({ action: 'school.removeOrder', order_id: id, undo: true }, b).catch(function () {});
 });
 $('list').addEventListener('change', function (e) { var s = e.target.closest('select[data-item]'); if (!s) return;
@@ -3014,17 +3016,18 @@ function kidRow() { return '<div class="mini" style="margin-top:8px"><input type
   '<select data-f="size" aria-label="Size" style="margin-top:6px"><option value="">Size…</option>' + D.comp.sizes.map(function (z) { return '<option>' + h(z) + '</option>'; }).join('') + '</select>'; }
 var ONUS = false;
 $('handBtn').onclick = function () { $('hdSize').innerHTML = '<option value="">Choose a size</option>' + D.comp.sizes.map(function (z) { return '<option>' + h(z) + '</option>'; }).join('');
-  $('hdPledge').checked = false; $('hdErr').hidden = true; $('handDlg').showModal(); };
+  $('hdPledge').checked = false; $('hdErr').hidden = true; RID.hand = newRid(); $('handDlg').showModal(); };
+var RID = {}; function newRid() { return 'q' + Date.now().toString(36) + Math.random().toString(36).slice(2, 9); }   // one tap is one request, even if it is sent twice (review 2)
 $('hdCancel').onclick = function () { $('handDlg').close(); };
 $('hdAsk').onclick = function () {
   if (!$('hdSize').value) { $('hdErr').textContent = 'Please choose a size.'; $('hdErr').hidden = false; return; }
   if (!$('hdPledge').checked) { $('hdErr').textContent = 'Please tick to confirm.'; $('hdErr').hidden = false; return; }
-  call({ action: 'school.fundAsk', size: $('hdSize').value, pledge: true }, this).then(function (r) { $('handDlg').close(); var q = (r.fund.requests || []).slice(-1)[0];
+  call({ action: 'school.fundAsk', size: $('hdSize').value, pledge: true, request_id: RID.hand }, this).then(function (r) { $('handDlg').close(); var q = (r.fund.requests || []).slice(-1)[0];
     toast(q && q.status === 'yes' ? 'Thank you. A shirt in ' + q.size + ' will be in your school\u2019s bag.' : 'Thank you. We will let you know by ' + String(r.fund.decide_text || '').replace(/ \d{4}$/, '') + '.'); }, function (e) { $('hdErr').textContent = e.message; $('hdErr').hidden = false; });
 };
 function openAdd(onUs) { ONUS = false; $('aKids').innerHTML = '<div class="kidbox">' + kidRow() + '</div>'; $('aParent').value = ''; $('aEmail').value = ''; $('aAgree').checked = false; $('aErr').hidden = true;
   $('addH').textContent = 'Add a family who is paying you'; $('aAgreeBox').hidden = false; $('aMore').hidden = false;
-  agreeText(); $('addDlg').showModal(); }
+  agreeText(); RID.add = newRid(); $('addDlg').showModal(); }
 $('addBtn').onclick = function () { openAdd(false); };
 $('aMore').onclick = function () { $('aKids').insertAdjacentHTML('beforeend', '<div class="kidbox">' + kidRow() + '</div>'); agreeText(); };
 $('aKids').addEventListener('input', agreeText);
@@ -3033,7 +3036,7 @@ function agreeText() { var n = Math.max(1, kids().length); $('aAgreeText').textC
 $('aAgree').onchange = function () { $('aAgreeBox').classList.toggle('on', this.checked); };
 $('aCancel').onclick = function () { $('addDlg').close(); };
 $('aSave').onclick = function () {
-  call({ action: 'school.addOrder', parent_name: $('aParent').value, parent_email: $('aEmail').value, agree: $('aAgree').checked, items: kids() }, this)
+  call({ action: 'school.addOrder', parent_name: $('aParent').value, parent_email: $('aEmail').value, agree: $('aAgree').checked, items: kids(), request_id: RID.add }, this)
     .then(function () { $('addDlg').close(); toast('Added to your list'); }, function (e) { $('aErr').textContent = e.message; $('aErr').hidden = false; });
 };
 

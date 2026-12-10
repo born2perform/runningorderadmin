@@ -377,6 +377,8 @@ p,li,.muted{text-wrap:pretty}
         <button type="button" class="btn slim" id="printer"><span class="spin"></span>Printer order (CSV)</button>
         <button type="button" class="btn sec slim" id="packing"><span class="spin"></span>Packing list (CSV)</button>
       </div>
+      <div class="row2" style="margin-top:8px"><button type="button" class="btn sec slim" id="finalLists"><span class="spin"></span>Principals' final lists (PDF)</button>
+        <button type="button" class="btn sec slim" id="invoices"><span class="spin"></span>Invoice lines (CSV)</button></div>
       <div class="row2" style="margin-top:8px"><button type="button" class="btn sec slim" id="refresh"><span class="spin"></span>Refresh</button></div>
       <p class="muted small" style="margin:8px 0 0" id="printerNote"></p>
     </section>
@@ -404,6 +406,7 @@ p,li,.muted{text-wrap:pretty}
       <p class="muted">Their own page link, their parent link and how the money works. Choose who gets it.</p>
       <button type="button" class="btn sec slim" id="openPick"><span class="spin"></span>Choose schools</button>
       <div id="pickBox" hidden>
+        <p style="margin:0 0 6px"><button type="button" class="lnk" id="pickAll">Tick every school not sent yet</button></p>
         <div class="pick" id="pick"></div>
         <button type="button" class="btn gold" id="sendLaunch" style="margin-top:12px"><span class="spin"></span>Send</button>
         <details style="margin-top:10px"><summary class="lnk" style="display:inline-flex">See the email</summary><div class="prev" id="prev"></div></details>
@@ -473,6 +476,8 @@ function call(req, btn) { req.t = T; return busy(btn, api(req)).catch(function (
 function signOutLocal() { T = ''; try { localStorage.removeItem('b2p-shirts-staff'); sessionStorage.removeItem('b2p-shirts-staff'); } catch (e) {} $('main').hidden = true; $('signin').hidden = false; }
 $('getCode').onclick = function () { $('sErr').hidden = true; busy(this, api({ action: 'staff.requestCode', email: $('em').value })).then(function (r) { if (r && r.note) toast(r.note); $('sentTo').textContent = $('em').value.trim(); $('s1').hidden = true; $('s2').hidden = false; $('code').focus(); }, err); };
 $('again').onclick = function () { $('sErr').hidden = true; $('code').value = ''; $('s2').hidden = true; $('s1').hidden = false; $('em').focus(); };
+$('em').addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); $('getCode').click(); } });   // the keyboard's Go works (review 2)
+$('code').addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); $('verify').click(); } });
 $('verify').onclick = function () { busy(this, api({ action: 'staff.verifyCode', email: $('em').value, code: $('code').value, remember: $('rem').checked })).then(function (r) {
   T = r.t; try { ($('rem').checked ? localStorage : sessionStorage).setItem('b2p-shirts-staff', T); } catch (e) {} start(); }, err); };
 function err(e) { $('sErr').textContent = e.message; $('sErr').hidden = false; }
@@ -483,7 +488,8 @@ function draw(r) {
   D = r; var c = r.comp;
   $('sub').innerHTML = h(c.name) + ', ' + boldDate(c.date_text).replace(/^\w{3} /, '') + ' · ' + ({ soon: 'opens ' + h(c.opens_text), open: 'open', last: 'January window', closed: 'closed' })[c.phase];
   $('modeNote').hidden = r.mode === 'live'; $('modeNote').innerHTML = 'Emails are in <b>test mode</b>: everything goes to the test inbox. Set SEND_MODE to live in the script properties when Jeff says go.';
-  $('checkNote').hidden = !r.check.length; $('checkNote').innerHTML = '<b>Please check in Stripe:</b> ' + r.check.map(function (x) { return h(x.school) + ' order ' + h(x.order_id) + ': ' + h(x.note); }).join('<br>');
+  $('checkNote').hidden = !r.check.length; $('checkNote').innerHTML = '<b>Please check in Stripe:</b> ' + r.check.map(function (x) { return h(x.school) + ' order ' + h(x.order_id) + ': ' + h(x.note) +
+    (x.can_fix ? ' <button type="button" class="lnk" data-fix="' + h(x.order_id) + '" data-ok="1">It is fine: record it as paid</button> <button type="button" class="lnk red" data-fix="' + h(x.order_id) + '">Refund it in full</button>' : ''); }).join('<br>');
   $('waitNote').hidden = !r.waiting; $('waitNote').textContent = r.waiting + (r.waiting === 1 ? ' family is' : ' families are') + ' at the card payment page now or left it in the last day. Nothing to do: unpaid orders never reach the printer.';
   $('stripeLine').innerHTML = 'Card payments: ' + ({ live: '<b>live</b> (real money)', test: '<b>test mode</b> (no real money)', off: '<b>not switched on</b>' })[r.stripe] + (r.refunded ? ' · ' + money(r.refunded) + ' refunded' : '');
   $('warn').hidden = !(r.warnings || []).length; $('warn').innerHTML = (r.warnings || []).map(function (w) { return '<p style="margin:4px 0">' + h(w) + '</p>'; }).join('');
@@ -492,7 +498,7 @@ function draw(r) {
   $('tSchools').textContent = r.schools.filter(function (s) { return s.totals.shirts; }).length + ' of ' + r.schools.filter(function (s) { return !s.not_ordering; }).length;
   $('tCard').textContent = money(t.card_income || 0); $('tInv').textContent = money(t.invoice || 0);
   $('sizes').innerHTML = r.by_size.map(function (x) { return '<div><b>' + x.n + '</b><span>' + h(x.size) + '</span></div>'; }).join('');
-  $('printerNote').innerHTML = 'Orders close ' + boldDate(c.close_text) + '. The printer order has sizes and counts only (plus 5% spares for swaps on the day), never names. Paid shirts, shirts schools added and helping hand shirts are all counted. Send it to the printer on ' + boldDate(c.printer_order ? niceIso(c.printer_order, 0) : niceIso(c.close, 2)) + '. The packing list has the names, school by school, for bagging and handing out: it stays with B2P.';
+  $('printerNote').innerHTML = 'Orders close ' + boldDate(c.close_text) + '. The printer order has sizes and counts only, never names. Add any spares you want when you send it. Paid shirts, shirts schools added and helping hand shirts are all counted. Send it to the printer on ' + boldDate(c.printer_order ? niceIso(c.printer_order, 0) : niceIso(c.close, 2)) + '. The packing list has the names, school by school, for bagging and handing out: it stays with B2P. Each principal is emailed their own final list as a PDF the morning after orders close.';
   $('schools').innerHTML = r.schools.map(function (s) {
     var mk = s.not_ordering ? 'stop' : s.totals.shirts ? 'ok' : 'none';
     var right = s.not_ordering ? 'not this year' : s.totals.shirts ? '' : s.launch_sent ? 'none yet' : 'email not sent';
@@ -534,8 +540,16 @@ $('fundList').addEventListener('click', function (e) { var b = e.target.closest(
   call({ action: 'staff.fund', order_id: b.dataset.fyes || b.dataset.fno, yes: yes, comp_id: D.comp.comp_id }, b).then(function (r) { draw(r); toast('Done'); }, function () {}); });
 $('refresh').onclick = function () { call({ action: 'staff.overview', comp_id: D.comp.comp_id }, this).then(draw, function () {}); };
 function saveCsv(r) { var a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['\ufeff' + r.csv], { type: 'text/csv' })); a.download = r.file_name; document.body.appendChild(a); a.click(); setTimeout(function () { a.remove(); }, 1000); }
+$('finalLists').onclick = function () { call({ action: 'staff.finalLists', comp_id: D.comp.comp_id }, this).then(function (r) {
+  var b = atob(r.pdf), u = new Uint8Array(b.length); for (var i = 0; i < b.length; i++) u[i] = b.charCodeAt(i);
+  var a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([u], { type: 'application/pdf' })); a.download = r.file_name; document.body.appendChild(a); a.click(); setTimeout(function () { a.remove(); }, 1000); }, function () {}); };
+$('checkNote').addEventListener('click', function (e) { var b = e.target.closest('button[data-fix]'); if (!b) return; var ok = !!b.dataset.ok;
+  if (!confirm(ok ? 'Record this payment as paid and send the family their receipt?' : 'Refund this payment in full to the card? This cannot be undone.')) return;
+  call({ action: 'staff.checkFix', comp_id: D.comp.comp_id, order_id: b.dataset.fix, accept: ok }, b).then(function (r) { draw(r); toast(ok ? 'Recorded as paid' : 'Refunded'); }, function () {}); });
+$('invoices').onclick = function () { call({ action: 'staff.invoices', comp_id: D.comp.comp_id }, this).then(saveCsv, function () {}); };
 $('packing').onclick = function () { call({ action: 'staff.packing', comp_id: D.comp.comp_id }, this).then(saveCsv, function () {}); };
 $('printer').onclick = function () { call({ action: 'staff.printer', comp_id: D.comp.comp_id }, this).then(function (r) {
+  if (r.warn && r.warn.length && !confirm('Before you send this to the printer:\n\n' + r.warn.join('\n\n') + '\n\nDownload it anyway?')) return;
   var a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['﻿' + r.csv], { type: 'text/csv' })); a.download = r.file_name; document.body.appendChild(a); a.click(); setTimeout(function () { a.remove(); }, 1000); }, function () {}); };
 $('nsAdd').onclick = function () { call({ action: 'staff.addSchool', comp_id: D.comp.comp_id, name: $('nsName').value, contact_name: $('nsContact').value, email: $('nsEmail').value }, this)
   .then(function (r) { draw(r); toast('School added'); ['nsName', 'nsContact', 'nsEmail'].forEach(function (id) { $(id).value = ''; }); }, function () {}); };
@@ -547,7 +561,9 @@ $('openPick').onclick = function () { call({ action: 'staff.preview', comp_id: D
 function picked() { return [].map.call(document.querySelectorAll('#pick input:checked'), function (i) { return i.value; }); }
 function count() { var n = picked().length; $('sendLaunch').disabled = !n; $('sendLaunch').lastChild.textContent = n ? 'Send to ' + n + (n === 1 ? ' school' : ' schools') : 'Tick the schools first'; }
 $('pick').addEventListener('change', count);
-$('sendLaunch').onclick = function () { var ids = picked(); if (!confirm('Send the opening email to ' + ids.length + (ids.length === 1 ? ' school' : ' schools') + '?')) return;
+$('pickAll').onclick = function () { [].forEach.call(document.querySelectorAll('#pick input'), function (i) { i.checked = !i.closest('label').querySelector('.pill'); }); count(); };
+$('sendLaunch').onclick = function () { var ids = picked(), again = [].filter.call(document.querySelectorAll('#pick input:checked'), function (i) { return i.closest('label').querySelector('.pill'); }).length;
+  if (!confirm('Send the opening email to ' + ids.length + (ids.length === 1 ? ' school' : ' schools') + '?' + (again ? '\n\n' + again + ' of them already had it. They will get it again.' : ''))) return;
   call({ action: 'staff.sendLaunch', comp_id: D.comp.comp_id, school_ids: ids }, this).then(function (r) { toast(r.sent + ' sent' + (r.mode === 'live' ? '' : ' (test mode)') + (r.failed.length ? '. Not sent: ' + r.failed.join('; ') : '')); $('pickBox').hidden = true; $('refresh').click(); }, function () {}); };
 if (T) start(); else $('signin').hidden = false;
 })();
