@@ -1320,14 +1320,28 @@ function roSheet(ws) {
   let seq = 0;
   // a repeated heading row ("Time", "Type" ...) never takes a number (review 5 Dec 2026)
   const isTime = v => v instanceof Date || typeof v === 'number' || /^\d{1,2}[:.]\d{2}/.test(S(v));
-  const rows = grid.slice(hi + 1).filter(r => !/^type$/i.test(at(r, cType))).map(r => ({ ro_number: at(r, cNo), time: cT < 0 ? '' : tm(r[cT]), type: at(r, cType), category: at(r, cCat), age: at(r, cAge), school: at(r, cSch), title: at(r, cTit), seq: cT >= 0 && isTime(r[cT]) && (at(r, cType) || at(r, cTit)) ? ++seq : 0 }))
+  const all = grid.slice(hi + 1).filter(r => !/^type$/i.test(at(r, cType))).map(r => ({ ro_number: at(r, cNo), time: cT < 0 ? '' : tm(r[cT]), type: at(r, cType), category: at(r, cCat), age: at(r, cAge), school: at(r, cSch), title: at(r, cTit), seq: cT >= 0 && isTime(r[cT]) && (at(r, cType) || at(r, cTit)) ? ++seq : 0 }));
+  // the other timed lines (warm up, breaks, dance-offs, awards, lunch) go on the music team's list (Jeff, 12 Dec 2026)
+  // a line has no school and either nothing under type/category/age (a damaged routine row still has its category and age), or the slot-heading shape below;
+  // it keeps a link to the line above it so a break with no number of its own still sits in its place
+  const isLine = x => !x.school && x.title && (x.seq || x.ro_number) && ((!x.type && !x.category && !x.age) || x.title.toLowerCase() === x.type.toLowerCase());
+  const events = [];
+  all.forEach((x, i) => {
+    if (!isLine(x)) return;
+    const prev = all.slice(0, i).reverse().find(y => y.ro_number || y.seq) || null, e = { ro_number: x.ro_number, time: x.time, title: x.title, seq: x.seq, pos: i + 1 };
+    Object.defineProperty(e, 'after', { enumerable: true, get: () => prev ? String(prev.ro_number || '') : '' });   // read when sent, after any numbering below
+    events.push(e);
+  });
+  const rows = all
     .filter(x => x.type && !/^type$/i.test(x.type) && (x.title || x.ro_number))   // a repeated heading row is not a routine
     // a slot heading like "Wildcard Performances" or "Solo/Duet Heats Group 1": no school, and the same words as type and name (Solihull 2024)
     .filter(x => !(!x.school && x.title.toLowerCase() === x.type.toLowerCase()));
   // Two tables side by side (the 2025 "Printable Running Orders" sheets) put dancers' names under Type: refuse rather than guess.
   const looksRight = rows.filter(x => /team|spot|solo|duet|trio|quartet|novice|experienced|sparks|flames/i.test(x.type)).length;
   if (rows.length && looksRight < rows.length * 0.8) return { rows: [], odd: true };
-  return { rows, numbered: rows.filter(x => x.ro_number).length };
+  // a row with a school but its type blanked is not imported: say so rather than lose it quietly
+  const noType = all.filter(x => !x.type && x.school && (x.title || x.ro_number)).map(x => [x.ro_number, x.school, x.title].filter(Boolean).join(' '));
+  return { rows, events, noType, numbered: rows.filter(x => x.ro_number).length };
 }
 function chooseSheet(list, room) {
   return new Promise(done => {
@@ -1357,14 +1371,15 @@ async function readRO(input) {
     if (!rows.every(x => x.seq)) return toast(`The sheet "${esc(pick.name)}" has no running order numbers and some routines have no time, so they cannot be numbered safely. Use the version with the numbers down the left.`);
     const last = rows[rows.length - 1];
     if (!confirm(`This running order has no running order numbers in it.\n\nNumber it the way the printed Running Order does: every line with a time counts, breaks and awards included. The first routine becomes ${rows[0].seq} (${rows[0].time}, ${rows[0].title}) and the last ${last.seq} (${last.time}, ${last.title}).\n\nCheck a few numbers against the PDF afterwards.`)) return;
-    rows.forEach(x => { x.ro_number = String(x.seq); });
+    rows.forEach(x => { x.ro_number = String(x.seq); }); (pick.events || []).forEach(x => { if (x.seq) x.ro_number = String(x.seq); });
   }
   if (!confirm(`Import ${rows.length} routines into ${room}` + (found.length > 1 ? ` from the sheet "${pick.name}"?` : '?'))) return;
-  const r = await api('importRO', { comp_id: A.comp, room, rows: rows.map(({ seq, ...x }) => x) });
+  const r = await api('importRO', { comp_id: A.comp, room, rows: rows.map(({ seq, ...x }) => x), events: (pick.events || []).map(({ seq, ...x }) => x) });
   if (!r.ok) return toast(esc(r.error));
   toast(`${r.matched} matched, ${r.open} mismatch${r.open === 1 ? '' : 'es'} to tick` +
     (r.duplicates && r.duplicates.length ? `. <b>Number used twice:</b> ${esc(r.duplicates.join(', '))}` : '') +
     (r.skipped && r.skipped.length ? `. <b>Rows left out</b> (no number or name): ${esc(r.skipped.slice(0, 6).join('; '))}${r.skipped.length > 6 ? '&hellip;' : ''}` : '') +
+    (pick.noType && pick.noType.length ? `. <b>Rows left out</b> (no type, so not read as a routine): ${esc(pick.noType.slice(0, 6).join('; '))}${pick.noType.length > 6 ? '&hellip;' : ''}` : '') +
     (r.waiting_rooms && r.waiting_rooms.length ? `. Still to import: ${esc(r.waiting_rooms.join(', '))}` : ''));
   refresh();
 }

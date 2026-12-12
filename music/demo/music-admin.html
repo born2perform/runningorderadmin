@@ -212,6 +212,14 @@ main{max-width:1180px}
 .rtools{display:inline-flex;gap:8px}
 @media (max-width:640px){.dec{max-width:none;min-width:0}.rtools{display:grid;grid-template-columns:1fr 1fr;width:100%}.rtools .btn{justify-content:center}}
 .rt .acts{white-space:nowrap;text-align:right}
+.fm{border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin:0 0 12px;background:#fff}
+.fm h4{margin:0;font:800 16px var(--disp);color:var(--navy);overflow-wrap:anywhere}.fm .note{margin:2px 0 8px}
+.fm ul{list-style:none;margin:8px 0;padding:0}.fm li{display:flex;gap:10px;align-items:flex-start;padding:8px 0;border-top:1px solid var(--line)}
+.fm li:first-child{border-top:0}.fm li{font-size:15px}.fm li label{display:flex;gap:10px;align-items:flex-start;margin:0;font-weight:600;font-size:15px;color:var(--ink);text-transform:none;letter-spacing:0;flex:1;min-width:0}.fm li small{font-size:13px}
+.fm li input{width:22px;height:22px;flex:none;margin:1px 0 0}.fm li small{display:block;font-weight:400;color:var(--soft)}
+.fm li.in,.fm li.clash{color:var(--soft)}.fm .tag{flex:none;font-size:12px;font-weight:700;border-radius:999px;padding:2px 9px;background:var(--greenbg);color:var(--green)}
+.fm li.clash .tag{background:var(--amberbg);color:var(--amber)}.fm .warn{background:var(--amberbg);color:var(--amber);border-radius:10px;padding:8px 10px;margin:8px 0;font-size:14px}
+.fm .err{background:var(--redbg);color:var(--red);border-radius:10px;padding:8px 10px;margin:8px 0;font-size:14px}
 .ed{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:6px 10px;background:var(--tint);border-radius:12px;padding:10px;margin:6px 0}
 .ed label{margin:0 0 2px}
 .ed input,.ed select{padding:7px 9px;border-radius:9px}
@@ -596,7 +604,10 @@ function makeMusicMocks(store, hooks, makeGoogleMocks) {
       getFoldersByName: function (n) { return Iter(Object.keys(D.folders).filter(function (k) { return D.folders[k].parent === id && D.folders[k].name === n; }).map(Folder)); },
       createFolder: function (n) { var k = nid('fold'); D.folders[k] = { name: n, parent: id }; return Folder(k); },
       getFilesByName: function (n) { return Iter(Object.keys(D.files).filter(function (k) { var x = D.files[k]; return x.parent === id && x.name === n && !x.trashed; }).map(File)); },
-      createFile: function (n, content, mime) { var k = nid('file'); var b = textBytes(content); D.files[k] = { name: n, parent: id, size: b.length, mime: mime, bytes: b }; return File(k); }
+      getFiles: function () { return Iter(Object.keys(D.files).filter(function (k) { var x = D.files[k]; return x.parent === id && !x.trashed; }).map(File)); },
+      createFile: function (n, content, mime) {
+        if (n && typeof n === 'object' && n.getBytes) { var bb = n.getBytes(), kb = nid('file'); D.files[kb] = { name: n.getName(), parent: id, size: bb.length, mime: n.getContentType ? n.getContentType() : '', bytes: bb }; return File(kb); }
+        var k = nid('file'); var b = textBytes(content); D.files[k] = { name: n, parent: id, size: b.length, mime: mime, bytes: b }; return File(k); }
     };
   }
   function File(id) {
@@ -607,7 +618,8 @@ function makeMusicMocks(store, hooks, makeGoogleMocks) {
       moveTo: function (fold) { f.parent = fold.getId(); return this; },
       setTrashed: function (t) { f.trashed = !!t; return this; },
       makeCopy: function (n, fold) { var k = nid('file'); D.files[k] = { name: n, parent: fold.getId(), size: f.size, mime: f.mime, bytes: f.bytes, copyOf: id }; return File(k); },
-      getBlob: function () { return { getBytes: function () { return f.bytes || []; } }; }
+      getLastUpdated: function () { return new Date(f.updated || '2026-12-01T00:00:00Z'); },
+      getBlob: function () { return { getBytes: function () { return f.bytes || []; }, getName: function () { return f.name; }, setContentType: function () { return this; } }; }
     };
   }
   var DriveApp = {
@@ -695,8 +707,45 @@ function makeMusicMocks(store, hooks, makeGoogleMocks) {
   U.base64Encode = function (bytes) { return bytesToB64(Array.from(bytes)); };
   U.base64EncodeWebSafe = function (bytes) { return bytesToB64(bytes).replace(/\+/g, '-').replace(/\//g, '_'); };
   U.computeHmacSha256Signature = function (value, key) { return U.computeDigest('SHA_256', key + '\u0000' + value); }; // stand-in, not real HMAC
-  U.newBlob = function (data, mime, name) { var b = typeof data === 'string' ? textBytes(data) : data; return { getBytes: function () { return b; }, getName: function () { return name; } }; };
+  U.newBlob = function (data, mime, name) {
+    var b = typeof data === 'string' ? textBytes(data) : data, blob = { getBytes: function () { return b; }, getName: function () { return name; }, setName: function (n) { name = n; return blob; },
+      getContentType: function () { return mime; }, getDataAsString: function () { return decodeURIComponent(escape(String.fromCharCode.apply(null, b.map(function (x) { return x < 0 ? x + 256 : x; })))); },
+      // stand-in: the real one turns HTML into a PDF; here the bytes stay the HTML, marked as a PDF
+      getAs: function (m) { return U.newBlob(b, m, String(name || '').replace(/\.\w+$/, '') + (m === 'application/pdf' ? '.pdf' : '')); } };
+    return blob;
+  };
+  /* A real zip (stored, no compression), in plain JS so it also runs in the demo page. */
+  U.zip = function (blobs, name) {
+    var crcT = []; for (var n = 0; n < 256; n++) { var c = n; for (var k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; crcT[n] = c >>> 0; }
+    var crc = function (b) { var c = 0xFFFFFFFF; for (var i = 0; i < b.length; i++) c = crcT[(c ^ b[i]) & 0xFF] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; };
+    var u16 = function (v) { return [v & 255, (v >>> 8) & 255]; }, u32 = function (v) { return [v & 255, (v >>> 8) & 255, (v >>> 16) & 255, (v >>> 24) & 255]; };
+    var out = [], cen = [], off = 0;
+    blobs.forEach(function (bl) {
+      var nm = textBytes(bl.getName()), d = bl.getBytes().map(function (x) { return x < 0 ? x + 256 : x; }), c = crc(d);
+      var loc = [].concat(u32(0x04034b50), u16(20), u16(0), u16(0), u16(0), u16(0), u32(c), u32(d.length), u32(d.length), u16(nm.length), u16(0), nm);
+      cen = cen.concat(u32(0x02014b50), u16(20), u16(20), u16(0), u16(0), u16(0), u16(0), u32(c), u32(d.length), u32(d.length), u16(nm.length), u16(0), u16(0), u16(0), u16(0), u32(0), u32(off), nm);
+      for (var i = 0; i < loc.length; i++) out.push(loc[i]); for (i = 0; i < d.length; i++) out.push(d[i]); off += loc.length + d.length;
+    });
+    var end = [].concat(u32(0x06054b50), u16(0), u16(0), u16(blobs.length), u16(blobs.length), u32(cen.length), u32(off), u16(0));
+    for (var i = 0; i < cen.length; i++) out.push(cen[i]); for (i = 0; i < end.length; i++) out.push(end[i]);
+    return U.newBlob(out, 'application/zip', name);
+  };
   U.sleep = function () {};
+  /* Real zip reading for the entry form tests (node only): stored and deflated entries, via the central directory. */
+  U.unzip = function (blob) {
+    var zlib = require('zlib'), buf = Buffer.from(blob.getBytes().map(function (b) { return b < 0 ? b + 256 : b; })), out = [];
+    var e = buf.length - 22; while (e >= 0 && buf.readUInt32LE(e) !== 0x06054b50) e--;
+    if (e < 0) throw new Error('Could not unzip');
+    var n = buf.readUInt16LE(e + 10), p = buf.readUInt32LE(e + 16);
+    for (var i = 0; i < n; i++) {
+      var method = buf.readUInt16LE(p + 10), csize = buf.readUInt32LE(p + 20), nl = buf.readUInt16LE(p + 28), xl = buf.readUInt16LE(p + 30), cl = buf.readUInt16LE(p + 32), lo = buf.readUInt32LE(p + 42);
+      var name = buf.slice(p + 46, p + 46 + nl).toString('utf8'), ds = lo + 30 + buf.readUInt16LE(lo + 26) + buf.readUInt16LE(lo + 28);
+      var raw = buf.slice(ds, ds + csize), data = method === 8 ? zlib.inflateRawSync(raw) : raw;
+      (function (nm, d) { out.push({ getName: function () { return nm; }, getDataAsString: function () { return d.toString('utf8'); }, getBytes: function () { return Array.from(d); } }); })(name, data);
+      p += 46 + nl + xl + cl;
+    }
+    return out;
+  };
   U.formatDate = function (d, tz, pat) {
     var x = new Date(d.getTime()).toISOString(), off = hooks.tzOffsetMs;
     if (off === undefined && tz === 'Europe/London') { // real London time (BST in summer)
@@ -765,7 +814,7 @@ var CFG = {
 
 var SHEETS = {
   Comps: ['comp_id', 'name', 'date', 'venue', 'rooms', 'music_deadline', 'team_max_secs', 'spot_max_secs', 'leeway_secs', 'status',
-    'request_sent_at', 'ro_imported_at', 'ro_out_sent_at', 'staff_alert_sent_at', 'drive_folder_id', 'export_status', 'exported_at', 'export_sig', 'notes'],
+    'request_sent_at', 'ro_imported_at', 'ro_out_sent_at', 'staff_alert_sent_at', 'drive_folder_id', 'export_status', 'exported_at', 'export_sig', 'notes', 'entries_folder_id'],
   Schools: ['school_id', 'name', 'ro_name', 'contact_name', 'email', 'cc_email', 'active', 'notes'],
   // One personal link per school per competition. Only a random part is kept here; the link itself is worked out with a
   // secret held in the script properties, so a copy of this sheet cannot be used to open a school's page.
@@ -776,6 +825,8 @@ var SHEETS = {
     'uploaded_at', 'uploaded_by', 'versions', 'exported_path', 'exported_file_id', 'exported_at', 'drive_export_id', 'drive_export_src', 'drive_export_key', 'play_ok', 'play_secs', 'play_err', 'play_file', 'play_at', 'file_sig'],
   Uploads: ['upload_id', 'routine_id', 'comp_id', 'school_id', 'link_id', 'session', 'by', 'original_name', 'ext', 'bytes', 'page_secs', 'file_secs', 'note', 'started_at', 'status', 'file_id', 'finished_at'],
   RunningOrder: ['comp_id', 'room', 'ro_number', 'time', 'type', 'category', 'age', 'school', 'title', 'routine_id', 'match', 'imported_at'],
+  // The running order's other timed lines (warm up, breaks, dance-offs, awards, lunch), kept for the music team's list (Jeff, 12 Dec 2026).
+  RoEvents: ['comp_id', 'room', 'ro_number', 'time', 'title', 'imported_at', 'after', 'pos'],
   Mismatches: ['mm_id', 'comp_id', 'kind', 'key', 'routine_id', 'room', 'ro_number', 'school', 'title', 'detail', 'suggest_id', 'resolved', 'how', 'resolved_by', 'resolved_at', 'note', 'found_at'],
   Requests: ['req_id', 'comp_id', 'school_id', 'routine_id', 'kind', 'title', 'category', 'age_group', 'note', 'created_at', 'status', 'decided_by', 'decided_at', 'decision_note'],
   Emails: ['time', 'comp_id', 'school_id', 'kind', 'to', 'subject', 'detail', 'mode'],
@@ -783,6 +834,9 @@ var SHEETS = {
   Sessions: ['hash', 'email', 'created_at', 'expires_at', 'last_used_at'],   // 'remember this phone' sign-ins (the sign-in itself is never stored, only a fingerprint of it)
   // Paste rows here (or Claude fills it from the Excel entry forms), then run importRoutines() or press Import on the staff page.
   Import: ['comp_id', 'school', 'contact_name', 'email', 'kind', 'title', 'category', 'age_group', 'level', 'choice', 'result'],
+  // Numbered entry forms read from the competition's entries folder (Comps.entries_folder_id): one row per form, so a form is
+  // only shown again when it is saved again (Jeff, 7 Dec 2026: Import entries reads the folder itself, staff tick before adding).
+  Forms: ['file_id', 'comp_id', 'name', 'updated', 'status', 'school_id', 'teams', 'done_at', 'done_by'],
   Log: ['time', 'who', 'comp_id', 'school_id', 'routine_id', 'action', 'field', 'old', 'new']
 };
 
@@ -840,10 +894,13 @@ function route(req) {
       case 'staff.status': return uploadStatus(null, who, req);
       case 'staff.link': return staffLink(who, str(req.comp_id), str(req.school_id), req.reset === true);
       case 'staff.importRoutines': return importRoutines(who);
-      case 'staff.importRO': return importRunningOrder(who, str(req.comp_id), str(req.room), req.rows);
+      case 'staff.forms': return formsWaiting(str(req.comp_id));
+      case 'staff.addForm': return addFromForm(who, str(req.comp_id), str(req.file_id), str(req.school_id), req.new_name, req.titles);
+      case 'staff.skipForm': return skipForm(who, str(req.comp_id), str(req.file_id));
+      case 'staff.importRO': return importRunningOrder(who, str(req.comp_id), str(req.room), req.rows, req.events);
       case 'staff.resolve': return resolveMismatch(who, str(req.mm_id), str(req.how), req);
       case 'staff.unlink': return unlinkRoutine(who, str(req.routine_id));
-      case 'staff.preview': return previewEmails(str(req.comp_id), str(req.kind));
+      case 'staff.preview': return previewEmails(str(req.comp_id), str(req.kind), str(req.school_id || ''));
       case 'staff.send': return sendBatch(who, str(req.comp_id), str(req.kind), req.school_ids, req.note);
       case 'staff.hold': return holdChasers(who, str(req.comp_id), str(req.school_id), req.reason);
       case 'staff.export': return exportStart(who, str(req.comp_id), req.force_drive === true);
@@ -1596,13 +1653,197 @@ function importRoutines(who) {
     return { added: addR.length, schools_added: addS.length, rows: done, problems: problems };
   });
 }
+/* ===================== Entry forms in the entries folder (Jeff, 7 Dec 2026) =====================
+ * Import entries reads the competition's entries folder itself: any numbered form ("13. 6.12 Star-Struck.xlsx") that is new,
+ * or saved again since it was last looked at, is read and its teams shown to staff to tick before anything is added.
+ * Forms whose teams are all in already are marked up to date quietly. Nothing is added without a staff press. */
+var FORM_RE = /^\s*\d+\s*[.)\-]?\s.*\.xls[xm]$/i;
+
+/* An .xlsx is a zip of XML files. Returns { sheetName: { 'C6': value } } for the sheets asked for. Cached values only (no formulas run). */
+function xlsxSheets(blob, names) {
+  try { if (blob.setContentType) blob = blob.setContentType('application/zip'); } catch (e) {}
+  var parts = {};
+  Utilities.unzip(blob).forEach(function (b) { parts[String(b.getName()).replace(/^\/+/, '')] = b; });
+  var text = function (n) { var b = parts[n] || parts['/' + n]; return b ? b.getDataAsString('UTF-8') : ''; };
+  var wb = text('xl/workbook.xml'), rels = text('xl/_rels/workbook.xml.rels');
+  if (!wb) throw userError('This does not look like an Excel (.xlsx) file.');
+  var target = {};
+  (rels.match(/<Relationship\b[^>]*>/g) || []).forEach(function (r) { var id = xmlAttr(r, 'Id'), t = xmlAttr(r, 'Target'); if (id && t) target[id] = t.replace(/^\/?xl\//, '').replace(/^\//, ''); });
+  var shared = null, out = {};
+  (wb.match(/<sheet\b[^>]*>/g) || []).forEach(function (tag) {
+    var name = xmlText(xmlAttr(tag, 'name')), rid = xmlAttr(tag, 'r:id') || xmlAttr(tag, 'id');
+    var want = names.filter(function (n) { return lightName(n) === lightName(name); })[0];
+    if (!want || !target[rid]) return;
+    if (shared === null) shared = sharedStrings(text('xl/sharedStrings.xml'));
+    out[want] = sheetCells(text('xl/' + target[rid]), shared);
+  });
+  return out;
+}
+function xmlAttr(tag, name) { var m = new RegExp('\\s' + name.replace(':', '\\:') + '="([^"]*)"').exec(tag); return m ? m[1] : ''; }
+function xmlText(s) {
+  return String(s || '').replace(/&#x([0-9a-f]+);/gi, function (m, h) { return String.fromCharCode(parseInt(h, 16)); }).replace(/&#(\d+);/g, function (m, d) { return String.fromCharCode(Number(d)); })
+    .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, '&');
+}
+function runText(x) { var t = '', re = /<t\b[^>]*>([\s\S]*?)<\/t>/g, m; x = String(x || '').replace(/<rPh\b[\s\S]*?<\/rPh>/g, ''); while ((m = re.exec(x))) t += m[1]; return xmlText(t); }
+function sharedStrings(xml) { var out = [], re = /<si\b[^>]*>([\s\S]*?)<\/si>|<si\s*\/>/g, m; while ((m = re.exec(xml || ''))) out.push(runText(m[1] || '')); return out; }
+function sheetCells(xml, shared) {
+  var cells = {}, re = /<c\b([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g, m;
+  while ((m = re.exec(xml || ''))) {
+    var at = m[1], body = m[2] || '', ref = xmlAttr(at, 'r'), t = xmlAttr(at, 't'), v = /<v\b[^>]*>([\s\S]*?)<\/v>/.exec(body), val;
+    if (!ref) continue;
+    if (t === 's') val = v ? shared[Number(v[1])] : '';
+    else if (t === 'inlineStr') val = runText(body);
+    else if (t === 'e') val = '';
+    else val = v ? xmlText(v[1]) : '';
+    if (val !== '' && val !== undefined && val !== null) cells[ref.replace(/\$/g, '')] = String(val);
+  }
+  return cells;
+}
+function colOf(ref) { return String(ref).replace(/\d+$/, ''); }
+function rowOf(ref) { return Number(String(ref).replace(/^[A-Z]+/, '')); }
+
+/* Reads one B2P entry form: school, contact, email (Registration Details) and the teams (Team Names tab). */
+function readEntryForm(blob) {
+  var sh = xlsxSheets(blob, ['Registration Details', 'Team Names']), rd = sh['Registration Details'] || {}, tn = sh['Team Names'];
+  if (!tn) throw userError('No "Team Names" tab, so this is not a B2P entry form.');
+  var keys = Object.keys(rd);
+  // the answer is in column E of the row whose label (columns A to D) says it (the forms put them in E7, E10, E13)
+  var byLabel = function (re, fallback) {
+    var k = keys.filter(function (x) { return /^[A-D]\d+$/.test(x) && re.test(rd[x]); }).sort(function (a, b) { return rowOf(a) - rowOf(b); })[0];
+    var v = k ? str(rd['E' + rowOf(k)]) : str(rd[fallback]);
+    return v === '0' || /^#/.test(v) ? '' : v;
+  };
+  var form = { school: byLabel(/name of dance school/i, 'E7'), contact: byLabel(/^\s*full name/i, 'E10'), email: byLabel(/^\s*email/i, 'E13'), teams: [], warnings: [] };
+  var tk = Object.keys(tn), head = tk.filter(function (k) { return /enter name of team/i.test(tn[k]); })[0];
+  if (!head) throw userError('The Team Names tab has no "Enter Name of Team" heading, so the teams could not be found.');
+  var hr = rowOf(head), col = function (re, dflt) { var k = tk.filter(function (x) { return rowOf(x) === hr && re.test(tn[x]); })[0]; return k ? colOf(k) : dflt; };
+  var cT = colOf(head), cC = col(/category/i, 'E'), cA = col(/age group/i, 'F'), cN = col(/no in team/i, 'H');
+  for (var r = hr + 1; r <= hr + 80; r++) {
+    var title = str(tn[cT + r]);
+    if (/^total$/i.test(str(tn['F' + r])) || /^total$/i.test(title)) break;
+    if (!title || title === '0') continue;
+    var t = { title: clip(title), category: clip(tn[cC + r]), age_group: clip(tn[cA + r]), dancers: Number(tn[cN + r]) || 0 };
+    if (!t.category) form.warnings.push(t.title + ' has no style on the form.');
+    if (!t.age_group) form.warnings.push(t.title + ' has no age group on the form.');
+    // the form's own 'No in Team' is a saved formula result, often 0 on a re-keyed form even with dancers ticked (8 Dec 2026), so no warning for it
+    form.teams.push(t);
+  }
+  if (!form.email) form.warnings.push('No email address on the form, so this school cannot be sent its music link until one is added on the Schools tab.');
+  return form;
+}
+
+/* Compares a form's teams with what the music tool already has for that school. */
+function compareForm(form, school, compId) {
+  var mine = school ? Db.read('Routines').filter(function (r) { return r.comp_id === compId && r.school_id === school.school_id && r.kind === 'team' && r.status !== 'withdrawn'; }) : [];
+  var teams = form.teams.map(function (t) {
+    var same = mine.filter(function (r) { return normName(r.title) === normName(t.title) && lightName(r.age_group) === lightName(t.age_group) && lightName(r.category) === lightName(t.category); })[0];
+    if (same) return Object.assign({ state: 'in' }, t);
+    var near = mine.filter(function (r) { return normName(r.title) === normName(t.title); })[0];
+    if (near) return Object.assign({ state: 'clash', note: 'In the music tool as ' + [near.category, near.age_group].filter(String).join(', ') + '. If the form is right, change it on the staff page (Edit).' }, t);
+    return Object.assign({ state: 'new' }, t);
+  });
+  var gone = mine.filter(function (r) { return r.source === 'entry form' && !form.teams.some(function (t) { return normName(t.title) === normName(r.title); }); }).map(function (r) { return r.title; });
+  return { teams: teams, gone: gone };
+}
+
+function formFolder(comp) {
+  var id = str(comp.entries_folder_id);
+  if (!id) throw userError('No entries folder is set for ' + comp.name + '. Put the folder\'s Drive id in the entries_folder_id column on the Comps tab.');
+  try { return DriveApp.getFolderById(id); } catch (e) { throw userError('The entries folder for ' + comp.name + ' could not be opened. Check the entries_folder_id on the Comps tab.'); }
+}
+function formUpdated(f) { try { return f.getLastUpdated().toISOString(); } catch (e) { return ''; } }
+
+/* Staff press Import entries: the numbered forms that need a look. Forms with nothing new are marked up to date quietly. */
+function formsWaiting(compId) {
+  var comp = compById(compId);
+  if (!comp) throw userError('No such competition');
+  if (!str(comp.entries_folder_id)) return { forms: [], no_folder: true };
+  var seen = {}, it = formFolder(comp).getFiles(), list = [], out = [], quiet = [], schools = Db.read('Schools');
+  Db.read('Forms').forEach(function (r) { if (r.comp_id === compId) seen[r.file_id] = r; });
+  while (it.hasNext()) {
+    var f = it.next(), name = str(f.getName());
+    if (!FORM_RE.test(name)) continue;
+    var up = formUpdated(f), was = seen[f.getId()];
+    if (was && str(was.updated) === up) continue;
+    list.push({ f: f, name: name, updated: up });
+  }
+  list.sort(function (a, b) { return (parseInt(a.name, 10) || 0) - (parseInt(b.name, 10) || 0); });
+  var started = Date.now();
+  list.forEach(function (x) {
+    if (Date.now() - started > 200000) { out.push({ file_id: x.f.getId(), name: x.name, updated: x.updated, later: true }); return; }   // keep well inside the 6 minute limit
+    var item = { file_id: x.f.getId(), name: x.name, updated: x.updated };
+    try {
+      var form = readEntryForm(x.f.getBlob()), school = findSchool(schools, form.school, true) || findSchool(schools, x.name.replace(/^\s*\d+\s*[.)\-]?\s*(\d+\.\d+\s+)?/, '').replace(/\.xls[xm]$/i, ''), true);
+      var c = compareForm(form, school, compId);
+      item.form_school = form.school; item.contact = form.contact; item.email = form.email; item.warnings = form.warnings;
+      item.school_id = school ? school.school_id : ''; item.school_name = school ? school.name : '';
+      item.teams = c.teams; item.gone = c.gone;
+      // a blank contact or email on the Schools tab is filled from a re-saved form (Jeff, 9 Dec 2026: email added to the form after import)
+      if (school && ((!str(school.email) && form.email) || (!str(school.contact_name) && form.contact))) item.fill = { school: school, email: str(school.email) ? '' : normEmail(form.email), contact: str(school.contact_name) ? '' : clip(form.contact) };
+      if (school && c.teams.length && c.teams.every(function (t) { return t.state === 'in'; }) && !c.gone.length) { quiet.push({ x: x, school: school, n: c.teams.length, fill: item.fill }); return; }
+    } catch (e) { item.error = e.userMessage || ('Could not read this form: ' + e.message); }
+    out.push(item);
+  });
+  var fills = quiet.map(function (q) { return q.fill; }).concat(out.map(function (o) { var f = o.fill; delete o.fill; return f; })).filter(Boolean);
+  if (quiet.length || fills.length) withLock(function () {
+    quiet.forEach(function (q) { saveForm(compId, q.x.f.getId(), q.x.name, q.x.updated, 'up to date', q.school.school_id, q.n, 'import'); });
+    fills.forEach(function (f) {
+      var p = {}; if (f.email) p.email = f.email; if (f.contact) p.contact_name = f.contact;
+      Db.update('Schools', function (s) { return s.school_id === f.school.school_id; }, p);
+      log('import', compId, f.school.school_id, '', 'school details from entry form', Object.keys(p).join(', '), '', [f.contact, f.email].filter(String).join(', '));
+    });
+  });
+  return { forms: out, up_to_date: quiet.length, filled: fills.map(function (f) { return f.school.name; }), schools: schools.filter(function (s) { return isTrue(s.active, true); }).map(function (s) { return { school_id: s.school_id, name: s.name }; }).sort(function (a, b) { return a.name.localeCompare(b.name); }) };
+}
+function saveForm(compId, fileId, name, updated, status, schoolId, teams, who) {
+  var row = { file_id: fileId, comp_id: compId, name: name, updated: updated, status: status, school_id: schoolId || '', teams: teams, done_at: nowIso(), done_by: who };
+  if (Db.read('Forms').some(function (r) { return r.file_id === fileId && r.comp_id === compId; })) Db.update('Forms', function (r) { return r.file_id === fileId && r.comp_id === compId; }, row);
+  else Db.append('Forms', [row]);
+}
+
+/* Staff ticked teams on one form: they go on the Import tab and are imported straight away. The form is read again here,
+ * so only what the form really says goes in (the page only sends which titles were ticked). */
+function addFromForm(who, compId, fileId, schoolId, newName, titles) {
+  var comp = compById(compId);
+  if (!comp) throw userError('No such competition');
+  var f; try { f = DriveApp.getFileById(fileId); } catch (e) { throw userError('That form could not be opened. Press Import entries again.'); }
+  var form = readEntryForm(f.getBlob()), want = (Array.isArray(titles) ? titles : []).map(normName);
+  var school = schoolId ? schoolById(schoolId) : null;
+  if (schoolId && !school) throw userError('That school is not on the Schools tab.');
+  var name = school ? school.name : clip(newName || form.school);
+  if (!name) throw userError('Please give the new school a name.');
+  if (!school && findSchool(Db.read('Schools'), name)) throw userError(name + ' is already on the Schools tab. Choose it from the list instead.');
+  var c = compareForm(form, school, compId), pick = c.teams.filter(function (t) { return t.state === 'new' && want.indexOf(normName(t.title)) >= 0; });
+  if (!pick.length && want.length) throw userError('None of the ticked teams are new any more. Press Import entries again.');
+  var rows = pick.map(function (t) { return { comp_id: compId, school: name, contact_name: school ? '' : form.contact, email: school ? '' : form.email, kind: 'team', title: t.title, category: t.category, age_group: t.age_group, level: '', choice: '', result: '' }; });
+  var res = withLock(function () {
+    if (rows.length) Db.append('Import', rows);
+    var r = rows.length ? importRoutines(who) : { added: 0, schools_added: 0, problems: 0 };
+    var sid = school ? school.school_id : ((findSchool(Db.read('Schools'), name) || {}).school_id || '');
+    if (!school && sid) Db.update('Schools', function (s) { return s.school_id === sid && !str(s.notes); }, { notes: 'From entry form ' + str(f.getName()) });
+    if (!r.problems) saveForm(compId, fileId, str(f.getName()), formUpdated(f), 'added', sid, pick.length, who);
+    log(who, compId, sid, '', 'entry form read', 'file', '', str(f.getName()) + ': ' + pick.length + ' team' + (pick.length === 1 ? '' : 's') + ' ticked');
+    return r;
+  });
+  var probs = res.problems ? Db.read('Import').slice(-rows.length).filter(function (r) { return /^problem/.test(str(r.result)); }).map(function (r) { return r.title + ': ' + str(r.result).replace(/^problem:\s*/, ''); }) : [];
+  return { added: res.added, schools_added: res.schools_added, problems: probs };
+}
+function skipForm(who, compId, fileId) {
+  var f; try { f = DriveApp.getFileById(fileId); } catch (e) { throw userError('That form could not be opened.'); }
+  withLock(function () { saveForm(compId, fileId, str(f.getName()), formUpdated(f), 'skipped', '', 0, who); log(who, compId, '', '', 'entry form skipped', 'file', '', str(f.getName())); });
+  return {};
+}
+
 function normName(s) { return str(s).toLowerCase().replace(/&/g, ' and ').replace(/[^a-z0-9]+/g, ' ').replace(/\b([a-z]) (?=[a-z]\b)/g, '$1').replace(/\b(the|of|school|dance|dancing|academy|studio|studios|stage|arts|performing|company|co|ltd|limited)\b/g, ' ').replace(/\s+/g, ' ').trim() || str(s).toLowerCase(); }
 /* Names as typed, give or take capitals, punctuation and "&" / "and". */
 /* Age groups as words: "2 - Junior (11 & Under)" and Tim's "3-Junior (11 & Under)" are the same group. */
 /* Tim's types: Spotlight, Spotlight Solo/Duet/Trio, and in a studio sheet just Solo, Duet or Trio. */
 var SPOT_RE = /spot|\bsolo|\bduet|\btrio|\bquartet/i;
-/* Sparks or Flames (Novice / Experienced), from Tim's type column or the routine's level; '' if not said. */
-function levelOf(t) { t = str(t); return /spark|novice/i.test(t) ? 'sparks' : /flame|experienced/i.test(t) ? 'flames' : ''; }
+/* The level from Tim's type column or the routine's level; '' if not said. Sparks (younger teams) and Flames (older teams) are
+ * by age and have nothing to do with Novice / Experienced (Jeff, 7 Dec 2026), so the two pairs are kept apart. */
+function levelOf(t) { t = str(t); return /spark/i.test(t) ? 'sparks' : /flame/i.test(t) ? 'flames' : /novice/i.test(t) ? 'novice' : /experienced/i.test(t) ? 'experienced' : ''; }
+/* Two levels can only disagree when they are the same kind (Sparks/Flames, or Novice/Experienced). */
+function levelsClash(a, b) { var fam = function (x) { return /sparks|flames/.test(x) ? 'sf' : x ? 'ne' : ''; }; return !!(a && b && fam(a) === fam(b) && a !== b); }
 function roKind(t) { return SPOT_RE.test(str(t)) ? 'spotlight' : 'team'; }
 function ageKey(s) { return lightName(str(s).replace(/^\s*\d+\s*-\s*/, '')); }
 function lightName(s) { return str(s).toLowerCase().replace(/\b([a-z])\.(?=[a-z]\b)/g, '$1').replace(/&/g, ' and ').replace(/[^a-z0-9]+/g, ' ').replace(/^the /, '').replace(/\s+/g, ' ').trim(); }
@@ -1623,13 +1864,16 @@ function sameNameCount(schools, name) { return schools.filter(function (s) { ret
 
 /* rows: what the staff page read from Tim's "Plain Text Running Order" file for one room:
  * [{ro_number, time, type, category, age, school, title}]. Rows with no type (warm up, awards, lunch) are left out. */
-function importRunningOrder(who, compId, room, rows) {
+function importRunningOrder(who, compId, room, rows, events) {
   var comp = compById(compId);
   if (!comp) throw userError('No such competition');
   room = clip(room) || roomsOf(comp)[0];
   if (roomsOf(comp).indexOf(room) < 0) throw userError('Choose one of this competition\'s rooms: ' + roomsOf(comp).join(', '));
   if (!Array.isArray(rows) || !rows.length) throw userError('No routines found in that file');
-  var t = nowIso(), skipped = [], seen = {}, dup = [];
+  var t = nowIso(), skipped = [], seen = {}, dup = [], ev = [];
+  // Timed lines that are not routines (no type): warm up, breaks, awards, lunch. An older staff page sends none, and the old list is kept.
+  var evIn = Array.isArray(events) ? events : null;
+  (evIn || []).forEach(function (x) { var title = clip(x && x.title); if (title) ev.push({ comp_id: compId, room: room, ro_number: normRo(x.ro_number), time: clip(x.time, 20), title: title, imported_at: t, after: normRo(clip(x.after, 10)), pos: Number(x.pos) || 0 }); });
   var clean = rows.map(function (x) {
     return { comp_id: compId, room: room, ro_number: normRo(x.ro_number), time: clip(x.time, 10), type: clip(x.type, 30), category: clip(x.category), age: clip(x.age),
       school: clip(x.school), title: clip(x.title), imported_at: t };
@@ -1646,6 +1890,7 @@ function importRunningOrder(who, compId, room, rows) {
   var changed = sig(before) !== sig(clean);
   withLock(function () {
     Db.replace('RunningOrder', function (x) { return x.comp_id === compId && x.room === room; }, clean);
+    if (evIn) Db.replace('RoEvents', function (x) { return x.comp_id === compId && x.room === room; }, ev);
     Db.update('Comps', function (c) { return c.comp_id === compId; }, { ro_imported_at: t });
   });
   log(who, compId, '', '', 'running order imported', 'room', '', room + ': ' + clean.length + ' routines' + (changed ? '' : ' (no changes)'));
@@ -1718,7 +1963,7 @@ function crossCheck(who, compId, roChanged) {
         if (moved.length === 1 && ro.filter(function (y) { return head3(keyOf(y)) === head3(key); }).length === 1) hit = moved[0];
       }
       if (!hit) {
-        var same = mine.filter(function (r) { return normName(r.title) === normName(x.title) && !handOn(r) && (!lv || !levelOf(r.level) || levelOf(r.level) === lv); });
+        var same = mine.filter(function (r) { return normName(r.title) === normName(x.title) && !handOn(r) && !levelsClash(levelOf(r.level), lv); });
         if (same.length > 1) {
           var fit = same.filter(function (r) { return (!r.age_group || ageKey(r.age_group) === ageKey(x.age)) && (!r.category || lightName(r.category) === lightName(x.category)); });
           if (fit.length === 1) hit = fit[0];
@@ -1729,7 +1974,7 @@ function crossCheck(who, compId, roChanged) {
       var best = null, bestScore = 0;
       // a withdrawn routine with this exact name is offered first: Tim may have put it back (review 4 Dec 2026)
       var back = s ? gone.filter(function (r) { return r.school_id === s.school_id && r.kind === kind && normName(r.title) === normName(x.title); })[0] : null;
-      if (back) { best = back; bestScore = 1; why += 'This routine was withdrawn. If Tim has put it back, press Same routine to bring it back with its music. '; }
+      if (back) { best = back; bestScore = 1; why += 'This routine was withdrawn. If it is back in the Running Order, press Same routine to bring it back with its music. '; }
       else (s ? mine : live.filter(function (r) { return r.kind === kind && !used[r.routine_id]; })).forEach(function (r) {
         var sc = similar(r.title, x.title) * (s ? 1 : 0.9 * similar(nameOfSchool(schools, r.school_id), x.school));
         if (sc > bestScore) { bestScore = sc; best = r; }
@@ -1950,7 +2195,7 @@ function batchFor(compId, kind) {
 /* Chasers only go to schools that were sent the request (a live request when emails are live). */
 function chaseable(x) { return sendMode() === 'live' ? /^live/.test(x.requested) : !!x.requested; }
 
-function previewEmails(compId, kind) {
+function previewEmails(compId, kind, schoolId) {
   var comp = compById(compId), b = batchFor(compId, kind), warn = [];
   if (kind === 'chaser') b = b.filter(chaseable);
   if (kind === 'ro_out') {
@@ -1966,9 +2211,12 @@ function previewEmails(compId, kind) {
     if (!to.length) warn.push(x.school.name + ' has no email address, so it will not get this.');
     to.filter(function (a) { return !/^[^@\s,;]+@[^@\s,;]+\.[^@\s,;]+$/.test(a); }).forEach(function (a) { warn.push(x.school.name + ': "' + a + '" does not look like an email address.'); });
   });
-  var sample = b[0] ? Mails[kind === 'ro_out' ? 'roOut' : kind](comp, b[0].school, b[0], b[0].link || { link_id: 'PREVIEW0000', nonce: 'x' }, left) : null;
+  // The sample is the school staff ticked (Jeff, 9 Dec 2026: it always showed the first school), and its button never carries a
+  // school's real link, so clicking it in the preview cannot mark that school's page as opened.
+  var sx = (schoolId && b.filter(function (x) { return x.school.school_id === schoolId; })[0]) || b[0];
+  var sample = sx ? Mails[kind === 'ro_out' ? 'roOut' : kind](comp, sx.school, sx, { link_id: 'PREVIEW0000', nonce: 'x' }, left) : null;
   return { mode: sendMode(), note_ok: true, to: b.map(function (x) { return { school_id: x.school.school_id, name: x.school.name, email: addrs(x.school).join(', '), routines: x.routines.length, missing: x.missing.length, held: x.held, requested: /^live/.test(x.requested) ? isoTime(x.requested.replace(/^live\s*/, '')) : '', test_sent: /^test/.test(x.requested) ? isoTime(x.requested.replace(/^test\s*/, '')) : '' }; }),
-    warnings: warn, sample: sample ? { subject: sample.subject, html: sample.html } : null };
+    warnings: warn, sample: sample ? { subject: sample.subject, html: sample.html, school_id: sx.school.school_id } : null };
 }
 
 /* Staff press Send. Nothing goes without that press (and SEND_MODE live). */
@@ -2059,11 +2307,20 @@ function uploadDigest(comp, today) {
     return '<p style="margin:16px 0 4px"><b>' + esc(school.name) + '</b>: now <b>' + have + ' of ' + rs.length + '</b> in' + (have >= rs.length && rs.length ? ' &#10003;' : '') + '</p><ul style="margin:0;padding-left:20px">' + items + '</ul>';
   }).join('');
   var n = Object.keys(bySchool).length, tracks = order.reduce(function (t, sid) { var u = {}; bySchool[sid].forEach(function (x) { u[x.routine_id] = 1; }); return t + Object.keys(u).length; }, 0);
-  var admin = staffPageUrl(comp.comp_id, 'tracker');
+  var admin = staffPageUrl(comp.comp_id, 'tracker'), drive = '';
+  try { drive = 'https://drive.google.com/drive/folders/' + Store.folder(comp, 'Uploads'); } catch (e) {}   // the tracks live here until the running order sends them to Dropbox (Jeff, 6 Dec 2026)
+  var btn = function (url, label, light) { return '<a href="' + esc(url) + '" style="background:' + (light ? '#fff;color:#130E88;border:2px solid #130E88' : '#130E88;color:#fff;border:2px solid #130E88') + ';font-weight:bold;text-decoration:none;padding:10px 20px;border-radius:10px;display:inline-block;margin:0 8px 8px 0">' + label + '</a>'; };
+  // Where the music is and when it moves on: a reminder for whoever reads this (Jeff, 6 Dec 2026)
+  var hasRo = Db.read('RunningOrder').some(function (x) { return x.comp_id === comp.comp_id; });
+  var mmOpen = Db.read('Mismatches').filter(function (m) { return m.comp_id === comp.comp_id && !isTrue(m.resolved, false); }).length;
+  var where = !hasRo ? 'The tracks are safe in the Uploads folder on Drive. Once the Running Order is imported on the staff page (Running order tab), they are numbered and sent to Dropbox automatically at 2am each night. Nothing to do until then.'
+    : mmOpen ? 'The running order is in, but ' + mmOpen + ' line' + (mmOpen > 1 ? 's' : '') + ' still need ticking off on the Running order tab. Once they are, the tracks are numbered and sent to Dropbox automatically at 2am.'
+    : 'The running order is in. New and changed tracks are numbered and sent to Dropbox automatically at 2am each night (a copy always stays on Drive).';
+  var whereBox = '<div style="background:#f4f4f9;border-radius:10px;padding:12px 14px;margin:18px 0 0;font-size:14px;color:#3a3d4a"><b>Where the music is:</b> ' + esc(where) + '</div>';
   var body = '<p style="font-size:18px"><b>' + esc(comp.name) + ': ' + tracks + ' track' + (tracks > 1 ? 's' : '') + ' from ' + n + ' school' + (n > 1 ? 's' : '') + ' in the last 24 hours</b></p>' + html +
-    (admin ? '<p style="margin:18px 0"><a href="' + esc(admin) + '" style="background:#130E88;color:#fff;font-weight:bold;text-decoration:none;padding:12px 22px;border-radius:10px;display:inline-block">Open the tracker</a></p>' : '');
+    '<p style="margin:18px 0 10px">' + (admin ? btn(admin, 'Open the tracker') : '') + (drive ? btn(drive, 'Open the tracks on Drive', true) : '') + '</p>' + whereBox;
   sendMail('staff uploads' + (decide ? ' decide' : ''), comp, null, { to: staffTo(), subject: '[B2P music] ' + comp.name + ': ' + tracks + ' new track' + (tracks > 1 ? 's' : '') + ' from ' + n + ' school' + (n > 1 ? 's' : '') + (decide ? ', ' + decide + ' to decide' : ''),
-    html: '<div style="font:15px/1.5 Arial,sans-serif;color:#1a1a24;max-width:600px">' + body + '</div>', text: body.replace(/<li>/g, '\n - ').replace(/<\/(p|ul)>/g, '\n\n').replace(/<a [^>]*href="([^"]+)"[^>]*>([^<]*)<\/a>/g, '$2: $1').replace(/<[^>]+>/g, '').replace(/&#10003;/g, '(all in)').replace(/&amp;/g, '&').replace(/\n{3,}/g, '\n\n').trim() });
+    html: '<div style="font:15px/1.5 Arial,sans-serif;color:#1a1a24;max-width:600px">' + body + '</div>', text: body.replace(/<li>/g, '\n - ').replace(/<\/(p|ul)>/g, '\n\n').replace(/<a [^>]*href="([^"]+)"[^>]*>([^<]*)<\/a>/g, '$2: $1').replace(/<[^>]+>/g, '').replace(/&#10003;/g, '(all in)').replace(/&#39;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, '&').replace(/\n{3,}/g, '\n\n').trim() });
   c.put(key, '1', 82800);
 }
 function dailyMusic() {
@@ -2322,7 +2579,7 @@ function esc(s) { return str(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').rep
 function exportStart(who, compId, forceDrive) {
   var comp = compById(compId);
   if (!comp) throw userError('No such competition');
-  if (!comp.ro_imported_at) throw userError('Import Tim\'s running order first.');
+  if (!comp.ro_imported_at) throw userError('Import the Running Order first.');
   var open = openMismatches(compId);
   if (roomsWaiting(comp).length) throw userError('Import the running order for ' + roomsWaiting(comp).join(' and ') + ' first. Nothing has been exported.');
   if (open.length) throw userError('Tick all ' + open.length + ' running order mismatches first. Nothing has been exported.');
@@ -2439,13 +2696,29 @@ function exportRun(compId, budget) {
         try { sendMail('staff problem', comp, null, Mails.staffText(comp, 'Dropbox is full: music export for ' + comp.name, dbxFull + ' Every track is safe in the Export for music folder on Drive (shared with the music team). To fix: free up space in Dropbox, then press Export again; only the missing tracks are sent.')); } catch (e) {}
       }
     }
+    // the lists for each room (Excel, PDF, playlist) need time too: if this run is nearly out, leave them to the next run, which has nothing else to do
+    if (!left && worked && budget >= 120 && (Date.now() - t0) / 1000 + 45 * roomsOf(comp).length > budget) left = Math.max(1, plan.go.length - done);
     var status;
     if (left) status = 'running: ' + done + ' of ' + plan.go.length + ' done';
     else {
       roomsOf(comp).forEach(function (rm) {
         var pl = playlist(comp, rm, plan.go.filter(function (r) { return room(r) === rm; }), schools);
-        try { Store.exportText(comp, pl.room, pl.name, pl.csv); } catch (e) { warn.push('playlist ' + rm + ' (Drive): ' + e.message); }
-        if (useDbx && !dbxFull) { try { Dbx.putText(pl.path + '.m3u', pl.m3u); Dbx.putText(pl.path + '.csv', pl.csv); } catch (e) { warn.push('playlist ' + rm + ' (Dropbox): ' + e.message); } }
+        // The music list: the whole day in running order (times, breaks, awards, lunch), as Excel and PDF (Jeff, 12 Dec 2026). It replaces the old CSV.
+        var ml = musicList(comp, rm, schools), xl = null, pdf = null;
+        try { xl = musicListXlsx(comp, rm, ml, pl.name + '.xlsx'); } catch (e) { warn.push('music list ' + rm + ' (Excel): ' + e.message); }
+        try { pdf = musicListPdf(comp, rm, ml, pl.name + '.pdf'); } catch (e) { warn.push('music list ' + rm + ' (PDF): ' + e.message); }
+        // a format that could not be made must not leave last time's out-of-date copy to be printed
+        var gone = [xl ? '' : pl.name + '.xlsx', pdf ? '' : pl.name + '.pdf'].filter(Boolean);
+        try { [xl, pdf].forEach(function (b) { if (b) Store.exportBlob(comp, pl.room, b); }); gone.concat([pl.name + '.csv']).forEach(function (n) { Store.dropOld(comp, pl.room, n); }); } catch (e) { warn.push('music list ' + rm + ' (Drive): ' + e.message); }
+        if (useDbx && !dbxFull) {
+          try {
+            Dbx.putText(pl.path + '.m3u', pl.m3u); [xl, pdf].forEach(function (b) { if (b) Dbx.putBytes(exportFolder(comp, rm) + '/' + b.getName(), b.getBytes()); });
+            gone.forEach(function (n) { Dbx.remove(exportFolder(comp, rm) + '/' + n); });
+            // the old CSV list goes once, and only after the new lists are safely there
+            var ck = 'CSVGONE_' + compId + '_' + rm;
+            if (!props().getProperty(ck)) { Dbx.remove(pl.path + '.csv'); props().setProperty(ck, '1'); }
+          } catch (e) { warn.push('playlist ' + rm + ' (Dropbox): ' + e.message); }
+        }
       });
       try {
         var rep = overReport(compId), mt = overCsv(rep, 'music'), jd = overCsv(rep, 'judges');
@@ -2511,6 +2784,87 @@ function playlist(comp, room, rs, schools) {
   return { room: room, name: name, path: exportFolder(comp, room) + '/' + name, m3u: m3u, csv: csv };
 }
 
+/* The music team's list for one room: every routine in the running order (with or without music) and the other timed lines
+ * (warm up, breaks, dance-offs, awards, lunch), in running order, with times. Jeff, 12 Dec 2026. */
+function musicList(comp, room, schools) {
+  var id = comp.comp_id, rooms = roomsOf(comp), inRoom = function (x) { return (x.room || rooms[0]) === room; };
+  var times = {}; Db.read('RunningOrder').forEach(function (x) { if (x.comp_id === id && inRoom(x)) times[normRo(x.ro_number)] = str(x.time); });
+  var held = {}; exportPlan(id).held.forEach(function (r) { held[r.routine_id] = true; });
+  var out = routinesFor(id).filter(function (r) { return isNeeded(r) && r.ro_number && inRoom(r); }).map(function (r) {
+    var s = schools.filter(function (x) { return x.school_id === r.school_id; })[0], st = musicState(r), note = '', over = false;
+    if (!r.file_id) note = 'NO MUSIC YET';
+    else if (held[r.routine_id]) note = 'NO MUSIC YET';
+    else if (r.length_check === 'over') { over = true; note = r.judging === 'fade' ? 'FADE OUT AT ' + fmtSecs(limitFor(comp, r)) : 'PLAY IN FULL'; }
+    return { line: false, n: str(r.ro_number), time: times[normRo(r.ro_number)] || '', school: s ? s.name : '', title: r.title, type: r.kind === 'team' ? 'Team' : 'Spotlight',
+      length: r.file_id && st !== 'missing' ? fmtSecs(r.duration_secs) : '', note: note, warn: !r.file_id || !!held[r.routine_id], over: over };
+  });
+  Db.read('RoEvents').forEach(function (e) { if (e.comp_id === id && inRoom(e)) out.push({ line: true, n: str(e.ro_number), time: str(e.time), title: str(e.title), after: str(e.after), pos: Number(e.pos) || 0 }); });
+  var mins = function (t) { var m = /^(\d{1,2})[:.](\d{2})/.exec(t || ''); return m ? Number(m[1]) * 60 + Number(m[2]) : 1e6; };
+  // a line with no number of its own (a break between numbered routines) goes straight after the line above it in the sheet
+  var key = function (x) { return x.n ? roOrder(x.n, 1e12) : x.line && (x.after || x.pos) ? roOrder(x.after, -1) + 0.0001 * (1 + x.pos / 1e4) : 1e12; };
+  return out.sort(function (a, b) { var x = key(a), y = key(b); return x !== y ? x - y : mins(a.time) - mins(b.time); });
+}
+function musicListTitle(comp, room) { return comp.name + ' ' + niceDate(isoDate(comp.date)) + ', ' + room + ': music list'; }
+function cleanText(v) { return str(v).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\ufffe\uffff]/g, '').replace(/[\ud800-\udbff](?![\udc00-\udfff])/g, '').replace(/(^|[^\ud800-\udbff])[\udc00-\udfff]/g, '$1'); }
+function xmlEsc(v) { return cleanText(v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
+/* A small real Excel file (no Google conversion needed): header row, grey bold bands for breaks and awards, red notes. */
+function musicListXlsx(comp, room, rows, name) {
+  var cols = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'], r = 0, data = [];
+  var cell = function (c, v, st) { return '<c r="' + c + '" s="' + st + '" t="inlineStr"><is><t xml:space="preserve">' + xmlEsc(v) + '</t></is></c>'; };
+  var row = function (vals, st, opts) { r++; data.push('<row r="' + r + '"' + (opts || '') + '>' + vals.map(function (v, i) { return cell(cols[i] + r, v, typeof st === 'number' ? st : st[i]); }).join('') + '</row>'); };
+  row([musicListTitle(comp, room)], 4, ' ht="22" customHeight="1"');
+  row(['Updated ' + ukStamp() + '. Every routine and timed line, in running order.'], 5);
+  row(['Played', 'Time', 'Number', 'School', 'Routine', 'Type', 'Length', 'Note'], 1);
+  rows.forEach(function (x) {
+    if (x.line) row(['', x.time, x.n, x.title, '', '', '', ''], 2);
+    else row(['', x.time, x.n, x.school, x.title, x.type, x.length, x.note], [6, 0, 0, 0, 0, 0, 0, x.note ? 3 : 0]);
+  });
+  var merges = []; for (var i = 4; i <= r; i++) if (/s="2"/.test(data[i - 1]) && /^<row r="\d+"><c r="A\d+" s="2"/.test(data[i - 1])) merges.push('D' + i + ':H' + i);
+  var sheet = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">' +
+    '<sheetPr><pageSetUpPr fitToPage="1"/></sheetPr><sheetViews><sheetView workbookViewId="0"><pane ySplit="3" topLeftCell="A4" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>' +
+    '<cols><col min="1" max="1" width="7.5" customWidth="1"/><col min="2" max="2" width="8" customWidth="1"/><col min="3" max="3" width="8" customWidth="1"/><col min="4" max="4" width="30" customWidth="1"/><col min="5" max="5" width="32" customWidth="1"/><col min="6" max="6" width="10" customWidth="1"/><col min="7" max="7" width="8" customWidth="1"/><col min="8" max="8" width="24" customWidth="1"/></cols>' +
+    '<sheetData>' + data.join('') + '</sheetData>' + (merges.length ? '<mergeCells count="' + merges.length + '">' + merges.map(function (m) { return '<mergeCell ref="' + m + '"/>'; }).join('') + '</mergeCells>' : '') +
+    '<pageMargins left="0.4" right="0.4" top="0.5" bottom="0.5" header="0.3" footer="0.3"/><pageSetup paperSize="9" orientation="landscape" fitToWidth="1" fitToHeight="0"/>' +
+    '<headerFooter><oddFooter>&amp;LUpdated ' + xmlEsc(ukStamp()) + '&amp;RPage &amp;P of &amp;N</oddFooter></headerFooter></worksheet>';
+  var styles = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">' +
+    '<fonts count="5"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><color rgb="FFB3261E"/><name val="Calibri"/></font><font><b/><sz val="14"/><name val="Calibri"/></font><font><i/><sz val="10"/><color rgb="FF5D6070"/><name val="Calibri"/></font></fonts>' +
+    '<fills count="4"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFE6E6E6"/><bgColor indexed="64"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFD9E1F2"/><bgColor indexed="64"/></patternFill></fill></fills>' +
+    '<borders count="3"><border><left/><right/><top/><bottom/><diagonal/></border><border><left style="thin"><color rgb="FFBFBFBF"/></left><right style="thin"><color rgb="FFBFBFBF"/></right><top style="thin"><color rgb="FFBFBFBF"/></top><bottom style="thin"><color rgb="FFBFBFBF"/></bottom><diagonal/></border><border><left style="thin"><color rgb="FF000000"/></left><right style="thin"><color rgb="FF000000"/></right><top style="thin"><color rgb="FF000000"/></top><bottom style="thin"><color rgb="FF000000"/></bottom><diagonal/></border></borders>' +
+    '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="7">' +
+    '<xf numFmtId="0" fontId="0" fillId="0" borderId="1" applyBorder="1" applyAlignment="1"><alignment vertical="top" wrapText="1"/></xf><xf numFmtId="0" fontId="1" fillId="3" borderId="1" applyFont="1" applyFill="1" applyBorder="1"/>' +
+    '<xf numFmtId="0" fontId="1" fillId="2" borderId="1" applyFont="1" applyFill="1" applyBorder="1"/><xf numFmtId="0" fontId="2" fillId="0" borderId="1" applyFont="1" applyBorder="1" applyAlignment="1"><alignment vertical="top" wrapText="1"/></xf>' +
+    '<xf numFmtId="0" fontId="3" fillId="0" borderId="0" applyFont="1"/><xf numFmtId="0" fontId="4" fillId="0" borderId="0" applyFont="1"/><xf numFmtId="0" fontId="1" fillId="0" borderId="2" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf></cellXfs>' +
+    '<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>';
+  var sheetName = cleanText(room).replace(/[\\\/?*\[\]:]/g, ' ').slice(0, 31).replace(/^'+|'+$/g, '').trim() || 'Music list';
+  var files = {
+    '[Content_Types].xml': '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>',
+    '_rels/.rels': '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>',
+    'xl/workbook.xml': '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="' + xmlEsc(sheetName) + '" sheetId="1" r:id="rId1"/></sheets><definedNames><definedName name="_xlnm.Print_Titles" localSheetId="0">\'' + xmlEsc(sheetName.replace(/'/g, "''")) + '\'!$3:$3</definedName></definedNames></workbook>',
+    'xl/_rels/workbook.xml.rels': '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>',
+    'xl/styles.xml': styles, 'xl/worksheets/sheet1.xml': sheet };
+  var blobs = Object.keys(files).map(function (k) { return Utilities.newBlob(files[k], 'application/xml', k); });
+  var z = Utilities.zip(blobs, name);
+  return Utilities.newBlob(z.getBytes(), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', name);
+}
+/* The same list as an A4 PDF to print: Google turns the HTML into a PDF. */
+function musicListHtml(comp, room, rows) {
+  var e = function (v) { return esc(cleanText(v)); };
+  return '<html><head><meta charset="utf-8"><style>@page{size:A4 portrait;margin:12mm}body{font-family:Arial,sans-serif;font-size:9.5pt;color:#111}h1{font-size:14pt;margin:0 0 2px}' +
+    'p{margin:0 0 8px;color:#5d6070;font-size:8.5pt}table{border-collapse:collapse;width:100%}th{background:#d9e1f2;text-align:left;padding:3px 5px;border:1px solid #bfbfbf;font-size:8.5pt}' +
+    'td{padding:3px 5px;border:1px solid #bfbfbf;vertical-align:top}table{table-layout:fixed}td{word-wrap:break-word}tr{page-break-inside:avoid}td.n,td.t,td.note{white-space:nowrap}tr.line td{background:#e6e6e6;font-weight:bold}td.note{color:#b3261e;font-weight:bold}td.tk div{width:4mm;height:4mm;border:1.5px solid #000;margin:0 auto}</style></head><body>' +
+    '<h1>' + e(musicListTitle(comp, room)) + '</h1><p>Updated ' + e(ukStamp()) + '. Every routine and timed line, in running order. Check Dropbox for the latest version.</p>' +
+    '<table><thead><tr><th style="width:8%">Played</th><th style="width:7%">Time</th><th style="width:5%">No.</th><th style="width:21%">School</th><th style="width:20%">Routine</th><th style="width:9%">Type</th><th style="width:7%">Length</th><th style="width:23%">Note</th></tr></thead><tbody>' +
+    rows.map(function (x) {
+      return x.line ? '<tr class="line"><td></td><td class="t">' + e(x.time) + '</td><td class="n">' + e(x.n) + '</td><td colspan="5">' + e(x.title) + '</td></tr>'
+        : '<tr><td class="tk"><div></div></td><td class="t">' + e(x.time) + '</td><td class="n">' + e(x.n) + '</td><td>' + e(x.school) + '</td><td>' + e(x.title) + '</td><td>' + e(x.type) + '</td><td>' + e(x.length) + '</td><td class="note">' + e(x.note) + '</td></tr>';
+    }).join('') + '</tbody></table></body></html>';
+}
+function musicListPdf(comp, room, rows, name) {
+  var pdf = Utilities.newBlob(musicListHtml(comp, room, rows), 'text/html', name.replace(/\.pdf$/, '.html')).getAs('application/pdf');
+  pdf.setName(name);
+  return pdf;
+}
+
 /* ---- Google Drive ---- */
 var Store = {
   root: function () {
@@ -2568,6 +2922,12 @@ var Store = {
     var it = dest.getFilesByName(name); while (it.hasNext()) it.next().setTrashed(true);
     return DriveApp.getFileById(fileId).makeCopy(name, dest).getId();
   },
+  exportBlob: function (comp, room, blob) {
+    var dest = Store.exportFolder(comp, room), it = dest.getFilesByName(blob.getName());
+    while (it.hasNext()) it.next().setTrashed(true);
+    dest.createFile(blob);
+  },
+  dropOld: function (comp, room, name) { var it = Store.exportFolder(comp, room).getFilesByName(name); while (it.hasNext()) it.next().setTrashed(true); },
   exportText: function (comp, room, name, csv) {
     var dest = room ? Store.exportFolder(comp, room) : Store.sub(Store.compFolder(comp), 'Export for music'), it = dest.getFilesByName(name + '.csv');
     while (it.hasNext()) it.next().setTrashed(true);
@@ -2635,6 +2995,7 @@ var Dbx = {
       return total ? { free: total - used, total: total, used: used } : null;
     } catch (e) { return null; }
   },
+  putBytes: function (path, bytes) { Dbx.call('https://content.dropboxapi.com/2/files/upload', { path: path, mode: 'overwrite', mute: true }, bytes); },
   putText: function (path, text) { Dbx.call('https://content.dropboxapi.com/2/files/upload', { path: path, mode: 'overwrite', mute: true }, Utilities.newBlob(text).getBytes()); },
   move: function (from, to, auto) { Dbx.call('https://api.dropboxapi.com/2/files/move_v2', null, null, { from_path: from, to_path: to, autorename: !!auto }); },
   remove: function (path) { try { Dbx.call('https://api.dropboxapi.com/2/files/delete_v2', null, null, { path: path }); } catch (e) {} }
@@ -2654,9 +3015,11 @@ var Db = (function () {
     return sh;
   }
   function head(sh, name) {
-    var h = sh.getRange(1, 1, 1, Math.max(1, sh.getLastColumn())).getValues()[0].map(String);
+    // blank headings (a column of someone's own) keep their place, and a missing heading goes after the last used column
+    // (judges review 6 Dec 2026: it used to overwrite the column after the blank one, shifting every later field)
+    var last = sh.getLastColumn(), h = last ? sh.getRange(1, 1, 1, last).getValues()[0].map(function (v) { return String(v).trim(); }) : [];
     var want = SHEETS[name] || [], miss = want.filter(function (k) { return h.indexOf(k) < 0; });
-    if (miss.length) { sh.getRange(1, h.filter(String).length + 1, 1, miss.length).setValues([miss]); h = h.filter(String).concat(miss); } // a column added in a later version
+    if (miss.length) { sh.getRange(1, h.length + 1, 1, miss.length).setValues([miss]); h = h.concat(miss); } // a column added in a later version
     return h;
   }
   /* Every non-empty row with its sheet row number and the raw cells, so a change writes back only the rows it touched
@@ -2868,7 +3231,7 @@ function ensureHourly() {
 /* What stops the export (or would leave the music team short). [] = nothing. */
 function exportBlockers(comp) {
   var b = [], id = comp.comp_id;
-  if (!comp.ro_imported_at) b.push('Tim\'s running order has not been imported yet (Running order tab).');
+  if (!comp.ro_imported_at) b.push('The Running Order has not been imported yet (Running order tab).');
   else {
     var waiting = roomsWaiting(comp); if (waiting.length) b.push('The running order for ' + waiting.join(' and ') + ' has not been imported yet.');
     var mm = openMismatches(id).length; if (mm) b.push(mm + ' running order mismatch' + (mm > 1 ? 'es are' : ' is') + ' not ticked off (Running order tab).');
@@ -2903,17 +3266,19 @@ function exportHasChanges(compId) {
 }
 /* Everything the music team's files depend on. If it changes, the next export (or the nightly one) sends again. */
 function exportSig(compId) {
-  var plan = exportPlan(compId), schools = Db.read('Schools');
+  var plan = exportPlan(compId), schools = Db.read('Schools'), comp = compById(compId);
   var s = plan.go.map(function (r) { var sc = schools.filter(function (x) { return x.school_id === r.school_id; })[0]; return [r.routine_id, r.ro_number, r.room, r.title, sc ? sc.name : '', r.kind, r.file_id, r.length_check, r.decision, r.judging, r.duration_secs].join('|'); }).join('\n') +
-    '\n#held:' + plan.held.map(function (r) { return r.routine_id; }).join(',');
+    '\n#held:' + plan.held.map(function (r) { return r.routine_id; }).join(',') +
+    '\n#lines:' + Db.read('RoEvents').filter(function (e) { return e.comp_id === compId; }).map(function (e) { return [e.room, e.ro_number, e.time, e.title, e.after, e.pos].join('|'); }).sort().join('\n') +
+    // everything on the music list itself (a routine with no music withdrawn or renamed changes the list too)
+    '\n#list:' + roomsOf(comp).map(function (rm) { return rm + '>' + JSON.stringify(musicList(comp, rm, schools)); }).join('\n') +
+    '\n#times:' + Db.read('RunningOrder').filter(function (e) { return e.comp_id === compId; }).map(function (e) { return [e.room, e.ro_number, e.time].join('|'); }).sort().join(',');
   return Utilities.base64EncodeWebSafe(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, s)).slice(0, 22);
 }
 /* 2am every night: once the running order is in and ticked off, send whatever has changed. Nobody has to remember the button. */
 function nightlyExport() {
   var today = todayISO();
-  /* Rows Claude adds to the Import tab at midnight (from the Excel entry forms) go in automatically here. */
-  try { if (Db.read('Import').some(function (r) { return str(r.comp_id) && !str(r.result); })) importRoutines('nightly import'); }
-  catch (e) { log('system', '', '', '', 'nightly import failed', '', '', String(e.userMessage || e.message)); }
+  importWaiting('nightly import');
   Db.read('Comps').forEach(function (comp) {
     if (/closed|done/i.test(str(comp.status))) return;
     var d = isoDate(comp.date); if (d && daysBetween(today, d) < -1) return;
@@ -2953,7 +3318,14 @@ function exportSummaryData(comp) {
 
 /* Every hour: a school that started sending a track and left before it finished (closed the page, locked the phone)
    gets ONE friendly email asking them to open their page and send it again. Staff uploads are left alone. */
+/* Rows added to the Import tab (from the Excel entry forms) go in by themselves within the hour, and again at 2am,
+ * so nobody has to press Import entries (Jeff, 7 Dec 2026). Only rows never tried; sends no emails. */
+function importWaiting(who) {
+  try { if (Db.read('Import').some(function (r) { return str(r.comp_id) && !str(r.result); })) importRoutines(who); }
+  catch (e) { log('system', '', '', '', who + ' failed', '', '', String(e.userMessage || e.message)); }
+}
 function unfinishedUploads() {
+  importWaiting('hourly import');
   var now = nowDate().getTime(), ups = Db.read('Uploads'), routines = Db.read('Routines');
   var latest = {};
   ups.forEach(function (u) { var k = u.routine_id; if (!latest[k] || str(latest[k].started_at) < str(u.started_at)) latest[k] = u; });
@@ -3030,7 +3402,13 @@ function demoRunningOrder() {
     ['6', 'Experienced', 'Moonbeam Academy', 'Neon Nights'], ['8', 'Experienced', 'Rocket Stage School', 'Rocket Man'], ['9', 'Experienced', 'Brightside Dance', 'Thunder Rd'],
     ['11', 'Experienced', 'Moonbeam Academy', 'Moon River'], ['12', 'Experienced', 'Rocket Stage School', 'Gravity'], ['14', 'Experienced', 'Rocket Stage School', 'Lift Off'],
     ['15', 'Experienced', 'Sunrise Dance Co', 'Golden Hour']];
-  return t.map(function (x) { return { ro_number: x[0], time: '09:00', type: x[1], category: 'Modern/Jazz', age: 'Junior', school: x[2], title: x[3] }; });
+  var tm = function (n) { var m = 8 * 60 + 10 + (Number(n) - 1) * 4 + (Number(n) > 7 ? 15 : 0); return ('0' + Math.floor(m / 60)).slice(-2) + ':' + ('0' + m % 60).slice(-2); };
+  return t.map(function (x) { return { ro_number: x[0], time: tm(x[0]), type: x[1], category: 'Modern/Jazz', age: 'Junior', school: x[2], title: x[3] }; });
+}
+/* The made-up running order's other timed lines (warm up, break, awards, lunch). */
+function demoRunningOrderEvents() {
+  return [{ ro_number: '1', time: '08:10', title: 'Introduction and Warm Up' }, { ro_number: '4', time: '08:22', title: 'Sparks Teams Modern/Jazz Awards' },
+    { ro_number: '7', time: '08:34', title: 'Break' }, { ro_number: '10', time: '09:01', title: 'Sparks Teams Wildcard Performances' }, { ro_number: '13', time: '09:13', title: 'Lunch' }];
 }
 
 function persist() { store.mail = store.mail.slice(-20); store.gmail = store.gmail.slice(-40); try { localStorage.setItem(KEY, JSON.stringify(store)); } catch (e) {} }
@@ -3041,7 +3419,7 @@ window.DEMO_BACKEND = {
     return new Promise(function (res) { setTimeout(function () { var r = handle(req); persist(); res(JSON.parse(JSON.stringify(r))); }, ms); }); },
   reset: function () { try { localStorage.removeItem(KEY); } catch (e) {} },
   links: function () { return Db.read('Links').filter(function (l) { return !l.revoked_at; }).map(function (l) { return { name: schoolById(l.school_id).name, k: tokenFor(l) }; }); },
-  runningOrder: function () { var r = importRunningOrder('beth@b2p.example', 'GF27', 'Main Arena', demoRunningOrder()); persist(); return r; },
+  runningOrder: function () { var r = importRunningOrder('beth@b2p.example', 'GF27', 'Main Arena', demoRunningOrder(), demoRunningOrderEvents()); persist(); return r; },
   mail: function () { return store.gmail; }
 };
 })();
@@ -3289,8 +3667,11 @@ async function sendTrack(base, prefix, routineId, file, secs, note, onProgress) 
  *
  * Options (optional), set before this script runs:
  *   window.B2P_SKY_OPTS = { full: () => true/false }   true = use the whole screen (e.g. a full-screen sign-in)
+ *   quiet: () => true     skip shooting stars right now (another animation is playing)
+ *   single: () => true    only ever one shooting star (or one comet) at a time, never a shower; the arrival is one bright star
  *     glints: () => true/false    false = no glints on the star right now (default: always on)
  *     arrival: () => true/false   true = a welcoming meteor shower when the page first opens (default: off)
+ *     arrivalKind: () => 'comet' | 'massive'   arrivalAt: () => ms   what the arrival is and how long after opening (defaults 'massive', 450)
  *   (3 Dec 2026, Jeff: on the full-screen sign-in the little flashes looked silly beside the long comet trail;
  *    arrive with a massive shower instead.)
  *   B2P_SKY('comet' | 'few' | 'big' | 'massive') shows one by hand; B2P_GLINT('big' | 'small' | 'sheen') for glints.
@@ -3411,9 +3792,19 @@ async function sendTrack(base, prefix, routineId, file, secs, note, onProgress) 
     const ex = sx + dir * Math.cos(ang) * len, ey = sy + Math.sin(ang) * len;
     heads.push({ x0: sx, y0: sy, x1: ex, y1: ey, cx: (sx + ex) / 2, cy: (sy + ey) / 2, t0, dur: 900 + R() * 400, size: 8 + R() * 4, dust: 0.6, ease: t => t });
   }
+  const single = (() => { try { return !!(opts.single && opts.single()); } catch (e) { return false; } })();
   function launch(kind) {
     size(); if (W < 50 || H < 50) return;
-    const now = performance.now(), roll = kind || (R() < 0.35 ? 'comet' : R() < 0.55 ? 'few' : 'big');
+    if (single && heads.length) return; // single mode: never two at once
+    try { if (opts.quiet && opts.quiet()) return; } catch (e) {} // e.g. while another animation is on screen
+    const now = performance.now();
+    if (single) { // B2P_SKY_OPTS.single (Jeff, 6 Dec 2026): one shooting star at a time, never a shower
+      if (kind === 'massive') { stray(now, 0.18); heads[heads.length - 1].size = 12; } // arrival: one bright star
+      else if ((kind || (R() < 0.4 ? 'comet' : 'one')) === 'comet') comet(now);
+      else stray(now, 0.15 + R() * 0.5);
+      if (!raf) raf = requestAnimationFrame(frame); return;
+    }
+    const roll = kind || (R() < 0.35 ? 'comet' : R() < 0.55 ? 'few' : 'big');
     if (roll === 'comet') comet(now);
     else if (roll === 'massive') { const n0 = heads.length; shower(now, 14 + Math.floor(R() * 6), 2600); heads.slice(n0).forEach(h => { h.size *= 1.2; h.dust = 0.6; });
       stray(now + 1500, 0.35); stray(now + 2300, 0.62); } // then one or two strays further down, so the whole screen gets some // arrival: a welcoming meteor shower, all one way (toned down 3 Dec 2026) // arrival: a sky full of falling stars
@@ -3449,7 +3840,11 @@ async function sendTrack(base, prefix, routineId, file, secs, note, onProgress) 
   }
   function next(ms) { setTimeout(() => { if (!document.hidden) launch(); next(20000 + R() * 25000); }, ms); }
   let arrive = false; try { arrive = !!(opts.arrival && opts.arrival()); } catch (e) {}
-  if (arrive) { setTimeout(() => { if (!document.hidden) launch('massive'); }, 450); next(22000 + R() * 15000); } else next(3000 + R() * 4000);
+  // opt-in (Jeff, 9 Dec 2026, shirts page): arrivalKind: () => 'comet' and arrivalAt: () => ms choose what the arrival is and when.
+  // It waits (up to 4 s more) while quiet() says another effect has the screen. Pages without them behave exactly as before.
+  let aKind = 'massive', aAt = 450; try { if (opts.arrivalKind) aKind = opts.arrivalKind() || aKind; if (opts.arrivalAt) aAt = +opts.arrivalAt() || aAt; } catch (e) {}
+  function arrival(tries) { if (document.hidden) return; const n = heads.length; launch(aKind); if (heads.length === n && tries < 20) setTimeout(() => arrival(tries + 1), 200); }
+  if (arrive) { setTimeout(() => arrival(0), aAt); next(22000 + R() * 15000); } else next(3000 + R() * 4000);
   window.B2P_SKY = launch; // B2P_SKY('comet' | 'few' | 'big') to see one by hand
 })();
 
@@ -3632,11 +4027,12 @@ function pickComp(v) { const c = A.comps.find(x => x.comp_id === v); waitShow('O
 function tracker() {
   const o = A.ov, f = A.filter.toLowerCase();
   let h = `<div class="tools"><input type="search" placeholder="Find a school, routine or number" aria-label="Find a school, routine or running order number" value="${esc(A.filter)}" oninput="A.filter=this.value;clearTimeout(A.ft);A.ft=setTimeout(()=>{render();const i=document.querySelector('main input');i.focus();i.setSelectionRange(i.value.length,i.value.length)},250)">
-    <button class="btn" onclick="addForm()">${ic('plus')} Add routine</button><button class="btn" onclick="importNow()" title="Reads the Import tab of the B2P Music sheet">Import entries</button></div>`;
+    <button class="btn" onclick="addForm()">${ic('plus')} Add routine</button><button class="btn" onclick="importNow()" title="Reads any new numbered entry forms in the entries folder (you tick the teams before they go in), and the Import tab">Import entries</button></div>`;
   if (A.edit && A.edit.add) h += addBox();
+  if (A.edit && A.edit.forms) h += formsBox();
   const hit = r => r.title.toLowerCase().includes(f) || (/^\d/.test(f) && String(r.ro_number).toLowerCase() === f);
   const list = o.schools.filter(s => !f || s.name.toLowerCase().includes(f) || s.routines.some(hit));
-  if (!list.length) h += f ? `<div class="empty">Nothing matches "${esc(A.filter)}".</div>` : '<div class="empty">No schools yet. Put the entries on the Import tab of the sheet, then press Import entries.</div>';
+  if (!list.length) h += f ? `<div class="empty">Nothing matches "${esc(A.filter)}".</div>` : '<div class="empty">No schools yet. Save the numbered entry forms in the entries folder, then press Import entries.</div>';
   h += list.map(s => {
     const open = A.open[s.school_id] || (f && s.routines.some(hit));
     const dots = s.routines.filter(r => r.state !== 'withdrawn').map(r => `<span class="dot ${r.approved === 'pending' ? 'pending' : r.state}" role="img" aria-label="${esc(r.title)}: ${esc((STATE[r.state] || [])[1] || r.state)}" title="${esc(r.title)}: ${esc((STATE[r.state] || [])[1] || r.state)}"></span>`).join('');
@@ -3691,7 +4087,56 @@ async function addNow() {
   const r = await api('addRoutine', { comp_id: A.comp, school_id: $('#as').value, kind: $('#ak').value, title: $('#at').value, category: $('#ac').value, age_group: $('#aa').value, choice: $('#ach').value });
   if (!r.ok) return toast(esc(r.error)); A.edit = null; A.open[r.routine.school_id] = true; toast('Added'); refresh();
 }
-async function importNow() { const r = await api('importRoutines'); if (!r.ok) return toast(esc(r.error)); toast(`${r.added} routines added, ${r.schools_added} new schools${r.problems ? ', <b>' + r.problems + ' rows with a problem</b> (see the result column on the Import tab)' : ''}`); refresh(); }
+/* Import entries: new or re-saved numbered forms in the entries folder are read and shown here to tick (Jeff, 7 Dec 2026),
+   and anything on the Import tab of the sheet goes in as before. */
+async function importNow() {
+  waitShow('Reading the entry forms');
+  let f = await api('forms', { comp_id: A.comp });
+  if (!f.ok && /Unknown request/i.test(f.error || '')) f = { ok: true, forms: [], no_folder: true, old: true };   // the Apps Script code is the version before this (not pasted yet)
+  if (!f.ok) { waitHide(); return toast(esc(f.error)); }
+  // a lot of forms to read at once (e.g. many saved again): the server stops at about 3 minutes, so carry on with the rest automatically
+  for (let n = 0; n < 6 && f.forms.some(x => x.later); n++) {
+    waitShow('Still reading the entry forms');
+    const more = await api('forms', { comp_id: A.comp }); if (!more.ok) break;
+    f = Object.assign({}, more, { forms: f.forms.filter(x => !x.later && !more.forms.some(m => m.file_id === x.file_id)).concat(more.forms), up_to_date: (f.up_to_date || 0) + (more.up_to_date || 0) });
+  }
+  const r = await api('importRoutines'); waitHide(); if (!r.ok) return toast(esc(r.error));
+  const tab = r.added ? `${r.added} routine${r.added === 1 ? '' : 's'} added from the Import tab. ` : '', bad = r.problems ? `<b>${r.problems} Import tab row${r.problems === 1 ? ' has' : 's have'} a problem</b> (see its result column). ` : '';
+  if (f.forms.length) { A.edit = { forms: f.forms, schools: f.schools || [] }; A.tab = 'tracker'; toast(tab + bad + `${f.forms.length} entry form${f.forms.length === 1 ? '' : 's'} to check below.`); render(); window.scrollTo({ top: 0, behavior: 'smooth' }); }
+  else { toast(tab + bad + (f.old ? 'Done. (Reading the entry forms folder needs the new Apps Script code pasted.)' : f.no_folder ? 'No entries folder is set for this competition (entries_folder_id on the Comps tab).' : `No new entry forms${f.up_to_date ? ` (${f.up_to_date} checked, every team already in)` : ''}.`)); refresh(); }
+}
+function formsBox() {
+  const E = A.edit, opt = (sel) => `<option value="">New school (from the form)</option>` + E.schools.map(s => `<option value="${esc(s.school_id)}"${s.school_id === sel ? ' selected' : ''}>${esc(s.name)}</option>`).join('');
+  return `<div class="card"><h3>New entry forms</h3><p class="note">Tick the teams to add. Nothing goes in until you press Add. Each school's page link is made when its teams go in; no email is sent.</p>` + E.forms.map((f, i) => {
+    if (f.later) return `<div class="fm"><h4>${esc(f.name)}</h4><p class="note">Not read yet (there were a lot). Press Import entries again for this one.</p></div>`;
+    if (f.error) return `<div class="fm"><h4>${esc(f.name)}</h4><div class="err">${esc(f.error)}</div><div class="row"><button class="btn small" onclick="skipFormNow(${i})">Skip this form</button></div></div>`;
+    const nw = f.teams.filter(t => t.state === 'new').length;
+    const li = f.teams.map((t, j) => {
+      const what = `${esc(t.title)}<small>${esc([t.category || 'no style', t.age_group || 'no age group'].join(', '))}${t.dancers ? ` · ${t.dancers} dancers` : ''}${t.note ? '<br>' + esc(t.note) : ''}</small>`;
+      return t.state === 'new' ? `<li><label><input type="checkbox" class="fmck" data-f="${i}" data-j="${j}" checked onchange="fmCount(${i})"><span>${what}</span></label></li>`
+        : `<li class="${t.state}"><span class="tag">${t.state === 'in' ? 'Already in' : 'Check'}</span><span>${what}</span></li>`;
+    }).join('');
+    return `<div class="fm" id="fm${i}"><h4>${esc(f.name)}</h4>
+      <div class="ed"><div><label for="fs${i}">School</label><select id="fs${i}" onchange="fmSchool(${i})">${opt(f.school_id)}</select></div>
+      <div id="fnw${i}"${f.school_id ? ' hidden' : ''}><label for="fn${i}">New school's name</label><input id="fn${i}" value="${esc(f.form_school || '')}"><small class="note">${esc([f.contact, f.email].filter(Boolean).join(' · ') || 'No contact on the form')}</small></div></div>
+      ${(f.warnings || []).filter(w => !/no dancers ticked/.test(w)).length ? `<div class="warn">${f.warnings.filter(w => !/no dancers ticked/.test(w)).map(esc).join('<br>')}</div>` : ''}
+      <ul>${li || '<li>No teams on this form.</li>'}</ul>
+      ${(f.gone || []).length ? `<div class="warn">In the music tool but not on this form: <b>${f.gone.map(esc).join(', ')}</b>. If they really are dropped, withdraw them on the tracker.</div>` : ''}
+      <div class="row">${nw ? `<button class="btn primary small" id="fa${i}" onclick="addFormNow(${i})">Add ${nw} team${nw === 1 ? '' : 's'}</button>` : ''}<button class="btn small" onclick="skipFormNow(${i})">${nw ? 'Skip this form' : 'Done'}</button></div></div>`;
+  }).join('') + `<div class="row"><button class="btn small" onclick="A.edit=null;refresh()">Close</button></div></div>`;
+}
+function fmSchool(i) { $('#fnw' + i).hidden = !!$('#fs' + i).value; }
+function fmCount(i) { const n = [...document.querySelectorAll(`.fmck[data-f="${i}"]`)].filter(c => c.checked).length, b = $('#fa' + i); if (b) { b.textContent = n ? `Add ${n} team${n === 1 ? '' : 's'}` : 'Tick a team to add'; b.disabled = !n; } }
+function fmDone(i) { A.edit.forms.splice(i, 1); if (!A.edit.forms.length) A.edit = null; refresh(); }
+async function addFormNow(i) {
+  const f = A.edit.forms[i], titles = [...document.querySelectorAll(`.fmck[data-f="${i}"]`)].filter(c => c.checked).map(c => f.teams[+c.dataset.j].title);
+  if (!titles.length) return toast('Tick a team to add');
+  const r = await api('addForm', { comp_id: A.comp, file_id: f.file_id, school_id: $('#fs' + i).value, new_name: ($('#fn' + i) || {}).value || '', titles });
+  if (!r.ok) return toast(esc(r.error));
+  if (r.problems && r.problems.length) return toast(`${r.added} added. <b>Not added:</b> ${r.problems.map(esc).join('; ')}`);
+  toast(`${r.added} team${r.added === 1 ? '' : 's'} added${r.schools_added ? ' and a new school' : ''}`); fmDone(i);
+}
+async function skipFormNow(i) { const r = await api('skipForm', { comp_id: A.comp, file_id: A.edit.forms[i].file_id }); if (!r.ok) return toast(esc(r.error)); fmDone(i); }
 async function copyLink(sid, reset) {
   if (reset && !confirm('Make a new link for this school? The old link will stop working.')) return;
   const r = await api('link', { comp_id: A.comp, school_id: sid, reset: !!reset }); if (!r.ok) return toast(esc(r.error));
@@ -3795,7 +4240,7 @@ async function reqGo(id, d) {
 function ro() {
   const o = A.ov, rooms = o.comp.rooms, mm = o.mismatches;
   const rs = o.schools.flatMap(s => s.routines.map(r => Object.assign({ school: s.name }, r))).filter(r => r.state !== 'withdrawn');
-  let h = `<div class="card"><h3>Import Tim's running order</h3><p class="note">Choose his "Plain Text Running Order" Excel file. Import each room separately. Importing again (a new version) is fine: numbers update, and ticked mismatches stay ticked if they are still the same.</p>
+  let h = `<div class="card"><h3>Import the Running Order</h3><p class="note">Choose the "Plain Text Running Order" Excel file. Import each room separately. Importing again (a new version) is fine: numbers update, and ticked mismatches stay ticked if they are still the same.</p>
     <div class="row"><select id="room" style="width:auto">${rooms.map(r => `<option>${esc(r)}</option>`).join('')}</select><label class="btn gold" style="margin:0" tabindex="0" role="button" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();this.querySelector('input').click()}">Choose the file<input type="file" hidden accept=".xlsx,.xls,.csv" onchange="readRO(this)"></label></div>
     <p class="note">${o.running_order ? o.running_order + ' routines in the running order. Last imported ' + esc(ndt(o.comp.ro_imported_at)) : 'Not imported yet.'}</p></div>`;
   if (!o.running_order) return h;
@@ -3808,10 +4253,10 @@ function ro() {
   const card = m => {
     if (m.kind === 'in_ro_not_music') return `<div class="card mm${m.resolved ? ' done' : ''}"><div><span class="chip bad">In the running order, not on the music list</span><h3 style="margin-top:6px">${esc(m.room)} ${esc(m.ro_number)}. ${esc(m.school)}: ${esc(m.title)}</h3><p class="note">${esc(m.detail)}</p>
       ${m.resolved ? `<p class="note">Ticked by ${esc(m.resolved_by)}: ${esc(m.note)}</p>` : `<div class="row"><select id="l_${m.mm_id}" style="flex:1;min-width:220px">${opts(m.suggest_id)}</select><button class="btn small primary" onclick="resolve('${m.mm_id}','link')">Same routine</button></div>
-      <div class="row" style="margin-top:6px">${schoolPick(m)}<button class="btn small" onclick="resolve('${m.mm_id}','add')">Add it to the music list</button><input id="n_${m.mm_id}" placeholder="or a note, e.g. Tim to remove" style="flex:1;min-width:200px"><button class="btn small" onclick="resolve('${m.mm_id}','ok')">Tick with note</button></div>`}</div>
+      <div class="row" style="margin-top:6px">${schoolPick(m)}<button class="btn small" onclick="resolve('${m.mm_id}','add')">Add it to the music list</button><input id="n_${m.mm_id}" placeholder="or a note, e.g. to be removed" style="flex:1;min-width:200px"><button class="btn small" onclick="resolve('${m.mm_id}','ok')">Tick with note</button></div>`}</div>
       ${m.resolved ? `<button class="btn small link" onclick="resolve('${m.mm_id}','reopen')">Undo tick</button>` : ''}</div>`;
     return `<div class="card mm${m.resolved ? ' done' : ''}"><div><span class="chip warn">On the music list, not in the running order</span><h3 style="margin-top:6px">${esc(m.school)}: ${esc(m.title)}</h3><p class="note">${esc(m.detail)}</p>
-      ${m.resolved ? `<p class="note">Ticked by ${esc(m.resolved_by)}: ${esc(m.note)}</p>` : `<div class="row"><button class="btn small danger" onclick="resolve('${m.mm_id}','withdraw')">Withdraw it (not dancing)</button><input id="n_${m.mm_id}" placeholder="or a note, e.g. Tim adding it" style="flex:1;min-width:200px"><button class="btn small" onclick="resolve('${m.mm_id}','ok')">Tick with note</button></div>`}</div>
+      ${m.resolved ? `<p class="note">Ticked by ${esc(m.resolved_by)}: ${esc(m.note)}</p>` : `<div class="row"><button class="btn small danger" onclick="resolve('${m.mm_id}','withdraw')">Withdraw it (not dancing)</button><input id="n_${m.mm_id}" placeholder="or a note, e.g. being added" style="flex:1;min-width:200px"><button class="btn small" onclick="resolve('${m.mm_id}','ok')">Tick with note</button></div>`}</div>
       ${m.resolved ? `<button class="btn small link" onclick="resolve('${m.mm_id}','reopen')">Undo tick</button>` : ''}</div>`;
   };
   const byHand = rs.filter(r => r.linked_by_hand);
@@ -3849,14 +4294,28 @@ function roSheet(ws) {
   let seq = 0;
   // a repeated heading row ("Time", "Type" ...) never takes a number (review 5 Dec 2026)
   const isTime = v => v instanceof Date || typeof v === 'number' || /^\d{1,2}[:.]\d{2}/.test(S(v));
-  const rows = grid.slice(hi + 1).filter(r => !/^type$/i.test(at(r, cType))).map(r => ({ ro_number: at(r, cNo), time: cT < 0 ? '' : tm(r[cT]), type: at(r, cType), category: at(r, cCat), age: at(r, cAge), school: at(r, cSch), title: at(r, cTit), seq: cT >= 0 && isTime(r[cT]) && (at(r, cType) || at(r, cTit)) ? ++seq : 0 }))
+  const all = grid.slice(hi + 1).filter(r => !/^type$/i.test(at(r, cType))).map(r => ({ ro_number: at(r, cNo), time: cT < 0 ? '' : tm(r[cT]), type: at(r, cType), category: at(r, cCat), age: at(r, cAge), school: at(r, cSch), title: at(r, cTit), seq: cT >= 0 && isTime(r[cT]) && (at(r, cType) || at(r, cTit)) ? ++seq : 0 }));
+  // the other timed lines (warm up, breaks, dance-offs, awards, lunch) go on the music team's list (Jeff, 12 Dec 2026)
+  // a line has no school and either nothing under type/category/age (a damaged routine row still has its category and age), or the slot-heading shape below;
+  // it keeps a link to the line above it so a break with no number of its own still sits in its place
+  const isLine = x => !x.school && x.title && (x.seq || x.ro_number) && ((!x.type && !x.category && !x.age) || x.title.toLowerCase() === x.type.toLowerCase());
+  const events = [];
+  all.forEach((x, i) => {
+    if (!isLine(x)) return;
+    const prev = all.slice(0, i).reverse().find(y => y.ro_number || y.seq) || null, e = { ro_number: x.ro_number, time: x.time, title: x.title, seq: x.seq, pos: i + 1 };
+    Object.defineProperty(e, 'after', { enumerable: true, get: () => prev ? String(prev.ro_number || '') : '' });   // read when sent, after any numbering below
+    events.push(e);
+  });
+  const rows = all
     .filter(x => x.type && !/^type$/i.test(x.type) && (x.title || x.ro_number))   // a repeated heading row is not a routine
     // a slot heading like "Wildcard Performances" or "Solo/Duet Heats Group 1": no school, and the same words as type and name (Solihull 2024)
     .filter(x => !(!x.school && x.title.toLowerCase() === x.type.toLowerCase()));
   // Two tables side by side (the 2025 "Printable Running Orders" sheets) put dancers' names under Type: refuse rather than guess.
   const looksRight = rows.filter(x => /team|spot|solo|duet|trio|quartet|novice|experienced|sparks|flames/i.test(x.type)).length;
   if (rows.length && looksRight < rows.length * 0.8) return { rows: [], odd: true };
-  return { rows, numbered: rows.filter(x => x.ro_number).length };
+  // a row with a school but its type blanked is not imported: say so rather than lose it quietly
+  const noType = all.filter(x => !x.type && x.school && (x.title || x.ro_number)).map(x => [x.ro_number, x.school, x.title].filter(Boolean).join(' '));
+  return { rows, events, noType, numbered: rows.filter(x => x.ro_number).length };
 }
 function chooseSheet(list, room) {
   return new Promise(done => {
@@ -3872,8 +4331,8 @@ async function readRO(input) {
   if (!window.XLSX) return toast('The Excel reader has not loaded. Check the internet connection and reload.');
   const wb = XLSX.read(await file.arrayBuffer()), room = $('#room').value;
   const found = wb.SheetNames.map(name => Object.assign({ name }, roSheet(wb.Sheets[name]) || { rows: [] })).filter(x => x.rows.length);
-  if (!found.length && wb.SheetNames.some(n => (roSheet(wb.Sheets[n]) || {}).odd)) return toast('This running order is laid out in a way the music tool cannot read safely (two tables side by side). Use Tim\'s plain text running order instead.');
-  if (!found.length) return toast('No routines found. This does not look like Tim\'s plain text running order (it needs Type and Team/Performer(s) headings, with routines under them).');
+  if (!found.length && wb.SheetNames.some(n => (roSheet(wb.Sheets[n]) || {}).odd)) return toast('This running order is laid out in a way the music tool cannot read safely (two tables side by side). Use the plain text Running Order instead.');
+  if (!found.length) return toast('No routines found. This does not look like the plain text Running Order (it needs Type and Team/Performer(s) headings, with routines under them).');
   let pick = found[0];
   if (found.length > 1) {
     const words = room.toLowerCase().split(/[^a-z0-9]+/).filter(w => w.length > 2), byName = found.filter(x => words.some(w => x.name.toLowerCase().includes(w)));
@@ -3885,15 +4344,16 @@ async function readRO(input) {
   if (!pick.numbered) {
     if (!rows.every(x => x.seq)) return toast(`The sheet "${esc(pick.name)}" has no running order numbers and some routines have no time, so they cannot be numbered safely. Use the version with the numbers down the left.`);
     const last = rows[rows.length - 1];
-    if (!confirm(`This running order has no running order numbers in it.\n\nNumber it the way Tim's printed running order does: every line with a time counts, breaks and awards included. The first routine becomes ${rows[0].seq} (${rows[0].time}, ${rows[0].title}) and the last ${last.seq} (${last.time}, ${last.title}).\n\nCheck a few numbers against his PDF afterwards.`)) return;
-    rows.forEach(x => { x.ro_number = String(x.seq); });
+    if (!confirm(`This running order has no running order numbers in it.\n\nNumber it the way the printed Running Order does: every line with a time counts, breaks and awards included. The first routine becomes ${rows[0].seq} (${rows[0].time}, ${rows[0].title}) and the last ${last.seq} (${last.time}, ${last.title}).\n\nCheck a few numbers against the PDF afterwards.`)) return;
+    rows.forEach(x => { x.ro_number = String(x.seq); }); (pick.events || []).forEach(x => { if (x.seq) x.ro_number = String(x.seq); });
   }
   if (!confirm(`Import ${rows.length} routines into ${room}` + (found.length > 1 ? ` from the sheet "${pick.name}"?` : '?'))) return;
-  const r = await api('importRO', { comp_id: A.comp, room, rows: rows.map(({ seq, ...x }) => x) });
+  const r = await api('importRO', { comp_id: A.comp, room, rows: rows.map(({ seq, ...x }) => x), events: (pick.events || []).map(({ seq, ...x }) => x) });
   if (!r.ok) return toast(esc(r.error));
   toast(`${r.matched} matched, ${r.open} mismatch${r.open === 1 ? '' : 'es'} to tick` +
     (r.duplicates && r.duplicates.length ? `. <b>Number used twice:</b> ${esc(r.duplicates.join(', '))}` : '') +
     (r.skipped && r.skipped.length ? `. <b>Rows left out</b> (no number or name): ${esc(r.skipped.slice(0, 6).join('; '))}${r.skipped.length > 6 ? '&hellip;' : ''}` : '') +
+    (pick.noType && pick.noType.length ? `. <b>Rows left out</b> (no type, so not read as a routine): ${esc(pick.noType.slice(0, 6).join('; '))}${pick.noType.length > 6 ? '&hellip;' : ''}` : '') +
     (r.waiting_rooms && r.waiting_rooms.length ? `. Still to import: ${esc(r.waiting_rooms.join(', '))}` : ''));
   refresh();
 }
@@ -3947,13 +4407,13 @@ async function loadEmSt() {
 }
 async function preview(kind) {
   const r = await api('preview', { comp_id: A.comp, kind }); if (!r.ok) return toast(esc(r.error));
-  A.pv = { kind, mode: r.mode, to: r.to };
+  A.pv = { kind, mode: r.mode, to: r.to, shown: r.sample && r.sample.school_id };
   const NAME = { request: 'Music request', chaser: 'Reminder', ro_out: 'Running order numbers' }[kind], pick = kind !== 'ro_out';
   $('#pv').innerHTML = `<div class="card pvc" id="pvCard"><div class="pvh"><button class="btn small link" onclick="pvClose()">&larr; Back</button></div><h3>${NAME}: who gets it?</h3>
     ${r.warnings.map(w => `<div class="alertbox bad" role="alert">${esc(w)}</div>`).join('')}
     ${pvList(r, kind, pick)}
     ${r.note_ok ? '' : '<!--'}<label for="pvNote" class="pvnl">Your own note at the top <span>(optional)</span></label><textarea id="pvNote" rows="3" maxlength="1500" placeholder="For example: We are trying out a new music system. If anything does not work, just reply to this email." oninput="pvNoteShow()"></textarea>${r.note_ok ? '' : '-->'}
-    ${r.sample ? `<details class="pvmail"><summary>See the email</summary><p><b>${esc(r.sample.subject)}</b></p><div class="preview" id="pvHtml">${r.sample.html}</div></details>` : ''}
+    ${r.sample ? `<details class="pvmail"><summary>See the email</summary><div id="pvMail">${pvMailHtml(r.sample, r.to)}</div></details>` : ''}
     <div class="pvsend"><button class="btn primary" id="pvSend" onclick="send()">Send</button><span class="note">${r.mode === 'live' ? 'Goes to the schools' : 'Test mode: comes to you'}</span></div></div>`;
   const em = $('.emcard'); if (em) em.hidden = true; pvCount(); scrollTo({ top: $('#pvCard').getBoundingClientRect().top + scrollY - 12 });
 }
@@ -3976,6 +4436,20 @@ function pvList(r, kind, pick) {
   if (done.length) h += `<div class="pvgh"><span>Already sent (${done.length})</span></div><ul class="pvl">${done.map(([x, i]) => row(x, i)).join('')}</ul>`;
   return h;
 }
+/* The email shown is the one the ticked school will get (Jeff, 9 Dec 2026: it always showed the first school on the list).
+ * An older Code.gs ignores the school and sends no school_id back, so the page then says plainly whose email it is. */
+function pvMailHtml(sm, to) {
+  const who = sm.school_id ? (to.find(x => x.school_id === sm.school_id) || {}).name : '';
+  return `<p class="note">${who ? 'This is the email for <b>' + esc(who) + '</b>.' : 'Example only: this is the email for the first school on the list, not necessarily the one you ticked.'}</p><p><b>${esc(sm.subject)}</b></p><div class="preview" id="pvHtml">${sm.html}</div>`;
+}
+async function pvSample() {
+  const p = A.pv; if (!p || p.kind === 'ro_out' || !$('#pvMail')) return;
+  const first = pvPicked()[0]; if (!first || first.school_id === p.shown) return;
+  p.shown = first.school_id; const want = first.school_id;
+  const r = await rawCall({ action: 'staff.preview', t: A.t, comp_id: A.comp, kind: p.kind, school_id: want }).catch(() => null);
+  if (!r || !r.ok || !r.sample || A.pv !== p || p.shown !== want || !$('#pvMail')) return;
+  $('#pvMail').innerHTML = pvMailHtml(r.sample, p.to); pvNoteShow();
+}
 function pvNoteShow() {
   const el = $('#pvHtml'), v = $('#pvNote').value.trim(); if (!el) return;
   const old = el.querySelector('.pvnote'); if (old) old.remove(); if (!v) return;
@@ -3989,6 +4463,7 @@ function pvTick() { const cs = [...document.querySelectorAll('.pvck')].filter(c 
 function pvCount() {
   const b = $('#pvSend'); if (!b || !A.pv) return; const n = pvPicked().length;
   b.textContent = n ? `Send to ${n} school${n === 1 ? '' : 's'}` : 'Tick the schools to send to'; b.disabled = !n;
+  pvSample();
   const all = $('#pvAll'); if (all) { const cs = [...document.querySelectorAll('.pvck')].filter(c => !c.disabled && !c.dataset.sent); all.textContent = cs.length && cs.every(c => c.checked) ? 'Untick all' : 'Tick all'; }
 }
 async function send() {
