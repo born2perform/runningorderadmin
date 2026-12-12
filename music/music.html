@@ -996,7 +996,7 @@ function pendingBox(r, p) {
   return (p.over ? overBox(r, p, true) : '') +
     (lead ? `<div class="alertbox warn" style="margin-top:8px"><b class="big">This track starts with ${Math.round(p.lead)} seconds of silence</b><p style="margin:4px 0">On the day that sounds like the music has failed. If it is the wrong cut, choose a different file. If the silence is meant to be there, carry on.</p></div>` : '') +
     `<fieldset class="lyq"><legend>Are the lyrics clean?</legend>${opt('clean', 'Yes', 'no swearing or inappropriate words (or there are no lyrics)')}${opt('unsure', 'Not sure', 'there is something mild, please listen and decide')}
-    ${p.lyrics === 'unsure' ? `<label for="lyn_${id}">What is it, and roughly when?</label><textarea id="lyn_${id}" maxlength="1000" placeholder="For example: one word in the second chorus, about 1:40" oninput="S.pending['${id}'].lnote=this.value">${esc(p.lnote || '')}</textarea>` : ''}
+    ${p.lyrics === 'unsure' ? `<label for="lyn_${id}">What is it, and roughly when?</label><textarea id="lyn_${id}" maxlength="1000" oninput="S.pending['${id}'].lnote=this.value">${esc(p.lnote || '')}</textarea>` : ''}
     <p class="whyh" id="lyh_${id}" hidden></p></fieldset>
     <div class="row" style="margin-top:10px"><button class="btn ${p.over || p.lyrics === 'unsure' ? 'danger' : 'primary'}" onclick="sendPending('${id}')">${p.over || p.lyrics === 'unsure' ? 'Send it for B2P to decide' : 'Send the track'}</button><button class="btn" onclick="cancelOver('${id}')">Choose a different file</button></div>`;
 }
