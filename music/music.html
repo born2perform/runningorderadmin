@@ -892,8 +892,8 @@ function card(r, multiRoom) {
   else if (r.state === 'lyrics') more = `<div class="more"><div class="alertbox warn">B2P will listen to the lyrics and let you know.<br><span class="note">You said: ${esc(r.lyrics_note)}</span></div></div>`;
   else if (r.state === 'done' && !r.lyrics && asks()) more = `<div class="more">${lyricsAsk(r)}</div>`;
   else if (r.state === 'redo') more = `<div class="more"><div class="alertbox bad"><b class="big">Please send a new track</b>${esc(r.decision_note)}</div></div>`;
-  else if (S.err && S.err[id]) more = `<div class="more"><div class="alertbox bad" role="alert">${esc(S.err[id])}</div></div>`;
-  else if (r.unfinished) more = `<div class="more"><div class="alertbox bad" role="alert"><b class="big">Your last upload did not finish</b>${r.file_name ? 'We still have your earlier track, so nothing is lost. If you want the new one used, please choose it again' : 'So we have not got that track. Please choose the file again'} and keep this page open until it says Received.</div></div>`;
+  // an error or an unfinished upload always shows, whatever else the card says (review 12 Dec 2026)
+  if (!busy && !p) { if (S.err && S.err[id]) more += `<div class="more"><div class="alertbox bad" role="alert">${esc(S.err[id])}</div></div>`; else if (r.unfinished) more += `<div class="more"><div class="alertbox bad" role="alert"><b class="big">Your last upload did not finish</b>${r.file_name ? 'We still have your earlier track, so nothing is lost. If you want the new one used, please choose it again' : 'So we have not got that track. Please choose the file again'} and keep this page open until it says Received.</div></div>`; }
   const btn = busy || p || (S.checking && S.checking[id]) || S.queue.some(q => q.r.routine_id === id) ? '' :
     `<label class="btn ${has ? '' : 'gold'}" style="margin:0" tabindex="0" role="button" aria-label="${has ? 'Replace the track for' : 'Upload music for'} ${esc(r.title)}" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();this.querySelector('input').click()}">${ic('up')} ${has ? 'Replace' : 'Upload music'}<input type="file" accept=".mp3,.m4a,.wav,audio/mpeg,audio/mp4,audio/x-m4a,audio/wav,audio/x-wav" hidden onchange="pick('${id}', this)"></label>`;
   return `<div class="rc${r.state === 'done' ? ' isdone' : ''}" data-id="${id}"><div class="kic">${ic(r.state === 'done' ? 'check' : r.kind === 'team' ? 'team' : 'spot')}</div>
@@ -1167,7 +1167,7 @@ async function pump() {
   }
   pump.running = false;
 }
-window.addEventListener('beforeunload', e => { if (Object.keys(S.busy).length || S.queue.length) { e.preventDefault(); e.returnValue = ''; } });
+window.addEventListener('beforeunload', e => { if (Object.keys(S.busy).length || S.queue.length || Object.keys(S.pending).length) { e.preventDefault(); e.returnValue = ''; } });
 
 /* Drag a file onto a routine (computers) */
 function bindDrops() {

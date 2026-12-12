@@ -1176,11 +1176,12 @@ async function hold(sid, on) {
 const toDecide = r => r.state === 'decision' || r.state === 'check' || r.state === 'lyrics';
 function acceptButtons(r, small) {
   const c = 'btn small', l = A.ov.comp.limits, lim = fmt(r.kind === 'team' ? l.team : l.spotlight);
-  const head = r.state === 'decision' ? (small ? `${Math.round(r.over_by)} seconds over ${lim}. Your decision:` : 'Your decision:') : r.state === 'lyrics' ? (small ? 'Lyrics: school not sure. Listen, then:' : 'Listen, then:') : 'Length unknown. Listen, then:';
+  const head = r.state === 'decision' ? (small ? `${Math.round(r.over_by)} seconds over ${lim}. Your decision:` : 'Your decision:') : r.state === 'lyrics' ? (small ? 'Lyrics: school not sure' + (r.lyrics_note ? ' (' + esc(r.lyrics_note) + ')' : '') + '. Listen, then:' : 'Listen, then:') : 'Length unknown. Listen, then:';
+  const lyr = r.state === 'decision' && r.lyrics === 'unsure' ? `<p class="dech">This also approves the lyrics. School not sure${r.lyrics_note ? ': ' + esc(r.lyrics_note) : ''}. Listen first.</p>` : '';
   const acc = r.state === 'decision'
     ? `<button class="${c}" onclick="decide('${r.routine_id}','accepted','full')">Judge in full</button><button class="${c}" onclick="decide('${r.routine_id}','accepted','stop')">Judges stop at ${lim}</button><button class="${c}" onclick="decide('${r.routine_id}','accepted','fade')">Fade out at ${lim}</button>`
     : `<button class="${c}" onclick="decide('${r.routine_id}','accepted')">Accept</button>`;
-  return `<div class="dec"><p class="dech">${head}</p><div class="decg">${acc}<button class="${c} danger" onclick="decide('${r.routine_id}','rejected')">Turn down</button></div></div>`;
+  return `<div class="dec"><p class="dech">${head}</p>${lyr}<div class="decg">${acc}<button class="${c} danger" onclick="decide('${r.routine_id}','rejected')">Turn down</button></div></div>`;
 }
 async function decide(id, d, judging) {
   const note = d === 'rejected' ? prompt('Why? This goes to the school in the email asking for a new track.') : '';
@@ -1329,7 +1330,7 @@ function roSheet(ws) {
   const events = [];
   all.forEach((x, i) => {
     if (!isLine(x)) return;
-    const prev = all.slice(0, i).reverse().find(y => y.ro_number || y.seq) || null, e = { ro_number: x.ro_number, time: x.time, title: x.title, seq: x.seq, pos: i + 1 };
+    const prev = all.slice(0, i).reverse().find(y => (y.ro_number || y.seq) && !isLine(y)) || null, e = { ro_number: x.ro_number, time: x.time, title: x.title, seq: x.seq, pos: i + 1 };
     Object.defineProperty(e, 'after', { enumerable: true, get: () => prev ? String(prev.ro_number || '') : '' });   // read when sent, after any numbering below
     events.push(e);
   });

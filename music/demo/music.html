@@ -732,7 +732,7 @@ var SHEETS = {
   Routines: ['routine_id', 'comp_id', 'school_id', 'kind', 'title', 'category', 'age_group', 'level', 'choice', 'status', 'approved',
     'source', 'ro_number', 'room', 'ro_title', 'ro_key', 'added_at', 'added_by', 'updated_at', 'notes',
     'file_id', 'file_name', 'ext', 'bytes', 'duration_secs', 'length_check', 'over_by', 'school_note', 'decision', 'decision_note', 'judging', 'decided_by', 'decided_at',
-    'uploaded_at', 'uploaded_by', 'versions', 'exported_path', 'exported_file_id', 'exported_at', 'drive_export_id', 'drive_export_src', 'drive_export_key', 'play_ok', 'play_secs', 'play_err', 'play_file', 'play_at', 'file_sig', 'lyrics', 'lyrics_note', 'lead_secs', 'lyrics_ok'],
+    'uploaded_at', 'uploaded_by', 'versions', 'exported_path', 'exported_file_id', 'exported_at', 'drive_export_id', 'drive_export_src', 'drive_export_key', 'play_ok', 'play_secs', 'play_err', 'play_file', 'play_at', 'file_sig', 'lyrics_at', 'lyrics', 'lyrics_note', 'lead_secs', 'lyrics_ok'],
   Uploads: ['upload_id', 'routine_id', 'comp_id', 'school_id', 'link_id', 'session', 'by', 'original_name', 'ext', 'bytes', 'page_secs', 'file_secs', 'note', 'started_at', 'status', 'file_id', 'finished_at', 'lyrics', 'lyrics_note', 'lead_secs'],
   RunningOrder: ['comp_id', 'room', 'ro_number', 'time', 'type', 'category', 'age', 'school', 'title', 'routine_id', 'match', 'imported_at'],
   // The running order's other timed lines (warm up, breaks, dance-offs, awards, lunch), kept for the music team's list (Jeff, 12 Dec 2026).
@@ -1201,7 +1201,8 @@ function finishUpload(up, fileId) {
     var patch = { file_id: fileId, file_name: name, ext: ext, bytes: up.bytes, duration_secs: secs === null ? '' : secs, length_check: check,
       over_by: check === 'over' ? Math.round(secs - max) : '', school_note: up.note || '', decision: '', decision_note: '', judging: '', decided_by: '', decided_at: '',
       uploaded_at: t, uploaded_by: up.by, versions: num(r.versions, 0) + 1, updated_at: t, file_sig: up.sniff_sig || '',
-      lyrics: up.lyrics || '', lyrics_note: up.lyrics_note || '', lead_secs: up.lead_secs === undefined ? '' : up.lead_secs, lyrics_ok: '' };
+      lyrics: up.lyrics || '', lyrics_note: up.lyrics_note || '', lead_secs: up.lead_secs === undefined ? '' : up.lead_secs, lyrics_ok: '', lyrics_at: up.lyrics ? t : '' };
+    if (up.by !== 'school' && !up.lyrics && r.lyrics) { patch.lyrics = r.lyrics; patch.lyrics_note = r.lyrics_note || ''; patch.lyrics_ok = r.lyrics === 'unsure' ? (r.lyrics_ok || '') : ''; patch.lyrics_at = r.lyrics_at || ''; }   // B2P's own upload keeps the school's answer (review 12 Dec 2026)
     // the sheet first, then the files: if Google stops part way, the routine already points at the new track
     Db.update('Routines', function (x) { return x.routine_id === r.routine_id; }, patch);
     Db.update('Uploads', function (x) { return x.upload_id === up.upload_id; }, { status: 'done', file_id: fileId, finished_at: t, file_secs: up.file_secs || '' });
@@ -1234,7 +1235,7 @@ function schoolLyrics(L, req) {
     var r = Db.read('Routines').filter(function (x) { return x.routine_id === str(req.routine_id) && x.school_id === L.school.school_id && x.comp_id === L.comp.comp_id; })[0];
     if (!r || !r.file_id) throw userError('Please reload the page.', 'reload');
     if (r.status === 'withdrawn' || r.status === 'dropped' || r.approved === 'no' || r.decision === 'rejected') throw userError('Please reload the page.', 'reload');
-    var p = { lyrics: lyrics, lyrics_note: note, lyrics_ok: '', updated_at: nowIso() };   // only the lyrics approval: a length decision stays
+    var p = { lyrics: lyrics, lyrics_note: note, lyrics_ok: '', lyrics_at: nowIso(), updated_at: nowIso() };   // only the lyrics approval: a length decision stays
     Db.update('Routines', function (x) { return x.routine_id === r.routine_id; }, p);
     log('school', r.comp_id, r.school_id, r.routine_id, 'school answered lyrics question', 'lyrics', r.lyrics || '', lyrics + (note ? ' - ' + note : ''));
     Object.keys(p).forEach(function (k) { r[k] = p[k]; });
@@ -1456,8 +1457,10 @@ function decide(who, id, decision, note, judging, fileId) {
     if (!r || !r.file_id) throw userError('There is no track to decide on.');
     if (fileId && fileId !== r.file_id) throw userError('The school has sent a new track since you looked. Please reload and listen to the new one.', 'stale');
     if (r.status === 'withdrawn' || r.status === 'dropped' || r.approved === 'no') throw userError('This routine is no longer in the competition. Restore it first if it is back in.');
+    var keepLen = decision === 'accepted' && r.length_check === 'over' && !judging && r.decision === 'accepted' && r.lyrics === 'unsure';   // only the lyrics were waiting (review 12 Dec 2026)
+    if (keepLen) { judging = r.judging || 'full'; note = note || r.decision_note || ''; }
     if (decision === 'accepted' && r.length_check === 'over' && !judging) throw userError('Choose how the judges score it: in full, or stop at the limit.');
-    var p = { decision: decision, decision_note: note, judging: decision === 'accepted' && r.length_check === 'over' ? judging : '', decided_by: who, decided_at: nowIso(), updated_at: nowIso() };
+    var p = keepLen ? { updated_at: nowIso() } : { decision: decision, decision_note: note, judging: decision === 'accepted' && r.length_check === 'over' ? judging : '', decided_by: who, decided_at: nowIso(), updated_at: nowIso() };
     if (r.lyrics === 'unsure') p.lyrics_ok = decision === 'accepted' ? 'yes' : '';
     Db.update('Routines', function (x) { return x.routine_id === id; }, p);
     log(who, r.comp_id, r.school_id, id, 'track ' + (decision || 'decision cleared'), 'decision', (r.decision || '') + (r.judging ? ' (' + JUDGING[r.judging] + ')' : ''), decision + (p.judging ? ' (' + JUDGING[p.judging] + ')' : '') + (note ? ' - ' + note : ''));
@@ -2325,7 +2328,7 @@ function healthCheck() {
   var comps = Db.read('Comps').filter(function (c) { return !/closed|done/i.test(str(c.status)); });
   comps.forEach(function (comp) {
     var rs = routinesFor(comp.comp_id), old = function (t) { var x = Date.parse(isoTime(t)); return x && nowDate().getTime() - x > 2 * 864e5; };
-    var waiting = rs.filter(function (r) { var st = musicState(r); return isNeeded(r) && toDecide(st) && old(r.uploaded_at); });
+    var waiting = rs.filter(function (r) { var st = musicState(r); return isNeeded(r) && toDecide(st) && old(st === 'lyrics' && r.lyrics_at > str(r.uploaded_at) ? r.lyrics_at : r.uploaded_at); });
     if (waiting.length) lines.push(['warn', comp.name + ': ' + waiting.length + ' track' + (waiting.length > 1 ? 's have' : ' has') + ' waited over 2 days for your decision', waiting.slice(0, 8).map(function (r) { return r.title; }).join(', ')]);
     var reqs = Db.read('Requests').filter(function (q) { return q.comp_id === comp.comp_id && q.status === 'pending' && old(q.created_at); });
     if (reqs.length) lines.push(['warn', comp.name + ': ' + reqs.length + ' "Something missing?" waiting over 2 days', reqs.slice(0, 8).map(function (q) { return q.title; }).join(', ')]);
@@ -2545,7 +2548,7 @@ function exportContinue() {
   ensureExportTrigger();
   // one time budget shared by every competition in this run, so two exports never pass Apps Script's 6 minutes (review 4 Dec 2026)
   var t0 = Date.now();
-  jobs.forEach(function (c) { var left = CFG.EXPORT_SECONDS - (Date.now() - t0) / 1000; if (left < 30) return; try { exportRun(c.comp_id, left); } catch (e) { log('system', c.comp_id, '', '', 'export run failed', '', '', String(e.message)); } });
+  jobs.forEach(function (c) { var left = CFG.EXPORT_SECONDS - (Date.now() - t0) / 1000; if (left < 30) return; try { exportRun(c.comp_id, left, true); } catch (e) { log('system', c.comp_id, '', '', 'export run failed', '', '', String(e.message)); } });
   if (!Db.read('Comps').some(function (c) { return props().getProperty('EXPORT_' + c.comp_id); })) dropExportTriggers();
 }
 /* One run at a time per competition: a run marks itself with a heartbeat; a mark older than 7 minutes is from a run that died. */
@@ -2561,7 +2564,7 @@ function exportPlan(compId) {
   var gone = all.filter(function (r) { return !goIds[r.routine_id] && (r.exported_path || r.drive_export_id); });
   return { comp: comp, go: go, held: held, gone: gone };
 }
-function exportRun(compId, budget) {
+function exportRun(compId, budget, bg) {
   if (exportBusy(compId)) return 'running (another run is working on it)';
   var t0 = Date.now(), job = JSON.parse(props().getProperty('EXPORT_' + compId) || '{}');
   exportBeat(compId);
@@ -2596,11 +2599,12 @@ function exportRun(compId, budget) {
       var driveOk = r.drive_export_src === r.file_id && r.drive_export_key === key && r.drive_export_id;
       var dbxOk = !useDbx || !!dbxFull || (r.exported_file_id === r.file_id && r.exported_path === path);
       if (driveOk && dbxOk) { done++; continue; }
+      if (job.failed && job.failed[r.routine_id]) { warn.push(job.failed[r.routine_id]); continue; }   // failed earlier in this export: not retried every run, so the export always finishes and staff hear (review 12 Dec 2026)
       var guess = 5 + num(r.bytes, 0) / (useDbx ? 2e6 : 2e7);
       if ((worked || budget < 60) && (Date.now() - t0) / 1000 + guess > budget) { left = plan.go.length - i; break; }
       worked++;
       exportBeat(compId);
-      var p = {};
+      var p = {}, w0 = warn.length;
       if (!driveOk) {
         try { p.drive_export_id = Store.exportCopy(comp, room(r), r.file_id, name, r.drive_export_id); p.drive_export_src = r.file_id; p.drive_export_key = key; }
         catch (e) { warn.push(name + ' (Drive copy): ' + (e.userMessage || e.message)); }
@@ -2627,6 +2631,7 @@ function exportRun(compId, budget) {
       }
       if (Object.keys(p).length) { p.exported_at = nowIso(); Db.update('Routines', function (x) { return x.routine_id === r.routine_id; }, p); }
       if ((p.drive_export_id || driveOk) && (p.exported_path || dbxOk || dbxFull)) done++;
+      if (warn.length > w0) { job.failed = job.failed || {}; job.failed[r.routine_id] = warn[warn.length - 1]; }
     }
     if (dbxFull) {
       warn.unshift(dbxFull + ' Every track is still copied to the Export for music folder on Drive.');
@@ -2637,7 +2642,9 @@ function exportRun(compId, budget) {
       }
     }
     // the lists for each room (Excel, PDF, playlist) need time too: if this run is nearly out, leave them to the next run, which has nothing else to do
-    if (!left && worked && budget >= 120 && (Date.now() - t0) / 1000 + 45 * roomsOf(comp).length > budget) left = Math.max(1, plan.go.length - done);
+    // only once per export, so a slow or failing track can never keep the lists waiting for ever (review 12 Dec 2026)
+    if (!left && !job.lists_wait && (bg || (worked && budget >= 120)) && (Date.now() - t0) / 1000 + 45 * roomsOf(comp).length > budget) { left = Math.max(1, plan.go.length - done); job.lists_wait = 1; }
+    if (left && props().getProperty('EXPORT_' + compId)) props().setProperty('EXPORT_' + compId, JSON.stringify(job));
     var status;
     if (left) status = 'running: ' + done + ' of ' + plan.go.length + ' done';
     else {
@@ -2656,7 +2663,10 @@ function exportRun(compId, budget) {
             gone.forEach(function (n) { Dbx.remove(exportFolder(comp, rm) + '/' + n); });
             // the old CSV list goes once, and only after the new lists are safely there
             var ck = 'CSVGONE_' + compId + '_' + rm;
-            if (!props().getProperty(ck)) { Dbx.remove(pl.path + '.csv'); props().setProperty(ck, '1'); }
+            if (!props().getProperty(ck)) {
+              try { Dbx.call('https://api.dropboxapi.com/2/files/delete_v2', null, null, { path: pl.path + '.csv' }); props().setProperty(ck, '1'); }
+              catch (e) { if (/not_found/.test(String(e.message))) props().setProperty(ck, '1'); else warn.push('old list ' + rm + '.csv could not be taken out of Dropbox (tried again next time): ' + (e.userMessage || e.message)); }
+            }
           } catch (e) { warn.push('playlist ' + rm + ' (Dropbox): ' + e.message); }
         }
       });
@@ -2692,7 +2702,7 @@ function overReport(compId) {
   var comp = compById(compId);
   if (!comp) throw userError('No such competition');
   var schools = Db.read('Schools');
-  var rows = sortRoutines(routinesFor(compId).filter(function (r) { return isNeeded(r) && r.file_id && r.length_check === 'over' && r.decision === 'accepted'; }))
+  var rows = sortRoutines(routinesFor(compId).filter(function (r) { return isNeeded(r) && r.file_id && r.length_check === 'over' && r.decision === 'accepted' && !(r.lyrics === 'unsure' && r.lyrics_ok !== 'yes'); }))
     .sort(function (a, b) { return str(a.room).localeCompare(str(b.room)) || roOrder(a.ro_number, 1e9) - roOrder(b.ro_number, 1e9); })
     .map(function (r) {
       var s = schools.filter(function (x) { return x.school_id === r.school_id; })[0];
@@ -2700,7 +2710,7 @@ function overReport(compId) {
         length: fmtSecs(r.duration_secs), limit: fmtSecs(limitFor(comp, r)), over_by: Math.round(num(r.over_by, 0)), judging: r.judging || 'full',
         reason: r.school_note || '', authorised_by: r.decided_by || '', authorised_at: isoTime(r.decided_at), note: r.decision_note || '' };
     });
-  var waiting = routinesFor(compId).filter(function (r) { return isNeeded(r) && r.file_id && r.length_check === 'over' && r.decision !== 'accepted' && r.decision !== 'rejected'; }).length;
+  var waiting = routinesFor(compId).filter(function (r) { return isNeeded(r) && r.file_id && r.length_check === 'over' && (r.decision !== 'accepted' || (r.lyrics === 'unsure' && r.lyrics_ok !== 'yes')) && r.decision !== 'rejected'; }).length;
   return { comp: { name: comp.name, date: isoDate(comp.date), rooms: roomsOf(comp) }, rows: rows, waiting: waiting };
 }
 function overCsv(rep, who) {
@@ -3898,8 +3908,8 @@ function card(r, multiRoom) {
   else if (r.state === 'lyrics') more = `<div class="more"><div class="alertbox warn">B2P will listen to the lyrics and let you know.<br><span class="note">You said: ${esc(r.lyrics_note)}</span></div></div>`;
   else if (r.state === 'done' && !r.lyrics && asks()) more = `<div class="more">${lyricsAsk(r)}</div>`;
   else if (r.state === 'redo') more = `<div class="more"><div class="alertbox bad"><b class="big">Please send a new track</b>${esc(r.decision_note)}</div></div>`;
-  else if (S.err && S.err[id]) more = `<div class="more"><div class="alertbox bad" role="alert">${esc(S.err[id])}</div></div>`;
-  else if (r.unfinished) more = `<div class="more"><div class="alertbox bad" role="alert"><b class="big">Your last upload did not finish</b>${r.file_name ? 'We still have your earlier track, so nothing is lost. If you want the new one used, please choose it again' : 'So we have not got that track. Please choose the file again'} and keep this page open until it says Received.</div></div>`;
+  // an error or an unfinished upload always shows, whatever else the card says (review 12 Dec 2026)
+  if (!busy && !p) { if (S.err && S.err[id]) more += `<div class="more"><div class="alertbox bad" role="alert">${esc(S.err[id])}</div></div>`; else if (r.unfinished) more += `<div class="more"><div class="alertbox bad" role="alert"><b class="big">Your last upload did not finish</b>${r.file_name ? 'We still have your earlier track, so nothing is lost. If you want the new one used, please choose it again' : 'So we have not got that track. Please choose the file again'} and keep this page open until it says Received.</div></div>`; }
   const btn = busy || p || (S.checking && S.checking[id]) || S.queue.some(q => q.r.routine_id === id) ? '' :
     `<label class="btn ${has ? '' : 'gold'}" style="margin:0" tabindex="0" role="button" aria-label="${has ? 'Replace the track for' : 'Upload music for'} ${esc(r.title)}" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();this.querySelector('input').click()}">${ic('up')} ${has ? 'Replace' : 'Upload music'}<input type="file" accept=".mp3,.m4a,.wav,audio/mpeg,audio/mp4,audio/x-m4a,audio/wav,audio/x-wav" hidden onchange="pick('${id}', this)"></label>`;
   return `<div class="rc${r.state === 'done' ? ' isdone' : ''}" data-id="${id}"><div class="kic">${ic(r.state === 'done' ? 'check' : r.kind === 'team' ? 'team' : 'spot')}</div>
@@ -4173,7 +4183,7 @@ async function pump() {
   }
   pump.running = false;
 }
-window.addEventListener('beforeunload', e => { if (Object.keys(S.busy).length || S.queue.length) { e.preventDefault(); e.returnValue = ''; } });
+window.addEventListener('beforeunload', e => { if (Object.keys(S.busy).length || S.queue.length || Object.keys(S.pending).length) { e.preventDefault(); e.returnValue = ''; } });
 
 /* Drag a file onto a routine (computers) */
 function bindDrops() {
