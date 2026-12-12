@@ -172,7 +172,7 @@ main{max-width:1180px}
 .shead .nm{font:700 16px var(--disp);color:var(--ink)}
 .dots{display:flex;gap:3px;flex-wrap:wrap;margin-top:4px}
 .dot{width:16px;height:16px;border-radius:4px;background:var(--line);color:#fff;display:inline-flex;align-items:center;justify-content:center;font:800 11px/1 Inter,Arial,sans-serif}.dot.done::after{content:'\2713'}.dot.missing::after,.dot.redo::after{content:'\2715';font-size:10px}
-.dot.done{background:#22a061}.dot.missing,.dot.redo{background:var(--red)}.dot.decision,.dot.check,.dot.pending{background:#9fa2b4}.dot.decision::after,.dot.check::after,.dot.pending::after{content:'?'}.dot.optional{background:#cfd0dc;outline:1px dashed #8a8ca0}
+.dot.done{background:#22a061}.dot.missing,.dot.redo{background:var(--red)}.dot.decision,.dot.check,.dot.lyrics,.dot.pending{background:#9fa2b4}.dot.decision::after,.dot.check::after,.dot.lyrics::after,.dot.pending::after{content:'?'}.dot.optional{background:#cfd0dc;outline:1px dashed #8a8ca0}
 .sbody{border-top:1px solid var(--line);padding:6px 14px 0}
 .stools{margin:12px -14px 0;padding:12px 14px 14px;background:var(--tint);border-top:1px solid var(--line);border-radius:0 0 16px 16px}
 .stools .kicker{margin:0 0 8px;font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--soft);font-weight:700}
@@ -909,7 +909,7 @@ async function api(action, data) {
   if (!r.ok && r.code === 'auth') { A.t = null; try { sessionStorage.removeItem('b2p-music-staff'); localStorage.removeItem('b2p-music-staff'); } catch (e) {} signIn(); }
   return r;
 }
-const STATE = { done: ['ok', 'Received'], missing: ['bad', 'Music needed'], redo: ['bad', 'New track asked for'], decision: ['warn', 'Over the limit: decide'], check: ['warn', 'Length unknown: check'],
+const STATE = { done: ['ok', 'Received'], missing: ['bad', 'Music needed'], redo: ['bad', 'New track asked for'], decision: ['warn', 'Over the limit: decide'], check: ['warn', 'Length unknown: check'], lyrics: ['warn', 'Lyrics: listen and decide'],
   optional: ['muted', 'Second choice'], dropped: ['muted', 'Dropped (not in running order)'], withdrawn: ['muted', 'Withdrawn'], rejected: ['muted', 'Turned down'] };
 const chip = r => { const s = r.approved === 'pending' ? ['navy', 'Unapproved: check'] : STATE[r.state] || ['muted', r.state]; return `<span class="chip ${s[0]}">${esc(s[1])}</span>`; };
 const fmt = s => Track.fmt(s);
@@ -984,7 +984,7 @@ setInterval(() => quietRefresh(55000), 60000);
 function counts() {
   const o = A.ov, rs = o.schools.flatMap(s => s.routines);
   return { schools: o.schools.length, complete: o.schools.filter(s => s.needed && !s.missing).length, needed: o.schools.reduce((a, s) => a + s.needed, 0), done: o.schools.reduce((a, s) => a + s.done, 0),
-    decide: rs.filter(r => r.state === 'decision' || r.state === 'check').length, requests: o.requests.length, mm: o.mismatches.filter(m => !m.resolved).length, stale: rs.filter(r => r.export_stale).length,
+    decide: rs.filter(r => toDecide(r)).length, requests: o.requests.length, mm: o.mismatches.filter(m => !m.resolved).length, stale: rs.filter(r => r.export_stale).length,
     unsent: rs.filter(r => r.state === 'done' && r.ro_number && !r.exported_at && r.status === 'required').length };
 }
 /* Where the music stands with Dropbox, in one word and a colour: shown in the header and on the Dropbox tab, so nobody has to find the tab to know. */
@@ -1039,7 +1039,7 @@ function progPanel(n) {
     else segs.push(['n', none.length, 'Nothing in yet', 'checking who has been asked\u2026']);
     h = `${n.complete} of ${n.schools} school${n.schools === 1 ? '' : 's'} done`;
   } else {
-    const rs = o.schools.flatMap(s => s.routines), dec = rs.filter(r => r.state === 'decision' || r.state === 'check').length;
+    const rs = o.schools.flatMap(s => s.routines), dec = rs.filter(r => toDecide(r)).length;
     segs = [['g', Math.max(0, n.done - dec), 'In and OK'], ['q', dec, 'In, needs your decision', '', dec ? "tab('needs')" : ''], ['n', n.needed - n.done, 'Still to come']];
     h = `${n.done} of ${n.needed} track${n.needed === 1 ? '' : 's'} in`; sub = n.needed ? `${Math.round(n.done / n.needed * 100)}% done, ${n.needed - n.done} still to come` : 'No tracks needed yet';
   }
@@ -1062,7 +1062,7 @@ function tracker() {
   h += list.map(s => {
     const open = A.open[s.school_id] || (f && s.routines.some(hit));
     const dots = s.routines.filter(r => r.state !== 'withdrawn').map(r => `<span class="dot ${r.approved === 'pending' ? 'pending' : r.state}" role="img" aria-label="${esc(r.title)}: ${esc((STATE[r.state] || [])[1] || r.state)}" title="${esc(r.title)}: ${esc((STATE[r.state] || [])[1] || r.state)}"></span>`).join('');
-    const toCheck = s.routines.filter(r => r.state !== 'withdrawn' && (r.approved === 'pending' || r.state === 'decision' || r.state === 'check')).length;
+    const toCheck = s.routines.filter(r => r.state !== 'withdrawn' && (r.approved === 'pending' || toDecide(r))).length;
     const tag = s.missing ? `<span class="chip bad">${s.missing} missing</span>` : s.needed && toCheck ? `<span class="chip ask"><span class="qi">?</span> ${toCheck} to check</span>` : s.needed ? '<span class="chip ok">' + ic('check') + ' Complete</span>' : '';
     return `<div class="srow"><div class="shead" onclick="A.open['${s.school_id}']=!A.open['${s.school_id}'];render()"><div><span class="nm">${esc(s.name)}</span><span class="note sl">${s.done} of ${s.needed} in${s.last_opened_at ? '. Page opened ' + esc(nd(s.last_opened_at)) : s.has_link ? '. Page not opened yet' : ''}</span>
       ${s.chasers ? '<span class="chip warn">Chasers held</span>' : ''}<div class="dots">${dots}</div></div><div>${tag}</div></div>
@@ -1078,7 +1078,7 @@ function schoolBody(s) {
       ${r.school_note ? '<br><span class="note">School says: ' + esc(r.school_note) + '</span>' : ''}${r.notes ? '<br><span class="note">Note: ' + esc(r.notes) + '</span>' : ''}</td>
       <td>${chip(r)}${r.export_stale ? ' <span class="chip warn">Changed since export</span>' : ''}<br><span class="note">${r.duration ? fmt(r.duration) : ''}${r.uploaded_at ? ', ' + esc(nd(r.uploaded_at)) + (r.uploaded_by !== 'school' ? ' by B2P' : '') : ''}</span>
       ${busy ? `<div class="bar" id="bar-${r.routine_id}"><i style="width:${Math.round(busy.f * 100)}%"></i></div><span class="note" id="bt-${r.routine_id}">${esc(busy.text)}</span>` : ''}</td>
-      <td class="acts">${r.state === 'decision' || r.state === 'check' ? acceptButtons(r, true) : ''}${r.judging === 'stop' ? '<span class="chip warn">Judges stop at the limit</span> ' : r.judging === 'fade' ? '<span class="chip warn">Fade at the limit</span> ' : ''}
+      <td class="acts">${toDecide(r) ? acceptButtons(r, true) : ''}${r.judging === 'stop' ? '<span class="chip warn">Judges stop at the limit</span> ' : r.judging === 'fade' ? '<span class="chip warn">Fade at the limit</span> ' : ''}
       <div class="rtools">${busy ? '' : `<label class="btn small" style="margin:0" tabindex="0" role="button" aria-label="Upload a track for ${esc(r.title)}" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();this.querySelector('input').click()}">${ic('up')} Upload<input type="file" hidden accept=".mp3,.m4a,.wav" onchange="staffUpload('${r.routine_id}',this)"></label>`}
       <button class="btn small" onclick="A.edit={id:'${r.routine_id}'};render()">${ic('edit')} Edit</button></div></td></tr>${editing ? `<tr><td colspan="4">${editBox(r)}</td></tr>` : ''}`;
   }).join('');
@@ -1173,9 +1173,10 @@ async function hold(sid, on) {
   const r = await api('hold', { comp_id: A.comp, school_id: sid, reason }); if (!r.ok) return toast(esc(r.error)); refresh();
 }
 /* Over the limit: accepting means saying how the judges score it (Jeff, 23 Nov 2026). Danced in full either way. */
+const toDecide = r => r.state === 'decision' || r.state === 'check' || r.state === 'lyrics';
 function acceptButtons(r, small) {
   const c = 'btn small', l = A.ov.comp.limits, lim = fmt(r.kind === 'team' ? l.team : l.spotlight);
-  const head = r.state === 'decision' ? (small ? `${Math.round(r.over_by)} seconds over ${lim}. Your decision:` : 'Your decision:') : 'Length unknown. Listen, then:';
+  const head = r.state === 'decision' ? (small ? `${Math.round(r.over_by)} seconds over ${lim}. Your decision:` : 'Your decision:') : r.state === 'lyrics' ? (small ? 'Lyrics: school not sure. Listen, then:' : 'Listen, then:') : 'Length unknown. Listen, then:';
   const acc = r.state === 'decision'
     ? `<button class="${c}" onclick="decide('${r.routine_id}','accepted','full')">Judge in full</button><button class="${c}" onclick="decide('${r.routine_id}','accepted','stop')">Judges stop at ${lim}</button><button class="${c}" onclick="decide('${r.routine_id}','accepted','fade')">Fade out at ${lim}</button>`
     : `<button class="${c}" onclick="decide('${r.routine_id}','accepted')">Accept</button>`;
@@ -1204,11 +1205,11 @@ async function staffUpload(id, input) {
 
 /* ---- Needs you ---- */
 function needs() {
-  const o = A.ov, rs = o.schools.flatMap(s => s.routines.map(r => Object.assign({ school: s.name }, r))).filter(r => r.state === 'decision' || r.state === 'check');
+  const o = A.ov, rs = o.schools.flatMap(s => s.routines.map(r => Object.assign({ school: s.name }, r))).filter(r => toDecide(r));
   const l = o.comp.limits;
   let h = '<h2>Tracks to decide</h2>' + (rs.length ? rs.map(r => `<div class="card"><div class="row"><div style="flex:1"><h3>${esc(r.school)}: ${esc(r.title)}</h3>
-    <p class="big" style="margin:4px 0">${r.state === 'decision' ? `<b style="color:var(--red)">${fmt(r.duration)}</b>, limit ${fmt(r.kind === 'team' ? l.team : l.spotlight)}: <b>${Math.round(r.over_by)} seconds over</b>` : 'The length could not be read. Please listen to it.'}</p>
-    ${r.school_note ? `<div class="alertbox info"><b>The school says:</b> ${esc(r.school_note)}</div>` : ''}<p class="note">File: ${esc(r.file_name)} (in the Uploads folder on Drive)</p></div>
+    <p class="big" style="margin:4px 0">${r.state === 'lyrics' ? 'The school is not sure the lyrics are clean. Please listen.' : r.state === 'decision' ? `<b style="color:var(--red)">${fmt(r.duration)}</b>, limit ${fmt(r.kind === 'team' ? l.team : l.spotlight)}: <b>${Math.round(r.over_by)} seconds over</b>` : 'The length could not be read. Please listen to it.'}</p>
+    ${r.school_note ? `<div class="alertbox info"><b>The school says:</b> ${esc(r.school_note)}</div>` : ''}${r.lyrics === 'unsure' ? `<div class="alertbox warn"><b>Lyrics, the school says:</b> ${esc(r.lyrics_note)}</div>` : ''}${r.lead_secs >= 5 ? `<p class="note">Starts with ${Math.round(r.lead_secs)} seconds of silence.</p>` : ''}<p class="note">File: ${esc(r.file_name)} (in the Uploads folder on Drive)</p></div>
     ${acceptButtons(r)}</div></div>`).join('') : '<div class="empty">Nothing to decide.</div>');
   h += '<h2>"Something missing?" from schools</h2>' + (o.requests.length ? o.requests.map(reqCard).join('') : '<div class="empty">No requests waiting.</div>');
   return h;
@@ -1505,7 +1506,7 @@ async function send() {
 /* ---- Export ---- */
 function exporter() {
   const o = A.ov, n = counts(), rs = o.schools.flatMap(s => s.routines.map(r => Object.assign({ school: s.name }, r))).filter(r => r.status === 'required' && r.approved === 'yes');
-  const noNum = rs.filter(r => !r.ro_number).length, noMusic = rs.filter(r => r.state === 'missing' || r.state === 'redo').length, pend = rs.filter(r => r.state === 'decision' || r.state === 'check').length;
+  const noNum = rs.filter(r => !r.ro_number).length, noMusic = rs.filter(r => r.state === 'missing' || r.state === 'redo').length, pend = rs.filter(r => toDecide(r)).length;
   const blocked = !o.running_order ? 'Import the running order first.' : n.mm ? n.mm + ' running order mismatch' + (n.mm > 1 ? 'es' : '') + ' to tick first.' : '';
   return `<div class="card"><h3>Send the music to Dropbox for the music men</h3><p class="note">Files are named "012. School - Routine" in a folder per room, with a playlist in running order. A copy also goes to the "Export for music" folder on Drive, as the backup. It also happens <b>by itself every night at 2am</b> once the running order is in and ticked off, and only changed tracks are sent. Press the button to send straight away.</p>
     ${blocked ? `<div class="alertbox bad">${esc(blocked)}</div>` : ''}

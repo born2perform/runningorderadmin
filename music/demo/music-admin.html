@@ -172,7 +172,7 @@ main{max-width:1180px}
 .shead .nm{font:700 16px var(--disp);color:var(--ink)}
 .dots{display:flex;gap:3px;flex-wrap:wrap;margin-top:4px}
 .dot{width:16px;height:16px;border-radius:4px;background:var(--line);color:#fff;display:inline-flex;align-items:center;justify-content:center;font:800 11px/1 Inter,Arial,sans-serif}.dot.done::after{content:'\2713'}.dot.missing::after,.dot.redo::after{content:'\2715';font-size:10px}
-.dot.done{background:#22a061}.dot.missing,.dot.redo{background:var(--red)}.dot.decision,.dot.check,.dot.pending{background:#9fa2b4}.dot.decision::after,.dot.check::after,.dot.pending::after{content:'?'}.dot.optional{background:#cfd0dc;outline:1px dashed #8a8ca0}
+.dot.done{background:#22a061}.dot.missing,.dot.redo{background:var(--red)}.dot.decision,.dot.check,.dot.lyrics,.dot.pending{background:#9fa2b4}.dot.decision::after,.dot.check::after,.dot.lyrics::after,.dot.pending::after{content:'?'}.dot.optional{background:#cfd0dc;outline:1px dashed #8a8ca0}
 .sbody{border-top:1px solid var(--line);padding:6px 14px 0}
 .stools{margin:12px -14px 0;padding:12px 14px 14px;background:var(--tint);border-top:1px solid var(--line);border-radius:0 0 16px 16px}
 .stools .kicker{margin:0 0 8px;font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--soft);font-weight:700}
@@ -805,6 +805,7 @@ var CFG = {
   MAX_STARTS_DAY: 60,      // uploads started per school link per day
   ALERT_GAP: 3600,         // at most one staff alert per routine per hour
   LINK_DAYS_AFTER: 14,     // links stop working this many days after the competition, or when it is closed
+  LEAD_WARN: 5,             // seconds of silence at the start of a track before the school is asked about it and the music list says so
   EXPORT_FIRST: 25,         // the first export slice, so the button answers quickly
   EXPORT_SECONDS: 270,      // stop an export run after 4.5 minutes and carry on in a new run (Apps Script stops at 6)
   DROPBOX_CHUNK: 8 * 1024 * 1024,
@@ -822,8 +823,8 @@ var SHEETS = {
   Routines: ['routine_id', 'comp_id', 'school_id', 'kind', 'title', 'category', 'age_group', 'level', 'choice', 'status', 'approved',
     'source', 'ro_number', 'room', 'ro_title', 'ro_key', 'added_at', 'added_by', 'updated_at', 'notes',
     'file_id', 'file_name', 'ext', 'bytes', 'duration_secs', 'length_check', 'over_by', 'school_note', 'decision', 'decision_note', 'judging', 'decided_by', 'decided_at',
-    'uploaded_at', 'uploaded_by', 'versions', 'exported_path', 'exported_file_id', 'exported_at', 'drive_export_id', 'drive_export_src', 'drive_export_key', 'play_ok', 'play_secs', 'play_err', 'play_file', 'play_at', 'file_sig'],
-  Uploads: ['upload_id', 'routine_id', 'comp_id', 'school_id', 'link_id', 'session', 'by', 'original_name', 'ext', 'bytes', 'page_secs', 'file_secs', 'note', 'started_at', 'status', 'file_id', 'finished_at'],
+    'uploaded_at', 'uploaded_by', 'versions', 'exported_path', 'exported_file_id', 'exported_at', 'drive_export_id', 'drive_export_src', 'drive_export_key', 'play_ok', 'play_secs', 'play_err', 'play_file', 'play_at', 'file_sig', 'lyrics', 'lyrics_note', 'lead_secs'],
+  Uploads: ['upload_id', 'routine_id', 'comp_id', 'school_id', 'link_id', 'session', 'by', 'original_name', 'ext', 'bytes', 'page_secs', 'file_secs', 'note', 'started_at', 'status', 'file_id', 'finished_at', 'lyrics', 'lyrics_note', 'lead_secs'],
   RunningOrder: ['comp_id', 'room', 'ro_number', 'time', 'type', 'category', 'age', 'school', 'title', 'routine_id', 'match', 'imported_at'],
   // The running order's other timed lines (warm up, breaks, dance-offs, awards, lunch), kept for the music team's list (Jeff, 12 Dec 2026).
   RoEvents: ['comp_id', 'room', 'ro_number', 'time', 'title', 'imported_at', 'after', 'pos'],
@@ -871,6 +872,7 @@ function route(req) {
       case 'school.status': return uploadStatus(L, null, req);
       case 'school.missing': return somethingMissing(L, req);
       case 'school.note': return schoolNote(L, req);
+      case 'school.lyrics': return schoolLyrics(L, req);
     }
   }
   if (a === 'link.resend') return resendLink(req.email);
@@ -1026,7 +1028,7 @@ function staffLink(who, compId, schoolId, reset) {
 function compById(id) { return Db.read('Comps').filter(function (c) { return c.comp_id === id; })[0] || null; }
 function schoolById(id) { return Db.read('Schools').filter(function (s) { return s.school_id === id; })[0] || null; }
 function limits(comp) {
-  return { team: secsOf(comp.team_max_secs, CFG.TEAM_MAX), spotlight: secsOf(comp.spot_max_secs, CFG.SPOT_MAX), leeway: secsOf(comp.leeway_secs, CFG.LEEWAY), note_min: CFG.NOTE_MIN };
+  return { team: secsOf(comp.team_max_secs, CFG.TEAM_MAX), spotlight: secsOf(comp.spot_max_secs, CFG.SPOT_MAX), leeway: secsOf(comp.leeway_secs, CFG.LEEWAY), note_min: CFG.NOTE_MIN, lead_warn: CFG.LEAD_WARN };
 }
 /* A time limit typed in the sheet: 210, "3:30", or a Sheets time value (a Date) all work. */
 function secsOf(v, dflt) {
@@ -1057,8 +1059,12 @@ function musicState(r) {
   if (r.decision === 'rejected') return 'redo';
   if (r.length_check === 'over' && r.decision !== 'accepted') return 'decision';
   if (r.length_check === 'unknown' && r.decision !== 'accepted') return 'check';
+  if (r.lyrics === 'unsure' && r.decision !== 'accepted') return 'lyrics';   // the school was not sure the lyrics are clean: B2P listens (Jeff, 12 Dec 2026)
   return 'done';
 }
+function toDecide(st) { return st === 'decision' || st === 'check' || st === 'lyrics'; }
+function lyricsAnswer(v) { v = str(v); return v === 'clean' || v === 'unsure' ? v : ''; }
+function leadSecs(v) { var n = Number(v); return isFinite(n) && n >= 0 && n < 600 ? Math.round(n * 10) / 10 : ''; }
 /* Counts towards "complete": required, not turned down. Pending "Something missing?" routines count once B2P approves them. */
 function isNeeded(r) { return r.status === 'required' && r.approved !== 'no' && r.approved !== 'pending'; }
 function isMissing(r) { var s = musicState(r); return isNeeded(r) && (s === 'missing' || s === 'redo'); }
@@ -1086,7 +1092,7 @@ function publicRoutine(r, staff) {
     choice: r.choice || 'first', status: r.status, approved: r.approved || 'yes', ro_number: str(r.ro_number), room: r.room || '',
     state: musicState(r), duration: num(r.duration_secs, null), length_check: r.length_check || '', over_by: num(r.over_by, null),
     uploaded_at: isoTime(r.uploaded_at), versions: num(r.versions, 0), decision: r.decision || '', decision_note: r.decision_note || '',
-    school_note: r.school_note || '', file_name: r.file_name || '' };
+    school_note: r.school_note || '', file_name: r.file_name || '', lyrics: r.lyrics || '', lyrics_note: r.lyrics_note || '', lead_secs: num(r.lead_secs, null) };
   if (staff) { o.school_id = r.school_id; o.source = r.source; o.notes = r.notes || ''; o.file_id = r.file_id || ''; o.uploaded_by = r.uploaded_by || '';
     o.exported_at = isoTime(r.exported_at); o.export_stale = !!(r.file_id && ((r.exported_file_id && r.exported_file_id !== r.file_id) || (r.drive_export_src && r.drive_export_src !== r.file_id)));
     o.added_by = r.added_by || ''; o.ro_title = r.ro_title || ''; o.linked_by_hand = !!r.ro_key; o.judging = r.judging || ''; o.decided_by = r.decided_by || '';
@@ -1138,16 +1144,19 @@ function startUpload(L, who, req) {
   var note = clipNote(req.note);
   if (secs !== null && isOver(comp, r, secs) && note.trim().length < CFG.NOTE_MIN)
     throw userError('This track is longer than the limit. Please tell us why before it is sent.', 'note');
+  // the lyrics question (school page from 12 Dec 2026; an older page or a staff upload sends none)
+  var lyrics = lyricsAnswer(req.lyrics), lyricsNote = lyrics === 'unsure' ? clipNote(req.lyrics_note) : '', lead = leadSecs(req.lead_secs);
+  if (lyrics === 'unsure' && lyricsNote.trim().length < 3) throw userError('Please tell us what is in the lyrics, and roughly when.', 'note');
   var id = 'U' + randomCode(12);
   var folder = Store.folder(comp, 'Uploads');
   var origin = req.direct === true ? pageOrigin() : '';
   var session = Store.createSession('Uploading ' + id + '.' + ext, CFG.TYPES[ext], bytes, folder, origin);
   var up = { upload_id: id, routine_id: r.routine_id, comp_id: r.comp_id, school_id: r.school_id, link_id: L ? L.link.link_id : '', by: who || 'school',
-    ext: ext, bytes: bytes, page_secs: secs, note: note, session: session, offset: 0, started: nowIso(), direct: !!origin };
+    ext: ext, bytes: bytes, page_secs: secs, note: note, session: session, offset: 0, started: nowIso(), direct: !!origin, lyrics: lyrics, lyrics_note: lyricsNote, lead_secs: lead };
   CacheService.getScriptCache().put('up:' + id, JSON.stringify(up), CFG.UPLOAD_TTL);
   // The sheet keeps enough to finish the upload even if the cache is lost (review 23 Nov 2026)
   Db.append('Uploads', [{ upload_id: id, routine_id: r.routine_id, comp_id: r.comp_id, school_id: r.school_id, link_id: up.link_id, by: up.by, original_name: name,
-    ext: ext, bytes: bytes, page_secs: secs === null ? '' : secs, note: note, started_at: up.started, status: 'started', session: session }]);
+    ext: ext, bytes: bytes, page_secs: secs === null ? '' : secs, note: note, started_at: up.started, status: 'started', session: session, lyrics: lyrics, lyrics_note: lyricsNote, lead_secs: lead }]);
   return { upload_id: id, chunk: CFG.CHUNK, unit: CFG.CHUNK_UNIT, school: school ? school.name : '', direct: origin ? session : '', direct_chunk: CFG.DIRECT_CHUNK };
 }
 /* The pages' own web address (scheme and host only), from PAGE_URL. '' if it is not set. */
@@ -1168,7 +1177,7 @@ function heldUpload(L, who, id) {
     var row = Db.read('Uploads').filter(function (x) { return x.upload_id === id; })[0];
     if (row && row.session && (row.status === 'started' || row.status === 'unfinished' || row.status === 'done')) {
       up = { upload_id: id, routine_id: row.routine_id, comp_id: row.comp_id, school_id: row.school_id, link_id: row.link_id || '', by: row.by, ext: row.ext,
-        bytes: num(row.bytes, 0), page_secs: num(row.page_secs, null), note: row.note || '', session: row.session, offset: -1, started: isoTime(row.started_at),
+        bytes: num(row.bytes, 0), page_secs: num(row.page_secs, null), note: row.note || '', lyrics: row.lyrics || '', lyrics_note: row.lyrics_note || '', lead_secs: row.lead_secs === '' || row.lead_secs == null ? '' : row.lead_secs, session: row.session, offset: -1, started: isoTime(row.started_at),
         done: row.status === 'done', file_id: row.file_id || '', file_secs: num(row.file_secs, null), lost: true };
     }
   }
@@ -1282,11 +1291,12 @@ function finishUpload(up, fileId) {
     var name = driveName(r, school, ext), t = nowIso();
     var patch = { file_id: fileId, file_name: name, ext: ext, bytes: up.bytes, duration_secs: secs === null ? '' : secs, length_check: check,
       over_by: check === 'over' ? Math.round(secs - max) : '', school_note: up.note || '', decision: '', decision_note: '', judging: '', decided_by: '', decided_at: '',
-      uploaded_at: t, uploaded_by: up.by, versions: num(r.versions, 0) + 1, updated_at: t, file_sig: up.sniff_sig || '' };
+      uploaded_at: t, uploaded_by: up.by, versions: num(r.versions, 0) + 1, updated_at: t, file_sig: up.sniff_sig || '',
+      lyrics: up.lyrics || '', lyrics_note: up.lyrics_note || '', lead_secs: up.lead_secs === undefined ? '' : up.lead_secs };
     // the sheet first, then the files: if Google stops part way, the routine already points at the new track
     Db.update('Routines', function (x) { return x.routine_id === r.routine_id; }, patch);
     Db.update('Uploads', function (x) { return x.upload_id === up.upload_id; }, { status: 'done', file_id: fileId, finished_at: t, file_secs: up.file_secs || '' });
-    if (check !== 'ok') clearComplete(up.comp_id, up.school_id);
+    if (check !== 'ok' || patch.lyrics === 'unsure') clearComplete(up.comp_id, up.school_id);
     Object.keys(patch).forEach(function (k) { r[k] = patch[k]; });
     // the very same file already on another of this school's routines: probably the wrong track picked (review 4 Dec 2026)
     var twin = Db.read('Routines').filter(function (x) { return x.comp_id === r.comp_id && x.school_id === r.school_id && x.routine_id !== r.routine_id && x.file_id && up.sniff_sig && str(x.file_sig) === up.sniff_sig; })[0];   // same size AND same first 256 KB (review 5 Dec 2026)
@@ -1301,10 +1311,29 @@ function finishUpload(up, fileId) {
   if (res.twin) log(up.by, up.comp_id, up.school_id, r.routine_id, 'same file as another routine', 'file_name', '', 'identical to the track for ' + res.twin.title);
   if (res.check === 'over') alertStaff('over', res.comp, res.school, [r], up.note);
   if (res.check === 'unknown') alertStaff('unknown', res.comp, res.school, [r], up.note);
+  if (r.lyrics === 'unsure') alertStaff('lyrics', res.comp, res.school, [r], r.lyrics_note);
   maybeComplete(res.comp, res.school);
   return { offset: up.bytes, done: true, routine: up.routine, same_as: up.same_as || '' };
 }
 
+/* A track sent before the lyrics question existed (12 Dec 2026): the school answers it on its page afterwards. */
+function schoolLyrics(L, req) {
+  var lyrics = lyricsAnswer(req.lyrics), note = lyrics === 'unsure' ? clipNote(req.lyrics_note) : '';
+  if (!lyrics) throw userError('Please choose an answer.', 'note');
+  if (lyrics === 'unsure' && note.trim().length < 3) throw userError('Please tell us what is in the lyrics, and roughly when.', 'note');
+  var r = withLock(function () {
+    var r = Db.read('Routines').filter(function (x) { return x.routine_id === str(req.routine_id) && x.school_id === L.school.school_id && x.comp_id === L.comp.comp_id; })[0];
+    if (!r || !r.file_id) throw userError('Please reload the page.', 'reload');
+    var p = { lyrics: lyrics, lyrics_note: note, updated_at: nowIso() };
+    if (lyrics === 'unsure' && r.decision === 'accepted') { p.decision = ''; p.decided_by = ''; p.decided_at = ''; }   // B2P listens again
+    Db.update('Routines', function (x) { return x.routine_id === r.routine_id; }, p);
+    log('school', r.comp_id, r.school_id, r.routine_id, 'school answered lyrics question', 'lyrics', r.lyrics || '', lyrics + (note ? ' - ' + note : ''));
+    Object.keys(p).forEach(function (k) { r[k] = p[k]; });
+    return r;
+  });
+  if (lyrics === 'unsure') { clearComplete(L.comp.comp_id, L.school.school_id); alertStaff('lyrics', L.comp, L.school, [r], note); }
+  return { routine: publicRoutine(r, false) };
+}
 /* The page could not read the length, so the school was not asked why it is over: it can say why afterwards. */
 function schoolNote(L, req) {
   var note = clipNote(req.note);
@@ -1589,7 +1618,7 @@ function decideRequest(who, reqId, decision, note, target, details) {
     }
     else Db.update('Routines', function (x) { return x.routine_id === q.routine_id; }, { approved: 'no', status: 'withdrawn', updated_at: t });
     if (to && mine && mine.file_id && (!to.file_id || isoTime(mine.uploaded_at) > isoTime(to.uploaded_at))) {   // its music is newer: it becomes that routine's track
-      var keep = ['file_id', 'file_name', 'ext', 'bytes', 'duration_secs', 'length_check', 'over_by', 'school_note', 'uploaded_at', 'uploaded_by'], patch = { versions: num(to.versions, 0) + 1, updated_at: t,
+      var keep = ['file_id', 'file_name', 'ext', 'bytes', 'duration_secs', 'length_check', 'over_by', 'school_note', 'uploaded_at', 'uploaded_by', 'lyrics', 'lyrics_note', 'lead_secs'], patch = { versions: num(to.versions, 0) + 1, updated_at: t,
         decision: '', decision_note: '', judging: '', decided_by: '', decided_at: '' };
       keep.forEach(function (k) { patch[k] = mine[k]; });
       Db.update('Routines', function (x) { return x.routine_id === to.routine_id; }, patch);
@@ -2300,7 +2329,7 @@ function uploadDigest(comp, today) {
     var have = rs.filter(function (r) { return r.file_id; }).length, seen = {};
     var items = bySchool[sid].filter(function (x) { if (seen[x.routine_id]) return false; seen[x.routine_id] = 1; return true; }).map(function (x) {
       var r = all.filter(function (y) { return y.routine_id === x.routine_id; })[0] || {}, s = musicState(r);
-      var flag = s === 'decision' || s === 'check' ? ' <b style="color:#b3261e">needs your decision</b>' : '';
+      var flag = toDecide(s) ? ' <b style="color:#b3261e">needs your decision</b>' : '';
       if (flag) decide++;
       return '<li>' + esc(r.title || x.routine_id) + (r.duration_secs ? ' (' + fmtSecs(r.duration_secs) + ')' : '') + (x.action === 'music replaced' ? ', a new version' : '') + flag + '</li>';
     }).join('');
@@ -2385,7 +2414,7 @@ function healthCheck() {
   var comps = Db.read('Comps').filter(function (c) { return !/closed|done/i.test(str(c.status)); });
   comps.forEach(function (comp) {
     var rs = routinesFor(comp.comp_id), old = function (t) { var x = Date.parse(isoTime(t)); return x && nowDate().getTime() - x > 2 * 864e5; };
-    var waiting = rs.filter(function (r) { var st = musicState(r); return isNeeded(r) && (st === 'decision' || st === 'check') && old(r.uploaded_at); });
+    var waiting = rs.filter(function (r) { var st = musicState(r); return isNeeded(r) && toDecide(st) && old(r.uploaded_at); });
     if (waiting.length) lines.push(['warn', comp.name + ': ' + waiting.length + ' track' + (waiting.length > 1 ? 's have' : ' has') + ' waited over 2 days for your decision', waiting.slice(0, 8).map(function (r) { return r.title; }).join(', ')]);
     var reqs = Db.read('Requests').filter(function (q) { return q.comp_id === comp.comp_id && q.status === 'pending' && old(q.created_at); });
     if (reqs.length) lines.push(['warn', comp.name + ': ' + reqs.length + ' "Something missing?" waiting over 2 days', reqs.slice(0, 8).map(function (q) { return q.title; }).join(', ')]);
@@ -2525,7 +2554,7 @@ var Mails = (function () {
     staff: function (kind, comp, school, rs, note) {
       var r = rs[0], l = limits(comp), max = r.kind === 'team' ? l.team : l.spotlight;
       var head = { over: 'OVER THE TIME LIMIT: ' + r.title + ' (' + fmtSecs(r.duration_secs) + ', limit ' + fmtSecs(max) + ')',
-        unknown: 'Track length could not be read: ' + r.title, missing: 'Something missing? ' + (school ? school.name : '') + ': ' + r.title }[kind];
+        unknown: 'Track length could not be read: ' + r.title, lyrics: 'Please listen to the lyrics: ' + r.title, missing: 'Something missing? ' + (school ? school.name : '') + ': ' + r.title }[kind];
       var body = '<p style="font-size:18px;color:#b3261e"><b>' + esc(head) + '</b></p><p><b>School:</b> ' + esc(school ? school.name : '') + '<br><b>Competition:</b> ' + esc(comp.name) +
         '<br><b>Routine:</b> ' + esc(r.title) + ' (' + r.kind + ')' + (r.duration_secs ? '<br><b>Length:</b> ' + fmtSecs(r.duration_secs) + ' (' + (Number(r.over_by) > 0 ? Math.round(r.over_by) + ' seconds over' : 'limit ' + fmtSecs(max)) + ')' : '') + '</p>' +
         (note ? '<p><b>What the school said:</b><br>' + esc(note).replace(/\n/g, '<br>') + '</p>' : kind === 'over' ? '<p style="color:#b3261e"><b>NO REASON GIVEN YET.</b> The school has been asked to say why on their music page; you will get another email if they do.</p>' : '') +
@@ -2795,6 +2824,7 @@ function musicList(comp, room, schools) {
     if (!r.file_id) note = 'NO MUSIC YET';
     else if (held[r.routine_id]) note = 'NO MUSIC YET';
     else if (r.length_check === 'over') { over = true; note = r.judging === 'fade' ? 'FADE OUT AT ' + fmtSecs(limitFor(comp, r)) : 'PLAY IN FULL'; }
+    if (r.file_id && !held[r.routine_id] && num(r.lead_secs, 0) >= CFG.LEAD_WARN) note = (note ? note + '. ' : '') + Math.round(num(r.lead_secs, 0)) + ' s SILENCE AT START';
     return { line: false, n: str(r.ro_number), time: times[normRo(r.ro_number)] || '', school: s ? s.name : '', title: r.title, type: r.kind === 'team' ? 'Team' : 'Spotlight',
       length: r.file_id && st !== 'missing' ? fmtSecs(r.duration_secs) : '', note: note, warn: !r.file_id || !!held[r.routine_id], over: over };
   });
@@ -3237,7 +3267,7 @@ function exportBlockers(comp) {
     var mm = openMismatches(id).length; if (mm) b.push(mm + ' running order mismatch' + (mm > 1 ? 'es are' : ' is') + ' not ticked off (Running order tab).');
   }
   var rs = routinesFor(id).filter(isNeeded);
-  var dec = rs.filter(function (r) { var s = musicState(r); return s === 'decision' || s === 'check'; }).length;
+  var dec = rs.filter(function (r) { var s = musicState(r); return toDecide(s); }).length;
   if (dec) b.push(dec + ' track' + (dec > 1 ? 's are' : ' is') + ' waiting for your decision, so ' + (dec > 1 ? 'they are' : 'it is') + ' held back (Needs you tab).');
   var clash = numberClashes(id); if (clash.length) b.push('Two routines share a running order number: ' + clash.join('; ') + '.');
   var req = Db.read('Requests').filter(function (q) { return q.comp_id === id && q.status === 'pending'; }).length;
@@ -3309,7 +3339,7 @@ function exportSummaryData(comp) {
     if (byRoom[room]) byRoom[room].total++;
     if (st === 'done' && r.drive_export_src === r.file_id) byRoom[room] && byRoom[room].ready++;
     if (st === 'missing' || st === 'redo') missing.push(nm);
-    else if (st === 'decision' || st === 'check') held.push(nm);
+    else if (toDecide(st)) held.push(nm);
     else if (st === 'done' && r.drive_export_src !== r.file_id) held.push(nm + ' (not exported yet)');
     if (r.length_check === 'over' && r.decision === 'accepted') over.push(nm + ' (' + (JUDGING[r.judging] || r.judging || 'in full') + ')');
   });
@@ -3883,7 +3913,7 @@ async function api(action, data) {
   if (!r.ok && r.code === 'auth') { A.t = null; try { sessionStorage.removeItem('b2p-music-staff'); localStorage.removeItem('b2p-music-staff'); } catch (e) {} signIn(); }
   return r;
 }
-const STATE = { done: ['ok', 'Received'], missing: ['bad', 'Music needed'], redo: ['bad', 'New track asked for'], decision: ['warn', 'Over the limit: decide'], check: ['warn', 'Length unknown: check'],
+const STATE = { done: ['ok', 'Received'], missing: ['bad', 'Music needed'], redo: ['bad', 'New track asked for'], decision: ['warn', 'Over the limit: decide'], check: ['warn', 'Length unknown: check'], lyrics: ['warn', 'Lyrics: listen and decide'],
   optional: ['muted', 'Second choice'], dropped: ['muted', 'Dropped (not in running order)'], withdrawn: ['muted', 'Withdrawn'], rejected: ['muted', 'Turned down'] };
 const chip = r => { const s = r.approved === 'pending' ? ['navy', 'Unapproved: check'] : STATE[r.state] || ['muted', r.state]; return `<span class="chip ${s[0]}">${esc(s[1])}</span>`; };
 const fmt = s => Track.fmt(s);
@@ -3958,7 +3988,7 @@ setInterval(() => quietRefresh(55000), 60000);
 function counts() {
   const o = A.ov, rs = o.schools.flatMap(s => s.routines);
   return { schools: o.schools.length, complete: o.schools.filter(s => s.needed && !s.missing).length, needed: o.schools.reduce((a, s) => a + s.needed, 0), done: o.schools.reduce((a, s) => a + s.done, 0),
-    decide: rs.filter(r => r.state === 'decision' || r.state === 'check').length, requests: o.requests.length, mm: o.mismatches.filter(m => !m.resolved).length, stale: rs.filter(r => r.export_stale).length,
+    decide: rs.filter(r => toDecide(r)).length, requests: o.requests.length, mm: o.mismatches.filter(m => !m.resolved).length, stale: rs.filter(r => r.export_stale).length,
     unsent: rs.filter(r => r.state === 'done' && r.ro_number && !r.exported_at && r.status === 'required').length };
 }
 /* Where the music stands with Dropbox, in one word and a colour: shown in the header and on the Dropbox tab, so nobody has to find the tab to know. */
@@ -4013,7 +4043,7 @@ function progPanel(n) {
     else segs.push(['n', none.length, 'Nothing in yet', 'checking who has been asked\u2026']);
     h = `${n.complete} of ${n.schools} school${n.schools === 1 ? '' : 's'} done`;
   } else {
-    const rs = o.schools.flatMap(s => s.routines), dec = rs.filter(r => r.state === 'decision' || r.state === 'check').length;
+    const rs = o.schools.flatMap(s => s.routines), dec = rs.filter(r => toDecide(r)).length;
     segs = [['g', Math.max(0, n.done - dec), 'In and OK'], ['q', dec, 'In, needs your decision', '', dec ? "tab('needs')" : ''], ['n', n.needed - n.done, 'Still to come']];
     h = `${n.done} of ${n.needed} track${n.needed === 1 ? '' : 's'} in`; sub = n.needed ? `${Math.round(n.done / n.needed * 100)}% done, ${n.needed - n.done} still to come` : 'No tracks needed yet';
   }
@@ -4036,7 +4066,7 @@ function tracker() {
   h += list.map(s => {
     const open = A.open[s.school_id] || (f && s.routines.some(hit));
     const dots = s.routines.filter(r => r.state !== 'withdrawn').map(r => `<span class="dot ${r.approved === 'pending' ? 'pending' : r.state}" role="img" aria-label="${esc(r.title)}: ${esc((STATE[r.state] || [])[1] || r.state)}" title="${esc(r.title)}: ${esc((STATE[r.state] || [])[1] || r.state)}"></span>`).join('');
-    const toCheck = s.routines.filter(r => r.state !== 'withdrawn' && (r.approved === 'pending' || r.state === 'decision' || r.state === 'check')).length;
+    const toCheck = s.routines.filter(r => r.state !== 'withdrawn' && (r.approved === 'pending' || toDecide(r))).length;
     const tag = s.missing ? `<span class="chip bad">${s.missing} missing</span>` : s.needed && toCheck ? `<span class="chip ask"><span class="qi">?</span> ${toCheck} to check</span>` : s.needed ? '<span class="chip ok">' + ic('check') + ' Complete</span>' : '';
     return `<div class="srow"><div class="shead" onclick="A.open['${s.school_id}']=!A.open['${s.school_id}'];render()"><div><span class="nm">${esc(s.name)}</span><span class="note sl">${s.done} of ${s.needed} in${s.last_opened_at ? '. Page opened ' + esc(nd(s.last_opened_at)) : s.has_link ? '. Page not opened yet' : ''}</span>
       ${s.chasers ? '<span class="chip warn">Chasers held</span>' : ''}<div class="dots">${dots}</div></div><div>${tag}</div></div>
@@ -4052,7 +4082,7 @@ function schoolBody(s) {
       ${r.school_note ? '<br><span class="note">School says: ' + esc(r.school_note) + '</span>' : ''}${r.notes ? '<br><span class="note">Note: ' + esc(r.notes) + '</span>' : ''}</td>
       <td>${chip(r)}${r.export_stale ? ' <span class="chip warn">Changed since export</span>' : ''}<br><span class="note">${r.duration ? fmt(r.duration) : ''}${r.uploaded_at ? ', ' + esc(nd(r.uploaded_at)) + (r.uploaded_by !== 'school' ? ' by B2P' : '') : ''}</span>
       ${busy ? `<div class="bar" id="bar-${r.routine_id}"><i style="width:${Math.round(busy.f * 100)}%"></i></div><span class="note" id="bt-${r.routine_id}">${esc(busy.text)}</span>` : ''}</td>
-      <td class="acts">${r.state === 'decision' || r.state === 'check' ? acceptButtons(r, true) : ''}${r.judging === 'stop' ? '<span class="chip warn">Judges stop at the limit</span> ' : r.judging === 'fade' ? '<span class="chip warn">Fade at the limit</span> ' : ''}
+      <td class="acts">${toDecide(r) ? acceptButtons(r, true) : ''}${r.judging === 'stop' ? '<span class="chip warn">Judges stop at the limit</span> ' : r.judging === 'fade' ? '<span class="chip warn">Fade at the limit</span> ' : ''}
       <div class="rtools">${busy ? '' : `<label class="btn small" style="margin:0" tabindex="0" role="button" aria-label="Upload a track for ${esc(r.title)}" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();this.querySelector('input').click()}">${ic('up')} Upload<input type="file" hidden accept=".mp3,.m4a,.wav" onchange="staffUpload('${r.routine_id}',this)"></label>`}
       <button class="btn small" onclick="A.edit={id:'${r.routine_id}'};render()">${ic('edit')} Edit</button></div></td></tr>${editing ? `<tr><td colspan="4">${editBox(r)}</td></tr>` : ''}`;
   }).join('');
@@ -4147,9 +4177,10 @@ async function hold(sid, on) {
   const r = await api('hold', { comp_id: A.comp, school_id: sid, reason }); if (!r.ok) return toast(esc(r.error)); refresh();
 }
 /* Over the limit: accepting means saying how the judges score it (Jeff, 23 Nov 2026). Danced in full either way. */
+const toDecide = r => r.state === 'decision' || r.state === 'check' || r.state === 'lyrics';
 function acceptButtons(r, small) {
   const c = 'btn small', l = A.ov.comp.limits, lim = fmt(r.kind === 'team' ? l.team : l.spotlight);
-  const head = r.state === 'decision' ? (small ? `${Math.round(r.over_by)} seconds over ${lim}. Your decision:` : 'Your decision:') : 'Length unknown. Listen, then:';
+  const head = r.state === 'decision' ? (small ? `${Math.round(r.over_by)} seconds over ${lim}. Your decision:` : 'Your decision:') : r.state === 'lyrics' ? (small ? 'Lyrics: school not sure. Listen, then:' : 'Listen, then:') : 'Length unknown. Listen, then:';
   const acc = r.state === 'decision'
     ? `<button class="${c}" onclick="decide('${r.routine_id}','accepted','full')">Judge in full</button><button class="${c}" onclick="decide('${r.routine_id}','accepted','stop')">Judges stop at ${lim}</button><button class="${c}" onclick="decide('${r.routine_id}','accepted','fade')">Fade out at ${lim}</button>`
     : `<button class="${c}" onclick="decide('${r.routine_id}','accepted')">Accept</button>`;
@@ -4178,11 +4209,11 @@ async function staffUpload(id, input) {
 
 /* ---- Needs you ---- */
 function needs() {
-  const o = A.ov, rs = o.schools.flatMap(s => s.routines.map(r => Object.assign({ school: s.name }, r))).filter(r => r.state === 'decision' || r.state === 'check');
+  const o = A.ov, rs = o.schools.flatMap(s => s.routines.map(r => Object.assign({ school: s.name }, r))).filter(r => toDecide(r));
   const l = o.comp.limits;
   let h = '<h2>Tracks to decide</h2>' + (rs.length ? rs.map(r => `<div class="card"><div class="row"><div style="flex:1"><h3>${esc(r.school)}: ${esc(r.title)}</h3>
-    <p class="big" style="margin:4px 0">${r.state === 'decision' ? `<b style="color:var(--red)">${fmt(r.duration)}</b>, limit ${fmt(r.kind === 'team' ? l.team : l.spotlight)}: <b>${Math.round(r.over_by)} seconds over</b>` : 'The length could not be read. Please listen to it.'}</p>
-    ${r.school_note ? `<div class="alertbox info"><b>The school says:</b> ${esc(r.school_note)}</div>` : ''}<p class="note">File: ${esc(r.file_name)} (in the Uploads folder on Drive)</p></div>
+    <p class="big" style="margin:4px 0">${r.state === 'lyrics' ? 'The school is not sure the lyrics are clean. Please listen.' : r.state === 'decision' ? `<b style="color:var(--red)">${fmt(r.duration)}</b>, limit ${fmt(r.kind === 'team' ? l.team : l.spotlight)}: <b>${Math.round(r.over_by)} seconds over</b>` : 'The length could not be read. Please listen to it.'}</p>
+    ${r.school_note ? `<div class="alertbox info"><b>The school says:</b> ${esc(r.school_note)}</div>` : ''}${r.lyrics === 'unsure' ? `<div class="alertbox warn"><b>Lyrics, the school says:</b> ${esc(r.lyrics_note)}</div>` : ''}${r.lead_secs >= 5 ? `<p class="note">Starts with ${Math.round(r.lead_secs)} seconds of silence.</p>` : ''}<p class="note">File: ${esc(r.file_name)} (in the Uploads folder on Drive)</p></div>
     ${acceptButtons(r)}</div></div>`).join('') : '<div class="empty">Nothing to decide.</div>');
   h += '<h2>"Something missing?" from schools</h2>' + (o.requests.length ? o.requests.map(reqCard).join('') : '<div class="empty">No requests waiting.</div>');
   return h;
@@ -4479,7 +4510,7 @@ async function send() {
 /* ---- Export ---- */
 function exporter() {
   const o = A.ov, n = counts(), rs = o.schools.flatMap(s => s.routines.map(r => Object.assign({ school: s.name }, r))).filter(r => r.status === 'required' && r.approved === 'yes');
-  const noNum = rs.filter(r => !r.ro_number).length, noMusic = rs.filter(r => r.state === 'missing' || r.state === 'redo').length, pend = rs.filter(r => r.state === 'decision' || r.state === 'check').length;
+  const noNum = rs.filter(r => !r.ro_number).length, noMusic = rs.filter(r => r.state === 'missing' || r.state === 'redo').length, pend = rs.filter(r => toDecide(r)).length;
   const blocked = !o.running_order ? 'Import the running order first.' : n.mm ? n.mm + ' running order mismatch' + (n.mm > 1 ? 'es' : '') + ' to tick first.' : '';
   return `<div class="card"><h3>Send the music to Dropbox for the music men</h3><p class="note">Files are named "012. School - Routine" in a folder per room, with a playlist in running order. A copy also goes to the "Export for music" folder on Drive, as the backup. It also happens <b>by itself every night at 2am</b> once the running order is in and ticked off, and only changed tracks are sent. Press the button to send straight away.</p>
     ${blocked ? `<div class="alertbox bad">${esc(blocked)}</div>` : ''}
