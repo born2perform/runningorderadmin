@@ -2895,10 +2895,12 @@ var D = null, closed = false;
 function problem(t) { $('loading').hidden = true; $('problem').hidden = false; $('probText').textContent = t; }
 if (!K) return problem('Please open this page from the button in your email from Born2Perform.');
 // keep the private key out of the address bar, so a screenshot or a shared screen does not show it
+var BACK = param('paid') ? 'paid' : param('back') ? 'back' : '';   // back from paying Born2Perform for a family (Jeff, 12 Dec 2026)
 try { if (param('k')) history.replaceState(null, '', location.pathname); } catch (e) {}
 function staffT() { try { return localStorage.getItem('b2p-shirts-staff') || sessionStorage.getItem('b2p-shirts-staff') || ''; } catch (e) { return ''; } }
 function call(req, btn) { req.k = K; var st = staffT(); if (st) req.t = st; return busy(btn, api(req)).then(function (r) { if (r.orders) draw(r); return r; }, function (e) { toast(e.message, true); throw e; }); }
-function load() { return api({ action: 'school.get', k: K, t: staffT() || undefined }).then(function (r) { $('loading').hidden = true; $('main').hidden = false; draw(r); }, function (e) { problem(e.message); }); }
+function load() { return api({ action: 'school.get', k: K, t: staffT() || undefined }).then(function (r) { $('loading').hidden = true; $('main').hidden = false; draw(r);
+  if (BACK) { toast(BACK === 'paid' ? 'Thank you, paid. The family is on your list.' : 'Not paid, so nothing was added. You can try again.'); BACK = ''; } }, function (e) { problem(e.message); }); }
 function short(t) { return String(t || '').replace(/^\w{3} /, '').replace(/ \d{4}$/, ''); }
 
 var FILTER = 'all', MSG = '';
@@ -2935,11 +2937,11 @@ function draw(r) {
   $('nShirts').textContent = t.shirts;
   $('nShirtsLbl').textContent = (t.shirts === 1 ? 'Official Finalist shirt' : 'Official Finalist shirts') + ' ordered';
   var per = c.commission === undefined ? 1 : Number(c.commission), bought = t.card_shirts + t.school_shirts;   // £1 for every shirt a family buys, by card or through the school (Jeff 10 Dec 2026: the two numbers must agree)
-  $('sCredit').textContent = money(bought * per); $('sCreditL').textContent = 'your thank you, ' + money(per) + ' a shirt, paid after orders close';
+  var owed = t.owed !== undefined ? t.owed : Math.round((t.invoice + t.school_shirts * per) * 100) / 100, net = Math.round(((t.thanks !== undefined ? t.thanks : bought * per) - owed) * 100) / 100;
+  $('sCredit').textContent = money(bought * per); $('sCreditL').textContent = 'your thank you, ' + money(per) + ' a shirt' + (net > 0 ? ', ' + money(net) + ' paid to you after orders close' : '');
   $('sFam').textContent = t.families; $('sFamL').textContent = t.families === 1 ? 'family ordered' : 'families ordered';
   $('sSchoolBox').hidden = !t.school_shirts; $('sSchool').textContent = t.school_shirts;
-  var owed = t.owed !== undefined ? t.owed : Math.round((t.invoice + t.school_shirts * per) * 100) / 100, net = Math.round((bought * per - owed) * 100) / 100;
-  $('sSchoolL').textContent = (t.school_shirts === 1 ? 'shirt' : 'shirts') + ' paying you (' + money(owed) + ' collected). After close: ' + (net >= 0 ? 'we pay you ' + money(net) : 'you pay us ' + money(-net));
+  $('sSchoolL').textContent = (t.school_shirts === 1 ? 'shirt' : 'shirts') + ' paying you' + (owed ? ' (' + money(owed) + ' collected)' + (net < 0 ? '. After close you pay us ' + money(-net) : '') : '');
   // key dates
   var now = Date.now(), steps = [
     { d: null, b: 'Today', s: closed ? 'Orders closed' : 'Orders open' },
@@ -2976,7 +2978,7 @@ function draw(r) {
   var F = r.fund || { requests: [] }, fr = F.requests || [];
   $('hand').hidden = !(F.open || r.staff && !closed || fr.length); $('handBtn').hidden = !(F.open || r.staff) || closed;
   $('handReqs').innerHTML = fr.map(function (q) { return '<div class="hreq ' + q.status + '"><b>' + h(q.size) + '</b><span>' + (q.status === 'yes' ? '\u2713 Set aside for you' : q.status === 'no' ? 'Not this time' : 'We will let you know by ' + h(String(F.decide_text || '').replace(/ \d{4}$/, ''))) + '</span></div>'; }).join('');
-  $('help').innerHTML = closed ? '' : 'You can change a size until <b>' + h(short(c.close_text)) + '</b>. A family can give you the money instead: you collect <b>' + money(c.price) + '</b> a shirt and still get your ' + money(c.commission) + '. After orders close we settle up in one statement. To cancel a card order, email info@born2performevents.co.uk and we refund the family.';
+  $('help').innerHTML = closed ? '' : 'You can change a size until <b>' + h(short(c.close_text)) + '</b>. A family can give you the money instead: you collect <b>' + money(c.price) + '</b> a shirt' + (c.school_card ? ' and pay us <b>' + money(c.price - c.commission) + '</b> a shirt by card when you add them.' : ' and still get your ' + money(c.commission) + '. After orders close we settle up in one statement.') + ' To cancel a card order, email info@born2performevents.co.uk and we refund the family.';
   drawList();
 }
 function drawList() {
@@ -3034,12 +3036,15 @@ $('addBtn').onclick = function () { openAdd(false); };
 $('aMore').onclick = function () { $('aKids').insertAdjacentHTML('beforeend', '<div class="kidbox">' + kidRow() + '</div>'); agreeText(); };
 $('aKids').addEventListener('input', agreeText);
 function kids() { return [].map.call($('aKids').querySelectorAll('.kidbox'), function (k) { var o = {}; k.querySelectorAll('[data-f]').forEach(function (f) { o[f.dataset.f] = f.value; }); return o; }).filter(function (o) { return o.first_name || o.last_name || o.size; }); }
-function agreeText() { var n = Math.max(1, kids().length); $('aAgreeText').textContent = 'We collect ' + money(n * D.comp.price) + ' from this family for ' + (n === 1 ? 'this shirt' : 'these ' + n + ' shirts') + ', and settle up with Born2Perform after orders close.'; }
+function agreeText() { var n = Math.max(1, kids().length), c = D.comp, sh = n === 1 ? 'this shirt' : 'these ' + n + ' shirts';
+  $('aAgreeText').textContent = c.school_card ? 'We collect ' + money(n * c.price) + ' from this family for ' + sh + '. Next, we pay Born2Perform ' + money(n * (c.price - c.commission)) + ' by card (we keep ' + money(c.commission) + ' a shirt).'
+    : 'We collect ' + money(n * c.price) + ' from this family for ' + sh + ', and settle up with Born2Perform after orders close.';
+  $('aSave').lastChild.textContent = c.school_card ? 'Add and pay ' + money(n * (c.price - c.commission)) : 'Add'; }
 $('aAgree').onchange = function () { $('aAgreeBox').classList.toggle('on', this.checked); };
 $('aCancel').onclick = function () { $('addDlg').close(); };
 $('aSave').onclick = function () {
   call({ action: 'school.addOrder', parent_name: $('aParent').value, parent_email: $('aEmail').value, agree: $('aAgree').checked, items: kids(), request_id: RID.add }, this)
-    .then(function () { $('addDlg').close(); toast('Added to your list'); }, function (e) { $('aErr').textContent = e.message; $('aErr').hidden = false; });
+    .then(function (r) { if (r && r.status === 'pay' && r.checkout_url) { $('aSave').disabled = true; location.href = r.checkout_url; return; } $('addDlg').close(); toast('Added to your list'); }, function (e) { $('aErr').textContent = e.message; $('aErr').hidden = false; });
 };
 
 /* poster */
@@ -3070,7 +3075,7 @@ function tourSteps() {
   return [
     { el: $('wa'), pad: 8, t: 'Your one job: send this', x: 'Tap the green button and pick your parents\u2019 WhatsApp group. The message and your school\u2019s order link are already written for you.' },
     { el: card, pad: 0, cap: 210, t: 'Orders appear here by themselves', x: 'Parents order and pay Born2Perform directly, and each one shows up on your list with their dancer\u2019s size. If a parent asks, you can change a size here until ' + short(c.close_text) + '.' },
-    { el: $('addBtn'), pad: 8, t: 'A family who would rather pay you?', x: 'Add them here and collect ' + money(c.price) + ' a shirt. You still get your ' + money(c.commission) + ', and we settle up after orders close.' }];
+    { el: $('addBtn'), pad: 8, t: 'A family who would rather pay you?', x: 'Add them here and collect ' + money(c.price) + ' a shirt. ' + (c.school_card ? 'You pay us ' + money(c.price - c.commission) + ' a shirt by card as you add them.' : 'You still get your ' + money(c.commission) + ', and we settle up after orders close.') }];
 }
 function tourKey() { return 'b2p-shirts-tour-' + K; }
 function tourSeen() { try { return localStorage.getItem(tourKey()) === '1'; } catch (e) { return false; } }

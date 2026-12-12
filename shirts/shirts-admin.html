@@ -614,7 +614,7 @@ function draw(r) {
       (open[s.school_id] ? '<div class="more">' +
         '<div class="line"><span>Families</span><b>' + s.totals.families + '</b></div>' +
         '<div class="line"><span>Paid by card</span><b>' + s.totals.card_shirts + ' shirts, ' + money(s.totals.card_income) + '</b></div>' +
-        (s.totals.school_shirts ? '<div class="line"><span>Paying the school</span><b>' + s.totals.school_shirts + ' shirts, ' + money(s.totals.owed === undefined ? s.totals.school_shirts * D.comp.price : s.totals.owed) + ' collected</b></div>' : '') +
+        (s.totals.school_shirts ? '<div class="line"><span>Paying the school</span><b>' + s.totals.school_shirts + ' shirts' + (s.totals.owed === 0 ? ', the school paid by card' : ', ' + money(s.totals.owed === undefined ? s.totals.school_shirts * D.comp.price : s.totals.owed) + ' collected by the school') + '</b></div>' : '') +
         '<div class="line"><span>After close</span><b>' + (settleOf(s.totals) >= 0 ? 'we pay them ' + money(settleOf(s.totals)) : 'they pay us ' + money(-settleOf(s.totals))) + '</b></div>' +
         (s.totals.us_shirts || s.totals.us_allowed ? '<div class="line"><span>Helping hand</span><b>' + s.totals.us_shirts + ' given, fair share ' + s.totals.us_allowed + '</b></div>' : '') +
         (s.waiting ? '<div class="line"><span>At the payment page</span><span>' + s.waiting + '</span></div>' : '') +
