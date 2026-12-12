@@ -1,0 +1,13 @@
+{
+  "name": "B2P Shirts",
+  "short_name": "B2P Shirts",
+  "start_url": "/runningorderadmin/shirts/shirts-admin.html",
+  "scope": "/runningorderadmin/shirts/",
+  "display": "standalone",
+  "background_color": "#120d86",
+  "theme_color": "#120d86",
+  "icons": [
+    { "src": "shirts-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "shirts-512.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}
