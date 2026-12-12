@@ -613,7 +613,7 @@ function draw(r) {
       (open[s.school_id] ? '<div class="more">' +
         '<div class="line"><span>Families</span><b>' + s.totals.families + '</b></div>' +
         '<div class="line"><span>Paid by card</span><b>' + s.totals.card_shirts + ' shirts, ' + money(s.totals.card_income) + '</b></div>' +
-        '<div class="line"><span>Thank you credit</span><b>' + money(s.totals.credit) + ' off their invoice</b></div>' +
+        '<div class="line"><span>Thank you</span><b>' + money(s.totals.credit) + ' to pay them after close</b></div>' +
         (s.totals.school_shirts ? '<div class="line"><span>Paying the school</span><b>' + s.totals.school_shirts + ' shirts, add ' + money(s.totals.invoice) + ' to their invoice</b></div>' : '') +
         (s.totals.us_shirts || s.totals.us_allowed ? '<div class="line"><span>Helping hand</span><b>' + s.totals.us_shirts + ' given, fair share ' + s.totals.us_allowed + '</b></div>' : '') +
         (s.waiting ? '<div class="line"><span>At the payment page</span><span>' + s.waiting + '</span></div>' : '') +
