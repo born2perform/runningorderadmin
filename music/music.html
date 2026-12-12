@@ -88,7 +88,7 @@ input:focus,select:focus,textarea:focus{outline:2px solid var(--gold);border-col
 .rc .more{grid-column:1/-1}
 .bar{height:10px;border-radius:999px;background:#eef0f6;overflow:hidden;margin:8px 0 4px}
 .bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--gold),#ffd25e);border-radius:999px;transition:width .3s}
-.alertbox{border-radius:14px;padding:12px 14px;margin-top:10px;font-size:14px}
+.alertbox{border-radius:14px;padding:12px 14px;margin-top:10px;font-size:14px;overflow-wrap:anywhere}
 .alertbox.bad{background:var(--redbg);border:2px solid var(--red)}
 .alertbox.bad b.big{color:var(--red);font:800 17px var(--disp);display:block;margin-bottom:4px}
 .alertbox.warn{background:var(--amberbg);border:1px solid #f0dca6}
@@ -527,7 +527,7 @@ const Direct = (function () {
 })();
 
 /* Sends one file. base: {action prefix 'school.' or 'staff.', and the key fields (k or t)}. onProgress(fraction, text). */
-async function sendTrack(base, prefix, routineId, file, secs, note, onProgress) {
+async function sendTrack(base, prefix, routineId, file, secs, note, onProgress, extra) {
   const wait = ms => new Promise(r => setTimeout(r, ms));
   const online = () => navigator.onLine !== false ? Promise.resolve() : new Promise(r => window.addEventListener('online', r, { once: true }));
   const b64 = async blob => { const buf = new Uint8Array(await blobBytes(blob)); let s = ''; for (let i = 0; i < buf.length; i += 32768) s += String.fromCharCode.apply(null, buf.subarray(i, i + 32768)); return btoa(s); };
@@ -537,7 +537,7 @@ async function sendTrack(base, prefix, routineId, file, secs, note, onProgress) 
     let st, kind = ''; try { kind = Audio_.sniff(new Uint8Array(await blobBytes(file.slice(0, 16)))); } catch (e) {}
     const name = trackName(file.name, kind);
     for (let a = 0; ; a++) {
-      st = await Net.call(Object.assign({ action: prefix + 'start', routine_id: routineId, name, bytes: file.size, duration: secs, note, direct: Direct.ok() }, base));
+      st = await Net.call(Object.assign({ action: prefix + 'start', routine_id: routineId, name, bytes: file.size, duration: secs, note, direct: Direct.ok() }, extra || {}, base));
       if (st.ok || st.code !== 'net' && st.code !== 'retry' || a >= 5) break;
       await online(); await wait(1500 * (a + 1));
     }
@@ -837,6 +837,7 @@ const KIND = r => r.kind === 'team' ? 'Team' : 'Spotlight';
 const needed = r => r.status === 'required' && r.approved !== 'no';
 function stateChip(r) {
   if (S.busy[r.routine_id]) return '<span class="chip navy">' + ic('up') + ' Sending</span>';
+  if (S.checking && S.checking[r.routine_id]) return '<span class="chip navy"><span class="bspin" aria-hidden="true"></span> Checking your track&hellip;</span>';
   if (S.queue.some(q => q.r.routine_id === r.routine_id)) return '<span class="chip navy">Waiting to send</span>';
   return ({ missing: '<span class="chip bad">' + ic('alert') + ' Music needed</span>', redo: '<span class="chip bad">' + ic('alert') + ' New track needed</span>',
     done: '<span class="chip ok">' + ic('check') + ' Received</span>', decision: '<span class="chip warn">Received: B2P checking the length</span>',
@@ -868,13 +869,13 @@ function render() {
     <p class="note">A few seconds over is fine for a natural ending. If a track is longer, we will ask you why before it is sent, and B2P will decide. We cannot edit your music.</p>
     <p class="note">Large files can take a few minutes on a phone. Keep this page open until it says <b>Received</b>. Problems? Email <a href="mailto:info@born2performevents.co.uk">info@born2performevents.co.uk</a>.</p></div>`;
   // keep anything half typed (and where the cursor was) when the page redraws, e.g. after another track is sent (review 4 Dec 2026)
-  const typed = {}, fo = document.activeElement && document.activeElement.id;
+  const typed = {}, fo = document.activeElement && document.activeElement.id, fe = document.activeElement, sel = fe && /^(TEXTAREA|INPUT)$/.test(fe.tagName) && fe.type !== 'radio' ? [fe.selectionStart, fe.selectionEnd] : null, sy = window.scrollY;
   document.querySelectorAll('#main textarea[id], #main input[type=text][id]').forEach(x => { if (x.value) typed[x.id] = x.value; });
   // the "too long" box keeps its own text (S.pending); never fill it from a different box with the same id (review 5 Dec 2026)
   Object.keys(typed).forEach(k => { const m = /^why_(.+)$/.exec(k); if (m && S.pending && S.pending[m[1]]) delete typed[k]; });
   $('#main').innerHTML = h;
   Object.keys(typed).forEach(k => { const x = document.getElementById(k); if (x && !x.value) x.value = typed[k]; });
-  if (fo && document.getElementById(fo) && document.getElementById(fo) !== document.activeElement) try { document.getElementById(fo).focus({ preventScroll: true }); } catch (e) {}
+  if (fo && document.getElementById(fo) && document.getElementById(fo) !== document.activeElement) try { const x = document.getElementById(fo); x.focus({ preventScroll: true }); if (sel && x.setSelectionRange) x.setSelectionRange(sel[0], sel[1]); window.scrollTo(0, sy); } catch (e) {}   // typing carries on where it was (review 12 Dec 2026)
   bindDrops();
 }
 
@@ -893,7 +894,7 @@ function card(r, multiRoom) {
   else if (r.state === 'redo') more = `<div class="more"><div class="alertbox bad"><b class="big">Please send a new track</b>${esc(r.decision_note)}</div></div>`;
   else if (S.err && S.err[id]) more = `<div class="more"><div class="alertbox bad" role="alert">${esc(S.err[id])}</div></div>`;
   else if (r.unfinished) more = `<div class="more"><div class="alertbox bad" role="alert"><b class="big">Your last upload did not finish</b>${r.file_name ? 'We still have your earlier track, so nothing is lost. If you want the new one used, please choose it again' : 'So we have not got that track. Please choose the file again'} and keep this page open until it says Received.</div></div>`;
-  const btn = busy || p || S.queue.some(q => q.r.routine_id === id) ? '' :
+  const btn = busy || p || (S.checking && S.checking[id]) || S.queue.some(q => q.r.routine_id === id) ? '' :
     `<label class="btn ${has ? '' : 'gold'}" style="margin:0" tabindex="0" role="button" aria-label="${has ? 'Replace the track for' : 'Upload music for'} ${esc(r.title)}" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();this.querySelector('input').click()}">${ic('up')} ${has ? 'Replace' : 'Upload music'}<input type="file" accept=".mp3,.m4a,.wav,audio/mpeg,audio/mp4,audio/x-m4a,audio/wav,audio/x-wav" hidden onchange="pick('${id}', this)"></label>`;
   return `<div class="rc${r.state === 'done' ? ' isdone' : ''}" data-id="${id}"><div class="kic">${ic(r.state === 'done' ? 'check' : r.kind === 'team' ? 'team' : 'spot')}</div>
     <div class="t">${r.ro_number ? '<span class="no">' + esc(r.ro_number) + '</span>' : ''}${esc(r.title)}</div>
@@ -925,7 +926,7 @@ async function sendNote(id, b) {
 }
 function overBox(r, p, inner) {
   const l = S.data.comp.limits, max = r.kind === 'team' ? l.team : l.spotlight, over = Math.round(p.secs - max);
-  return `<div class="alertbox bad" role="alert"><b class="big">${ic('alert')} This track is too long</b>
+  return `<div class="alertbox bad"${inner ? '' : ' role="alert"'}><b class="big">${ic('alert')} This track is too long</b>
     <p style="margin:4px 0">"${esc(p.file.name)}" is <b>${Track.fmt(p.secs)}</b>. The limit for ${r.kind === 'team' ? 'teams' : 'spotlights'} is <b>${Track.fmt(max)}</b>, with up to ${l.leeway} seconds for a natural ending. This track is <b>${Track.fmtLong(over)} over</b>.</p>
     <p style="margin:4px 0">Please check you have the right file. If you send it anyway, B2P will decide whether it can be used, and we may ask you for a new one.</p>
     <label for="why_${r.routine_id}">Tell us why it is over (for example, there is silence at the end)</label>
@@ -966,11 +967,12 @@ async function pick(id, input) {
   if (!c.ok) { S.err[id] = c.error; render(); return; }
   const l = S.data.comp.limits, max = r.kind === 'team' ? l.team : l.spotlight, over = !!(c.secs && Math.round(c.secs) > max + l.leeway);
   if (asks()) {   // the server asks about lyrics (from 12 Dec 2026): every track gets the question, plus a silence warning when there is one
-    S.checking[id] = true; toast('Checking ' + esc(file.name) + '&hellip;');
-    let lead = null; try { lead = await leadSilence(file); } finally { delete S.checking[id]; }
-    $('#toast').hidden = true;
-    S.pending[id] = { ask: true, file, secs: c.secs, note: '', over, lead, lyrics: '', lnote: '' }; render();
-    const c2 = document.querySelector(`.rc[data-id="${id}"]`); if (c2) c2.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    S.checking[id] = true; render();
+    let lead = null; try { lead = await leadSilence(file, c.secs); } finally { delete S.checking[id]; }
+    S.pending[id] = { ask: true, file, secs: c.secs, note: '', over, lead, lyrics: '', lnote: '' };
+    const typing = document.activeElement && /^(TEXTAREA|INPUT)$/.test(document.activeElement.tagName);   // never pull someone away from what they are typing
+    render();
+    if (!typing) { const f = document.getElementById(over ? 'why_' + id : 'ly_' + id + '_clean'); if (f) try { f.focus({ preventScroll: true }); f.closest('.rc').scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch (e) {} }
     return;
   }
   if (over) { S.pending[id] = { file, secs: c.secs, note: '' }; render(); document.getElementById('why_' + id).focus(); return; }
@@ -978,24 +980,27 @@ async function pick(id, input) {
 }
 const asks = () => !!(S.data && S.data.comp.limits && S.data.comp.limits.lead_warn);
 /* Seconds of silence before the music starts, or null if this phone cannot tell (very big files are skipped). */
-async function leadSilence(file) {
+async function leadSilence(file, secs) {
   if (file.size > 60 * 1048576) return null;
   try {
     const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return null;
-    const ctx = new AC(), buf = await new Promise((res, rej) => { blobBytes(file).then(ab => { const p = ctx.decodeAudioData(ab, res, rej); if (p && p.then) p.then(res, rej); }, rej); });
-    try { ctx.close(); } catch (e) {}
-    let first = -1;
-    for (let k = 0; k < buf.numberOfChannels && first < 0; k++) { const ch = buf.getChannelData(k); for (let i = 0; i < ch.length; i += 16) if (Math.abs(ch[i]) > 0.02) { first = i; break; } }
-    return first < 0 ? buf.duration : Math.round(first / buf.sampleRate * 10) / 10;
+    const ctx = new AC();
+    let buf; try { buf = await new Promise((res, rej) => { blobBytes(file).then(ab => { const p = ctx.decodeAudioData(ab, res, rej); if (p && p.then) p.then(res, rej); }, rej); }); }
+    finally { try { ctx.close(); } catch (e) {} }
+    // the earliest sound in any channel; 0.003 is about -50 dB, so a soft intro counts as music (review 12 Dec 2026)
+    let first = Infinity;
+    for (let k = 0; k < buf.numberOfChannels; k++) { const ch = buf.getChannelData(k), end = Math.min(ch.length, first); for (let i = 0; i < end; i += 16) if (Math.abs(ch[i]) > 0.003) { first = i; break; } }
+    return first === Infinity ? -1 : Math.round(first / buf.sampleRate * 10) / 10;   // -1: no sound at all
   } catch (e) { return null; }
 }
 /* Before a track goes: the length (if over), the silence (if any) and the lyrics question, all in one box. */
 function pendingBox(r, p) {
-  const id = r.routine_id, l = S.data.comp.limits, lead = p.lead !== null && p.lead >= l.lead_warn;
-  const opt = (v, b, t) => `<label class="lyo${p.lyrics === v ? ' on' : ''}"><input type="radio" name="ly_${id}" value="${v}"${p.lyrics === v ? ' checked' : ''} onchange="S.pending['${id}'].lyrics='${v}';render()"><span><b>${b}</b>: ${t}</span></label>`;
+  const id = r.routine_id, l = S.data.comp.limits, lead = p.lead !== null && p.lead >= l.lead_warn, silent = p.lead === -1;
+  const opt = (v, b, t) => `<label class="lyo${p.lyrics === v ? ' on' : ''}"><input type="radio" id="ly_${id}_${v}" name="ly_${id}" value="${v}"${p.lyrics === v ? ' checked' : ''} onchange="S.pending['${id}'].lyrics='${v}';render()"><span><b>${b}</b>: ${t}</span></label>`;
   return (p.over ? overBox(r, p, true) : '') +
+    (silent ? `<div class="alertbox bad" style="margin-top:8px"><b class="big">This track seems to be silent</b><p style="margin:4px 0">We could not hear any music in it. Please check it is the right file.</p></div>` : '') +
     (lead ? `<div class="alertbox warn" style="margin-top:8px"><b class="big">This track starts with ${Math.round(p.lead)} seconds of silence</b><p style="margin:4px 0">On the day that sounds like the music has failed. If it is the wrong cut, choose a different file. If the silence is meant to be there, carry on.</p></div>` : '') +
-    `<fieldset class="lyq"><legend>Are the lyrics clean?</legend>${opt('clean', 'Yes', 'no swearing or inappropriate words (or there are no lyrics)')}${opt('unsure', 'Not sure', 'there is something mild, please listen and decide')}
+    `<fieldset class="lyq" aria-describedby="lyh_${id}"><legend>Are the lyrics clean?</legend>${opt('clean', 'Yes', 'no swearing or inappropriate words (or there are no lyrics)')}${opt('unsure', 'Not sure', 'there is something mild, please listen and decide')}
     ${p.lyrics === 'unsure' ? `<label for="lyn_${id}">What is it, and roughly when?</label><textarea id="lyn_${id}" maxlength="1000" oninput="S.pending['${id}'].lnote=this.value">${esc(p.lnote || '')}</textarea>` : ''}
     <p class="whyh" id="lyh_${id}" hidden></p></fieldset>
     <div class="row" style="margin-top:10px"><button class="btn ${p.over || p.lyrics === 'unsure' ? 'danger' : 'primary'}" onclick="sendPending('${id}')">${p.over || p.lyrics === 'unsure' ? 'Send it for B2P to decide' : 'Send the track'}</button><button class="btn" onclick="cancelOver('${id}')">Choose a different file</button></div>`;
@@ -1003,8 +1008,8 @@ function pendingBox(r, p) {
 function sendPending(id) {
   const p = S.pending[id]; if (!p) return;
   if (p.over && !whyHint(id, true)) return;
-  const h = document.getElementById('lyh_' + id), say = t => { if (h) { h.textContent = t; h.hidden = false; } };
-  if (!p.lyrics) return say('Please answer: are the lyrics clean?');
+  const h = document.getElementById('lyh_' + id), say = t => { if (h) { h.setAttribute('role', 'alert'); h.textContent = t; h.hidden = false; } };
+  if (!p.lyrics) { say('Please answer: are the lyrics clean?'); const f = document.getElementById('ly_' + id + '_clean'); if (f) f.focus(); return; }
   if (p.lyrics === 'unsure' && (p.lnote || '').trim().length < 3) { say('Please tell us what it is, and roughly when.'); const t = document.getElementById('lyn_' + id); if (t) t.focus(); return; }
   delete S.pending[id];
   enqueue(S.data.routines.find(x => x.routine_id === id), p.file, p.secs, p.over ? p.note.trim() : '', { lyrics: p.lyrics, lyrics_note: p.lyrics === 'unsure' ? p.lnote.trim() : '', lead_secs: p.lead === null ? '' : p.lead });
@@ -1012,14 +1017,15 @@ function sendPending(id) {
 /* A track sent before we asked about lyrics: one quick answer. */
 function lyricsAsk(r) {
   const id = r.routine_id, st = (S.ly && S.ly[id]) || {};
-  const opt = (v, b, t) => `<label class="lyo${st.v === v ? ' on' : ''}"><input type="radio" name="lya_${id}" value="${v}"${st.v === v ? ' checked' : ''} onchange="S.ly=S.ly||{};S.ly['${id}']=Object.assign(S.ly['${id}']||{},{v:'${v}'});render()"><span><b>${b}</b>: ${t}</span></label>`;
-  return `<fieldset class="lyq"><legend>One question: are the lyrics clean?</legend>${opt('clean', 'Yes', 'no swearing or inappropriate words (or there are no lyrics)')}${opt('unsure', 'Not sure', 'there is something mild, please listen and decide')}
-    ${st.v === 'unsure' ? `<label for="lyn_${id}">What is it, and roughly when?</label><textarea id="lyn_${id}" maxlength="1000" oninput="S.ly['${id}'].n=this.value">${esc(st.n || '')}</textarea>` : ''}
+  if (!st.open) return `<button class="btn link small" style="margin-top:6px;padding-left:0" onclick="S.ly=S.ly||{};S.ly['${id}']={open:1};render();setTimeout(()=>{const f=document.getElementById('lya_${id}_clean');if(f)f.focus()},0)">One quick question: are the lyrics clean?</button>`;
+  const opt = (v, b, t) => `<label class="lyo${st.v === v ? ' on' : ''}"><input type="radio" id="lya_${id}_${v}" name="lya_${id}" value="${v}"${st.v === v ? ' checked' : ''} onchange="S.ly=S.ly||{};S.ly['${id}']=Object.assign(S.ly['${id}']||{},{v:'${v}'});render()"><span><b>${b}</b>: ${t}</span></label>`;
+  return `<fieldset class="lyq"><legend>Are the lyrics clean?</legend>${opt('clean', 'Yes', 'no swearing or inappropriate words (or there are no lyrics)')}${opt('unsure', 'Not sure', 'there is something mild, please listen and decide')}
+    ${st.v === 'unsure' ? `<label for="lyt_${id}">What is it, and roughly when?</label><textarea id="lyt_${id}" maxlength="1000" oninput="S.ly['${id}'].n=this.value">${esc(st.n || '')}</textarea>` : ''}<p class="whyh" id="lyah_${id}" hidden></p>
     ${st.v ? `<div class="row" style="margin-top:8px"><button class="btn primary" onclick="sendLyrics('${id}', this)">Send</button></div>` : ''}</fieldset>`;
 }
 async function sendLyrics(id, b) {
   const st = S.ly[id] || {};
-  if (st.v === 'unsure' && (st.n || '').trim().length < 3) { toast('Please tell us what it is, and roughly when.'); return; }
+  if (st.v === 'unsure' && (st.n || '').trim().length < 3) { const h = document.getElementById('lyah_' + id); if (h) { h.setAttribute('role', 'alert'); h.textContent = 'Please tell us what it is, and roughly when.'; h.hidden = false; } const t = document.getElementById('lyt_' + id); if (t) t.focus(); return; }
   if (b.disabled) return; b.disabled = true; const was = b.innerHTML; b.innerHTML = '<span class="bspin" aria-hidden="true"></span> Sending&hellip;';
   const res = await Net.call({ action: 'school.lyrics', k: K, routine_id: id, lyrics: st.v, lyrics_note: st.n || '' });
   b.disabled = false; b.innerHTML = was;
@@ -1146,7 +1152,7 @@ async function pump() {
     S.cur = { file: q.file, secs: q.secs, r: q.r };
     S.busy[id] = { f: 0, text: 'Starting', title: q.r.title }; render(); sheet({ f: 0, text: 'Starting', title: q.r.title, left: S.queue.length });
     try {
-      const res = await sendTrack(Object.assign({ k: K }, q.extra || {}), 'school.', id, q.file, q.secs, q.note, (f, text) => { S.busy[id] = { f, text, title: q.r.title }; sheet({ f, text, title: q.r.title, left: S.queue.length }); });
+      const res = await sendTrack({ k: K }, 'school.', id, q.file, q.secs, q.note, (f, text) => { S.busy[id] = { f, text, title: q.r.title }; sheet({ f, text, title: q.r.title, left: S.queue.length }); }, q.extra);
       const i = S.data.routines.findIndex(x => x.routine_id === id);
       if (res.routine) S.data.routines[i] = res.routine;
       // the same file as another routine: probably the wrong track picked (review 4 Dec 2026)

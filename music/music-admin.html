@@ -94,7 +94,7 @@ input:focus,select:focus,textarea:focus{outline:2px solid var(--gold);border-col
 .rc .more{grid-column:1/-1}
 .bar{height:10px;border-radius:999px;background:#eef0f6;overflow:hidden;margin:8px 0 4px}
 .bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--gold),#ffd25e);border-radius:999px;transition:width .3s}
-.alertbox{border-radius:14px;padding:12px 14px;margin-top:10px;font-size:14px}
+.alertbox{border-radius:14px;padding:12px 14px;margin-top:10px;font-size:14px;overflow-wrap:anywhere}
 .alertbox.bad{background:var(--redbg);border:2px solid var(--red)}
 .alertbox.bad b.big{color:var(--red);font:800 17px var(--disp);display:block;margin-bottom:4px}
 .alertbox.warn{background:var(--amberbg);border:1px solid #f0dca6}
@@ -618,7 +618,7 @@ const Direct = (function () {
 })();
 
 /* Sends one file. base: {action prefix 'school.' or 'staff.', and the key fields (k or t)}. onProgress(fraction, text). */
-async function sendTrack(base, prefix, routineId, file, secs, note, onProgress) {
+async function sendTrack(base, prefix, routineId, file, secs, note, onProgress, extra) {
   const wait = ms => new Promise(r => setTimeout(r, ms));
   const online = () => navigator.onLine !== false ? Promise.resolve() : new Promise(r => window.addEventListener('online', r, { once: true }));
   const b64 = async blob => { const buf = new Uint8Array(await blobBytes(blob)); let s = ''; for (let i = 0; i < buf.length; i += 32768) s += String.fromCharCode.apply(null, buf.subarray(i, i + 32768)); return btoa(s); };
@@ -628,7 +628,7 @@ async function sendTrack(base, prefix, routineId, file, secs, note, onProgress) 
     let st, kind = ''; try { kind = Audio_.sniff(new Uint8Array(await blobBytes(file.slice(0, 16)))); } catch (e) {}
     const name = trackName(file.name, kind);
     for (let a = 0; ; a++) {
-      st = await Net.call(Object.assign({ action: prefix + 'start', routine_id: routineId, name, bytes: file.size, duration: secs, note, direct: Direct.ok() }, base));
+      st = await Net.call(Object.assign({ action: prefix + 'start', routine_id: routineId, name, bytes: file.size, duration: secs, note, direct: Direct.ok() }, extra || {}, base));
       if (st.ok || st.code !== 'net' && st.code !== 'retry' || a >= 5) break;
       await online(); await wait(1500 * (a + 1));
     }
