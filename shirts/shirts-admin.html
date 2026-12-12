@@ -414,7 +414,7 @@ p,li,.muted{text-wrap:pretty}
       <p class="goal" id="pGoal"></p>
       <div class="money">
         <div><b id="tCard">£0</b><span>paid by card</span></div>
-        <div><b id="tInv">£0</b><span>to add to invoices</span></div>
+        <div><b id="tInv">£0</b><span id="tInvL">to pay schools after close</span></div>
         <div><b id="tSchools">0</b><span>schools ordering</span></div>
       </div>
       <h4>Shirts sold each day</h4>
@@ -434,7 +434,7 @@ p,li,.muted{text-wrap:pretty}
         <button type="button" class="btn sec slim" id="packing"><span class="spin"></span>Packing list (CSV)</button>
       </div>
       <div class="row2" style="margin-top:8px"><button type="button" class="btn sec slim" id="finalLists"><span class="spin"></span>Principals' final lists (PDF)</button>
-        <button type="button" class="btn sec slim" id="invoices"><span class="spin"></span>Invoice lines (CSV)</button></div>
+        <button type="button" class="btn sec slim" id="invoices"><span class="spin"></span>Shirts statements (CSV)</button></div>
       <div class="row2" style="margin-top:8px"><button type="button" class="btn sec slim" id="refresh"><span class="spin"></span>Refresh</button></div>
       <p class="muted small" style="margin:8px 0 0" id="printerNote"></p>
     </section>
@@ -602,7 +602,8 @@ function draw(r) {
   var t = r.totals || {};
   $('tShirts').textContent = t.shirts || 0;
   $('tSchools').textContent = r.schools.filter(function (s) { return s.totals.shirts; }).length + ' of ' + r.schools.filter(function (s) { return !s.not_ordering; }).length;
-  $('tCard').textContent = money(t.card_income || 0); $('tInv').textContent = money(t.invoice || 0);
+  $('tCard').textContent = money(t.card_income || 0); var pay = 0, get = 0; r.schools.forEach(function (s) { var n = settleOf(s.totals || {}); if (n > 0) pay += n; else get -= n; });
+  $('tInv').textContent = money(pay); $('tInvL').textContent = 'to pay schools after close' + (get ? ', ' + money(get) + ' to collect' : '');
   drawPulse(r);
   $('sizes').innerHTML = r.by_size.map(function (x) { return '<div><b>' + x.n + '</b><span>' + h(x.size) + '</span></div>'; }).join('');
   $('printerNote').innerHTML = 'Orders close ' + boldDate(c.close_text) + '. The printer order has sizes and counts only, never names. Add any spares you want when you send it. Paid shirts, shirts schools added and helping hand shirts are all counted. Send it to the printer on ' + boldDate(c.printer_order ? niceIso(c.printer_order, 0) : niceIso(c.close, 2)) + '. The packing list has the names, school by school, for bagging and handing out: it stays with B2P. Each principal is emailed their own final list as a PDF the morning after orders close.';
@@ -613,8 +614,8 @@ function draw(r) {
       (open[s.school_id] ? '<div class="more">' +
         '<div class="line"><span>Families</span><b>' + s.totals.families + '</b></div>' +
         '<div class="line"><span>Paid by card</span><b>' + s.totals.card_shirts + ' shirts, ' + money(s.totals.card_income) + '</b></div>' +
-        '<div class="line"><span>Thank you</span><b>' + money(s.totals.credit) + ' to pay them after close</b></div>' +
-        (s.totals.school_shirts ? '<div class="line"><span>Paying the school</span><b>' + s.totals.school_shirts + ' shirts, add ' + money(s.totals.invoice) + ' to their invoice</b></div>' : '') +
+        (s.totals.school_shirts ? '<div class="line"><span>Paying the school</span><b>' + s.totals.school_shirts + ' shirts, ' + money(s.totals.owed === undefined ? s.totals.school_shirts * D.comp.price : s.totals.owed) + ' collected</b></div>' : '') +
+        '<div class="line"><span>After close</span><b>' + (settleOf(s.totals) >= 0 ? 'we pay them ' + money(settleOf(s.totals)) : 'they pay us ' + money(-settleOf(s.totals))) + '</b></div>' +
         (s.totals.us_shirts || s.totals.us_allowed ? '<div class="line"><span>Helping hand</span><b>' + s.totals.us_shirts + ' given, fair share ' + s.totals.us_allowed + '</b></div>' : '') +
         (s.waiting ? '<div class="line"><span>At the payment page</span><span>' + s.waiting + '</span></div>' : '') +
         '<div class="line"><span>Principal</span><span>' + h(s.contact_name) + ', ' + h(s.email) + '</span></div>' +
@@ -653,6 +654,7 @@ $('finalLists').onclick = function () { call({ action: 'staff.finalLists', comp_
 $('checkNote').addEventListener('click', function (e) { var b = e.target.closest('button[data-fix]'); if (!b) return; var ok = !!b.dataset.ok;
   if (!confirm(ok ? 'Record this payment as paid and send the family their receipt?' : 'Refund this payment in full to the card? This cannot be undone.')) return;
   call({ action: 'staff.checkFix', comp_id: D.comp.comp_id, order_id: b.dataset.fix, accept: ok }, b).then(function (r) { draw(r); toast(ok ? 'Recorded as paid' : 'Refunded'); }, function () {}); });
+function settleOf(t) { return Math.round((t.thanks === undefined ? (t.credit || 0) - (t.invoice || 0) : t.thanks - (t.owed || 0)) * 100) / 100; }   // same sum on a backend from before 12 Dec
 $('invoices').onclick = function () { call({ action: 'staff.invoices', comp_id: D.comp.comp_id }, this).then(saveCsv, function () {}); };
 $('packing').onclick = function () { call({ action: 'staff.packing', comp_id: D.comp.comp_id }, this).then(saveCsv, function () {}); };
 $('printer').onclick = function () { call({ action: 'staff.printer', comp_id: D.comp.comp_id }, this).then(function (r) {
