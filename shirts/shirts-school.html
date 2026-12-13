@@ -3027,7 +3027,7 @@ $('hdAsk').onclick = function () {
   if (!$('hdSize').value) { $('hdErr').textContent = 'Please choose a size.'; $('hdErr').hidden = false; return; }
   if (!$('hdPledge').checked) { $('hdErr').textContent = 'Please tick to confirm.'; $('hdErr').hidden = false; return; }
   call({ action: 'school.fundAsk', size: $('hdSize').value, pledge: true, request_id: RID.hand }, this).then(function (r) { $('handDlg').close(); var q = (r.fund.requests || []).slice(-1)[0];
-    toast(q && q.status === 'yes' ? 'Thank you. A shirt in ' + q.size + ' will be in your school\u2019s bag.' : 'Thank you. We will let you know by ' + String(r.fund.decide_text || '').replace(/ \d{4}$/, '') + '.'); }, function (e) { $('hdErr').textContent = e.message; $('hdErr').hidden = false; });
+    toast(q && q.status === 'yes' ? 'Thank you. A shirt in ' + q.size + ' will be in your school\u2019s bag.' : q && q.status === 'no' ? 'Sorry, the helping hand fund has all been given out this year.' : 'Thank you. We will let you know by ' + String(r.fund.decide_text || '').replace(/ \d{4}$/, '') + '.'); }, function (e) { $('hdErr').textContent = e.message; $('hdErr').hidden = false; });
 };
 function openAdd(onUs) { ONUS = false; $('aKids').innerHTML = '<div class="kidbox">' + kidRow() + '</div>'; $('aParent').value = ''; $('aEmail').value = ''; $('aAgree').checked = false; $('aErr').hidden = true;
   $('addH').textContent = 'Add a family who is paying you'; $('aAgreeBox').hidden = false; $('aMore').hidden = false;

@@ -626,8 +626,8 @@ function draw(r) {
         '</div>' : '') + '</div>';
   }).join('') || '<p class="muted">No schools yet. Add them below, or run importSchoolsFromMusic in the script editor.</p>';
   var F = r.fund || { requests: [] };
-  $('fundLine').innerHTML = 'Principals can ask from ' + boldDate(F.opens_text) + '. A request within the school\'s fair share (1 shirt from 3 sold, 2 from 15, 3 from 25 and so on) is a yes at once; the rest wait, and on ' + boldDate(F.decide_text) +
-    ' what is left of the fund goes to them, schools with none first. Fund so far: <b>' + F.fund + '</b> (1 for every 10 sold), given: <b>' + F.given + '</b>' + (F.waiting ? ', waiting: <b>' + F.waiting + '</b>' : '') + '. No names are taken.';
+  $('fundLine').innerHTML = 'Principals can ask from ' + boldDate(F.opens_text) + '. A request within the school\'s fair share (1 shirt from 10 sold, 2 from 30, 3 from 50 and so on) is a yes at once; the rest wait, and on ' + boldDate(F.decide_text) +
+    ' (2 days before orders close) what is left of the fund goes to them, schools with none first. After that, a request beyond the share gets a kind no at once. Fund so far: <b>' + F.fund + '</b> (1 for every 20 sold), given: <b>' + F.given + '</b>' + (F.waiting ? ', waiting: <b>' + F.waiting + '</b>' : '') + '. No names are taken.';
   $('fundList').innerHTML = F.requests.map(function (q) { return '<div class="line"><span>' + h(q.school) + ', ' + h(q.size) + '</span><span>' + ({ yes: '\u2713 yes', no: 'not this time', wait: 'waiting' })[q.status] +
     (q.status !== 'yes' ? ' <button type="button" class="lnk" data-fyes="' + h(q.order_id) + '">Say yes</button>' : '') + (q.status === 'wait' ? ' <button type="button" class="lnk" data-fno="' + h(q.order_id) + '">Say no</button>' : '') + '</span></div>'; }).join('') || '<p class="muted small">No requests yet.</p>';
   var off = r.reminders.length && r.reminders[0].off;
