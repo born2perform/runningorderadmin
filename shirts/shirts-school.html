@@ -2978,7 +2978,7 @@ function draw(r) {
   var F = r.fund || { requests: [] }, fr = F.requests || [];
   $('hand').hidden = !(F.open || r.staff && !closed || fr.length); $('handBtn').hidden = !(F.open || r.staff) || closed;
   $('handReqs').innerHTML = fr.map(function (q) { return '<div class="hreq ' + q.status + '"><b>' + h(q.size) + '</b><span>' + (q.status === 'yes' ? '\u2713 Set aside for you' : q.status === 'no' ? 'Not this time' : 'We will let you know by ' + h(String(F.decide_text || '').replace(/ \d{4}$/, ''))) + '</span></div>'; }).join('');
-  $('help').innerHTML = closed ? '' : 'You can change a size until <b>' + h(short(c.close_text)) + '</b>. A family can give you the money instead: you collect <b>' + money(c.price) + '</b> a shirt' + (c.school_card ? ' and pay us <b>' + money(c.price - c.commission) + '</b> a shirt by card when you add them.' : ' and still get your ' + money(c.commission) + '. After orders close we settle up in one statement.') + ' To cancel a card order, email info@born2performevents.co.uk and we refund the family.';
+  $('help').innerHTML = closed ? '' : 'You can change a size until <b>' + h(short(c.close_text)) + '</b>. A family can give you the money instead: you collect <b>' + money(c.price) + '</b> a shirt' + ' and pay us <b>' + money(c.price - c.commission) + '</b> a shirt by card when you add them. To cancel a card order, email info@born2performevents.co.uk and we refund the family.';
   drawList();
 }
 function drawList() {
@@ -3037,9 +3037,8 @@ $('aMore').onclick = function () { $('aKids').insertAdjacentHTML('beforeend', '<
 $('aKids').addEventListener('input', agreeText);
 function kids() { return [].map.call($('aKids').querySelectorAll('.kidbox'), function (k) { var o = {}; k.querySelectorAll('[data-f]').forEach(function (f) { o[f.dataset.f] = f.value; }); return o; }).filter(function (o) { return o.first_name || o.last_name || o.size; }); }
 function agreeText() { var n = Math.max(1, kids().length), c = D.comp, sh = n === 1 ? 'this shirt' : 'these ' + n + ' shirts';
-  $('aAgreeText').textContent = c.school_card ? 'We collect ' + money(n * c.price) + ' from this family for ' + sh + '. Next, we pay Born2Perform ' + money(n * (c.price - c.commission)) + ' by card (we keep ' + money(c.commission) + ' a shirt).'
-    : 'We collect ' + money(n * c.price) + ' from this family for ' + sh + ', and settle up with Born2Perform after orders close.';
-  $('aSave').lastChild.textContent = c.school_card ? 'Add and pay ' + money(n * (c.price - c.commission)) : 'Add'; }
+  $('aAgreeText').textContent = 'We collect ' + money(n * c.price) + ' from this family for ' + sh + '. Next, we pay Born2Perform ' + money(n * (c.price - c.commission)) + ' by card (we keep ' + money(c.commission) + ' a shirt).';
+  $('aSave').lastChild.textContent = 'Add and pay ' + money(n * (c.price - c.commission)); }
 $('aAgree').onchange = function () { $('aAgreeBox').classList.toggle('on', this.checked); };
 $('aCancel').onclick = function () { $('addDlg').close(); };
 $('aSave').onclick = function () {
@@ -3075,7 +3074,7 @@ function tourSteps() {
   return [
     { el: $('wa'), pad: 8, t: 'Your one job: send this', x: 'Tap the green button and pick your parents\u2019 WhatsApp group. The message and your school\u2019s order link are already written for you.' },
     { el: card, pad: 0, cap: 210, t: 'Orders appear here by themselves', x: 'Parents order and pay Born2Perform directly, and each one shows up on your list with their dancer\u2019s size. If a parent asks, you can change a size here until ' + short(c.close_text) + '.' },
-    { el: $('addBtn'), pad: 8, t: 'A family who would rather pay you?', x: 'Add them here and collect ' + money(c.price) + ' a shirt. ' + (c.school_card ? 'You pay us ' + money(c.price - c.commission) + ' a shirt by card as you add them.' : 'You still get your ' + money(c.commission) + ', and we settle up after orders close.') }];
+    { el: $('addBtn'), pad: 8, t: 'A family who would rather pay you?', x: 'Add them here and collect ' + money(c.price) + ' a shirt. ' + 'You pay us ' + money(c.price - c.commission) + ' a shirt by card as you add them.' }];
 }
 function tourKey() { return 'b2p-shirts-tour-' + K; }
 function tourSeen() { try { return localStorage.getItem(tourKey()) === '1'; } catch (e) { return false; } }
