@@ -788,7 +788,7 @@ body.typing .nextbar{position:static}
         <h2 class="hl" id="leadH"><span>Grand Finalist.</span> <span class="g">Make it official.</span></h2>
         <p class="hsub">The official Born2Perform Grand Final shirt, with <b id="eyeSchool">their school</b> on the back.</p>
         <div class="buy" id="buyRow"><span class="pr" id="price">£21</span><button type="button" class="btn gold" id="start">Order their shirt</button></div>
-        <p class="close" id="closePill">Orders close <b>Mon 4 Jan, 9pm</b></p>
+        <p class="close" id="closePill">Orders close <b>Wed 6 Jan, 9pm</b></p>
         <button type="button" class="hgift" id="toPresent"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 7h-2.2A3 3 0 0012 3.8 3 3 0 006.2 7H4a1 1 0 00-1 1v3a1 1 0 001 1h1v8a1 1 0 001 1h12a1 1 0 001-1v-8h1a1 1 0 001-1V8a1 1 0 00-1-1zM15 5a1 1 0 010 2h-2a1 1 0 011-2zM9 5h1a1 1 0 011 2H9a1 1 0 010-2zm2 14H7v-7h4zm0-9H5V9h6zm6 9h-4v-7h4zm2-9h-6V9h6z"/></svg><span id="toPresentT">Give it as their Christmas present</span><svg class="dn" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
       </div>
     </div>
@@ -819,7 +819,7 @@ body.typing .nextbar{position:static}
       <li><i aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M16 11a4 4 0 10-4-4 4 4 0 004 4zM8 11a3 3 0 10-3-3 3 3 0 003 3zm8 2c-3 0-7 1.5-7 4.5V20h14v-2.5c0-3-4-4.5-7-4.5zM8 13c-.4 0-.9 0-1.4.1C4.4 13.5 1 14.6 1 17v3h6v-2.5c0-1.6.8-2.8 2-3.7-.4 0-.7-.8-1-.8z"/></svg></i><span><b>200+ finalists</b>wore theirs at last year's Born2Perform Grand Final</span></li>
     </ul>
 
-    <div class="dock" id="dock" aria-hidden="true"><span><b id="dockPrice">£21</b> <span id="dockClose">Orders close 4 Jan</span></span><button type="button" class="btn gold" tabindex="-1" id="dockBtn">Order</button></div>
+    <div class="dock" id="dock" aria-hidden="true"><span><b id="dockPrice">£21</b> <span id="dockClose">Orders close 6 Jan</span></span><button type="button" class="btn gold" tabindex="-1" id="dockBtn">Order</button></div>
   </section>
 
   <!-- 1. write their card -->
@@ -3533,7 +3533,7 @@ $('tryName').addEventListener('keydown', function (e) { if (e.key === 'Enter') {
 /* The e-card demo, from any step: their name and message if typed, else a sample. It starts ‘wrapped’, exactly as the dancer sees it. */
 function tryIt(o) { o = o && o.name !== undefined ? o : { name: TRYN || (S.dancers[0] && S.dancers[0].first) || '' };
   var n = cleanName(o.name) || 'Mia';
-  $('tryFrame').src = 'shirts-reveal.html?v=mxm9fid1#name=' + encodeURIComponent(n) + '&from=' + encodeURIComponent(o.from || 'Mum and Dad') + (o.msg ? '&msg=' + encodeURIComponent(o.msg) : '') + '&demo=1' + (S.comp && S.comp.theme === 'luck' ? '&luck=1' : '') + (S.school ? '&school=' + encodeURIComponent(S.school.name) : '') + (S.finalists && S.finalists.length ? '&schools=' + encodeURIComponent(S.finalists.slice(0, 30).join('|')) : '');
+  $('tryFrame').src = 'shirts-reveal.html?v=mxmcp7y8#name=' + encodeURIComponent(n) + '&from=' + encodeURIComponent(o.from || 'Mum and Dad') + (o.msg ? '&msg=' + encodeURIComponent(o.msg) : '') + '&demo=1' + (S.comp && S.comp.theme === 'luck' ? '&luck=1' : '') + (S.school ? '&school=' + encodeURIComponent(S.school.name) : '') + (S.finalists && S.finalists.length ? '&schools=' + encodeURIComponent(S.finalists.slice(0, 30).join('|')) : '');
   $('tryGo').hidden = !!o.noGo;
   $('tryOver').hidden = false; document.body.style.overflow = 'hidden'; $('tryClose').focus(); }
 /* tapping the mini e-card: the seal lifts at once, then the full e-card opens */
