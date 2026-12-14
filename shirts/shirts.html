@@ -271,6 +271,7 @@ body.typing .mini{position:static}
 h2[tabindex]:focus{outline:none}
 .names{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .names label.l{margin-top:0}
+.namenote{margin:6px 0 0;font-size:13px;color:var(--muted,#5b6275);line-height:1.4}
 .count{float:right;font:600 12px var(--body);color:var(--soft)}
 .chips{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 0}
 .chips button{font:600 14px var(--body);border:1.5px solid var(--line);background:#fff;color:var(--navy);border-radius:999px;padding:8px 12px;min-height:40px;cursor:pointer}
@@ -831,6 +832,7 @@ body.typing .nextbar{position:static}
       <div><label class="l" for="first">Their first name</label><input type="text" id="first" autocomplete="off" autocapitalize="words" autocorrect="off" spellcheck="false" maxlength="40"></div>
       <div><label class="l" for="last">Surname</label><input type="text" id="last" autocomplete="off" autocapitalize="words" autocorrect="off" spellcheck="false" maxlength="40"></div>
     </div>
+    <p class="namenote">Names are never printed on the shirt. The surname only goes on your school's list, so they hand out the right size.</p>
     <p class="l" id="giftL" style="margin-top:var(--s5)">Make it their Christmas present?</p><p class="giftnote" id="giftNote">Either way, their shirt is <b>handed out at the Born2Perform Grand Final</b>.</p>
     <div class="giftopts" id="giftOpts" role="group" aria-labelledby="giftL">
       <button type="button" data-g="yes" aria-pressed="false"><span class="gw"><span class="inc">Included</span><i class="rd" aria-hidden="true"></i><canvas id="giftCv" aria-hidden="true"></canvas></span><span class="tx"><b id="giftYesH">Yes, a present</b><span id="giftYesP">An e-card from you, ‘wrapped’ until Christmas morning.</span></span></button>
@@ -3535,7 +3537,7 @@ $('tryName').addEventListener('keydown', function (e) { if (e.key === 'Enter') {
 /* The e-card demo, from any step: their name and message if typed, else a sample. It starts ‘wrapped’, exactly as the dancer sees it. */
 function tryIt(o) { o = o && o.name !== undefined ? o : { name: TRYN || (S.dancers[0] && S.dancers[0].first) || '' };
   var n = cleanName(o.name) || 'Mia';
-  $('tryFrame').src = 'shirts-reveal.html?v=mxnamptz#name=' + encodeURIComponent(n) + '&from=' + encodeURIComponent(o.from || 'Mum and Dad') + (o.msg ? '&msg=' + encodeURIComponent(o.msg) : '') + '&demo=1' + (S.comp && S.comp.theme === 'luck' ? '&luck=1' : '') + (S.school ? '&school=' + encodeURIComponent(S.school.name) : '') + (S.finalists && S.finalists.length ? '&schools=' + encodeURIComponent(S.finalists.slice(0, 30).join('|')) : '');
+  $('tryFrame').src = 'shirts-reveal.html?v=mxni85pg#name=' + encodeURIComponent(n) + '&from=' + encodeURIComponent(o.from || 'Mum and Dad') + (o.msg ? '&msg=' + encodeURIComponent(o.msg) : '') + '&demo=1' + (S.comp && S.comp.theme === 'luck' ? '&luck=1' : '') + (S.school ? '&school=' + encodeURIComponent(S.school.name) : '') + (S.finalists && S.finalists.length ? '&schools=' + encodeURIComponent(S.finalists.slice(0, 30).join('|')) : '');
   $('tryGo').hidden = !!o.noGo;
   $('tryOver').hidden = false; document.body.style.overflow = 'hidden'; $('tryClose').focus(); }
 /* tapping the mini e-card: the seal lifts at once, then the full e-card opens */
@@ -3685,7 +3687,7 @@ $('next1').onclick = function () {
   d.first = straight(d.first).trim(); d.last = straight(d.last).trim(); d.msg = d.msg.trim(); d.signed = straight(d.signed).trim().replace(/^(love,?|from,?|with love,?)\s+/i, '').replace(/\s*x+$/i, '');
   if (!d.first) { e = 'Please type their first name.'; f = $('first'); }
   else if (!NAME_OK.test(d.first)) { e = 'Please type just their first name, using letters.'; f = $('first'); }
-  else if (!d.last || !NAME_OK.test(d.last)) { e = 'Please type their surname, using letters. It goes on the label, not the card.'; f = $('last'); }
+  else if (!d.last || !NAME_OK.test(d.last)) { e = 'Please type their surname, using letters. It is only for your school\'s list, never printed.'; f = $('last'); }
   else if (d.gift !== true && d.gift !== false) { e = 'Please choose: make it a present, or just the shirt.'; f = $('giftOpts'); }
   else if (d.gift && /(https?:|www\.|\.(com|co|uk|net|org|io|ly|app|info|biz)\b|@|\d{5,})/i.test(d.msg)) { e = 'Please leave links, email addresses and phone numbers out of the message.'; f = $('msg'); }
   else if (d.gift && !d.signed) { e = 'Please choose who the card is from.'; f = $('fromOwn').hidden ? $('from') : $('fromOwn'); }
