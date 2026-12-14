@@ -2845,11 +2845,13 @@ var qrcode = function() {
 <script>/* Talks to the shirts web app (or the pretend one in the demo pages). Retries quietly when the line drops. */
 var API_URL = "https://script.google.com/macros/s/AKfycby978VebxZyO7_umetoacXVYBnYYxds7vk6LrncJCUoY95GmWBAvedtV6wyk3-4-yTO/exec";
 function api(req, tries) {
-  tries = tries === undefined ? 3 : tries;
+  // 14 Dec 2026: sending emails to many schools takes over 30 s. Never abort or resend it (that sent 4 schools the opening email twice).
+  var slow = /^staff\.send/.test(req.action);
+  tries = slow ? 1 : tries === undefined ? 3 : tries;
   if (window.DEMO_BACKEND) return window.DEMO_BACKEND.handle(req).then(check);
   if (!API_URL) return Promise.reject(new Error('This page is not connected yet.'));
   // Gives up waiting after 30 seconds (a stalled 4G line), then tries again; every change is safe to send twice
-  var ctl = window.AbortController ? new AbortController() : null, timer = ctl ? setTimeout(function () { ctl.abort(); }, 30000) : 0;
+  var ctl = window.AbortController ? new AbortController() : null, timer = ctl && !slow ? setTimeout(function () { ctl.abort(); }, 30000) : 0;
   return fetch(API_URL, { method: 'POST', body: JSON.stringify(req), headers: { 'Content-Type': 'text/plain;charset=utf-8' }, signal: ctl ? ctl.signal : undefined })
     .then(function (r) { clearTimeout(timer); if (!r.ok) throw new Error('net'); return r.json(); }, function (e) { clearTimeout(timer); throw e.name === 'AbortError' ? new Error('net') : e; })
     .then(check)
