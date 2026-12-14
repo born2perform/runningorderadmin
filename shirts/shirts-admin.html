@@ -609,7 +609,7 @@ function draw(r) {
   $('printerNote').innerHTML = 'Orders close ' + boldDate(c.close_text) + '. The printer order has sizes and counts only, never names. Add any spares you want when you send it. Paid shirts, shirts schools added and helping hand shirts are all counted. Send it to the printer on ' + boldDate(c.printer_order ? niceIso(c.printer_order, 0) : niceIso(c.close, 2)) + '. The packing list has the names, school by school, for bagging and handing out: it stays with B2P. Each principal is emailed their own final list as a PDF the morning after orders close.';
   $('schools').innerHTML = r.schools.map(function (s) {
     var mk = s.not_ordering ? 'stop' : s.totals.shirts ? 'ok' : 'none';
-    var right = s.not_ordering ? 'not this year' : s.totals.shirts ? '' : s.launch_sent ? 'none yet' : 'email not sent';
+    var right = s.not_ordering ? 'not this year' : s.totals.shirts ? '' : s.launch_sent ? (s.seen_last ? 'page opened, none yet' : 'page not opened') : 'email not sent';
     return '<div class="sch"><button type="button" data-id="' + h(s.school_id) + '" aria-expanded="' + !!open[s.school_id] + '"><i class="mk ' + mk + '"></i><span class="n">' + h(s.name) + '</span><span class="muted small">' + h(right) + '</span><span class="q">' + (s.totals.shirts || '') + '</span></button>' +
       (open[s.school_id] ? '<div class="more">' +
         '<div class="line"><span>Families</span><b>' + s.totals.families + '</b></div>' +
@@ -620,6 +620,7 @@ function draw(r) {
         (s.waiting ? '<div class="line"><span>At the payment page</span><span>' + s.waiting + '</span></div>' : '') +
         '<div class="line"><span>Principal</span><span>' + h(s.contact_name) + ', ' + h(s.email) + '</span></div>' +
         '<div class="line"><span>Opening email</span><span>' + (s.launch_sent ? 'sent ' + h(s.launch_sent) : 'not sent') + '</span></div>' +
+        (s.seen_n !== undefined ? '<div class="line"><span>Principal\'s page</span><span>' + (s.seen_last ? 'opened ' + s.seen_n + (s.seen_n === 1 ? ' time' : ' times') + ', last ' + h(ago(s.seen_last)) : 'not opened yet') + '</span></div>' : '') +
         '<div class="acts"><button type="button" class="btn slim" data-open="' + h(s.school_id) + '"><span class="spin"></span>Open their page</button><button type="button" class="btn slim sec" data-links="' + h(s.school_id) + '"><span class="spin"></span>Copy principal link</button><button type="button" class="btn slim sec" data-parent="' + h(s.school_id) + '"><span class="spin"></span>Copy parent link</button></div>' +
         '<p style="margin:8px 0 0"><button type="button" class="lnk" data-reset="' + h(s.school_id) + '">New principal link</button> &nbsp; <button type="button" class="lnk" data-resetp="' + h(s.school_id) + '">New parent link</button></p>' +
         '<p class="muted small" style="margin:6px 0 0">To cancel and refund a card order, use Open their page.</p>' +
