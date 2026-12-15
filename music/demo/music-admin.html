@@ -3920,8 +3920,8 @@ async function callBtn(...a) {
 }
 /* A message on screen hides the "Working on it" pill, so the two never sit on top of each other (Jeff, 5 Dec 2026); the gold bar at the top still shows work going on. */
 function toast(t) { const el = $('#toast'), w = document.getElementById('wait'); el.innerHTML = t; el.hidden = false; if (w) w.classList.add('quiet'); clearTimeout(toast.t); toast.t = setTimeout(() => { el.hidden = true; if (w) w.classList.remove('quiet'); }, 5000); }
-async function api(action, data) {
-  const r = await Net.call(Object.assign({ action: 'staff.' + action, t: A.t }, data || {}));
+async function api(action, data, wait) {
+  const r = await Net.call(Object.assign({ action: 'staff.' + action, t: A.t }, data || {}), wait);
   if (!r.ok && r.code === 'auth') { A.t = null; try { sessionStorage.removeItem('b2p-music-staff'); localStorage.removeItem('b2p-music-staff'); } catch (e) {} signIn(); }
   return r;
 }
@@ -4433,7 +4433,7 @@ function emails() {
   const days = dl ? [7, 3, 1, 0].map(n => { const d = new Date(dl); d.setDate(d.getDate() - n); return d; }) : [];
   const next = days.find(d => d >= today);
   const day = d => d.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
-  return `<div class="card emcard">
+  return `<div class="card emcard">${pvDoneBox()}
     <section class="ems"><h3>Music request</h3>
       <p class="emstat">${sent === null ? '<span class="note">Checking who has had it&hellip;</span>' : sent ? `Sent to <b>${sent} of ${st.to.length}</b> schools` : '<b>Not sent to any school yet</b>'}</p>
       ${sent !== null && st.to.length ? `<div class="embar" aria-hidden="true">${st.to.map(x => `<i class="${x.requested ? 'on' : ''}"></i>`).join('')}</div>` : ''}
@@ -4500,6 +4500,9 @@ function pvNoteShow() {
   const d = document.createElement('div'); d.className = 'pvnote'; d.style.cssText = 'background:#fff4d6;border-radius:10px;padding:12px 14px;margin:0 0 14px'; d.innerText = v;
   const hi = [...el.querySelectorAll('p')].find(p => /^Hi /.test(p.textContent)); if (hi) hi.after(d); else el.prepend(d);
 }
+/* What happened stays on screen after a send, not only in a 5-second message (Jeff, 15 Dec 2026: he nearly pressed Send again). */
+function pvDone(html, kind) { A.pvDone = { html, kind, at: Date.now() }; const el = $('#pvDoneBox'); if (el) el.outerHTML = pvDoneBox(); else { const em = $('.emcard'); if (em) em.insertAdjacentHTML('afterbegin', pvDoneBox()); } }
+function pvDoneBox() { const d = A.pvDone; return d && Date.now() - d.at < 30 * 60000 ? `<div id="pvDoneBox" class="alertbox ${d.kind === 'ok' ? 'ok' : 'bad'}" role="status">${d.html}</div>` : ''; }
 function pvClose() { A.pv = null; $('#pv').innerHTML = ''; const em = $('.emcard'); if (em) em.hidden = false; }
 function pvPicked() { const p = A.pv; if (p.kind === 'ro_out') return p.to; return [...document.querySelectorAll('.pvck')].filter(c => c.checked).map(c => p.to[+c.dataset.i]); }
 // "Tick all" leaves out schools that already have the request; tick those one by one to send again (review 4 Dec 2026)
@@ -4515,9 +4518,14 @@ async function send() {
   if (!confirm(`Send to ${n} school${n === 1 ? '' : 's'}${p.mode === 'live' ? '' : ' (test mode: it comes to you)'}?` + (n <= 8 ? '\n\n' + list.map(x => x.name).join('\n') : '') + ((($('#pvNote') || {}).value || '').trim() ? '\n\nWith your note at the top.' : ''))) return;
   const note = ($('#pvNote') || {}).value || '', b = $('#pvSend');
   if (send.busy) return; send.busy = 1; if (b) { b.disabled = true; b.textContent = 'Sending\u2026'; }   // no second press while it goes
-  let r; try { r = await api('send', Object.assign({ comp_id: A.comp, kind: p.kind, note }, p.kind === 'ro_out' ? {} : { school_ids: list.map(x => x.school_id) })); } finally { send.busy = 0; }
+  let r; try { r = await api('send', Object.assign({ comp_id: A.comp, kind: p.kind, note }, p.kind === 'ro_out' ? {} : { school_ids: list.map(x => x.school_id) }), 330000); } finally { send.busy = 0; }   // emails take about 4 s each: wait up to 5.5 minutes, not 45 s (Jeff, 15 Dec 2026)
+  if (!r.ok && r.code === 'net') {   // the answer was lost, but the emails may well have gone: never leave the Send button ready to press again
+    pvClose(); refresh();
+    return pvDone('<b>The connection dropped while sending, so we could not confirm it.</b> The emails have probably gone. Please check Sent items before sending again. Sending again within 30 minutes is skipped anyway.', 'warn');
+  }
   if (!r.ok) { pvCount(); return toast(esc(r.error)); }
-  toast(`${r.sent} sent${r.already && r.already.length ? `. <b>Skipped</b> (already sent in the last 30 minutes): ${esc(r.already.join('; '))}` : ''}${r.failed.length ? '. <b>Not sent:</b> ' + esc(r.failed.join('; ')) : ''}`); A.pv = null; A.emSt = null; refresh();
+  toast(`${r.sent} sent${r.already && r.already.length ? `. <b>Skipped</b> (already sent in the last 30 minutes): ${esc(r.already.join('; '))}` : ''}${r.failed.length ? '. <b>Not sent:</b> ' + esc(r.failed.join('; ')) : ''}`); pvClose(); A.emSt = null; refresh();
+  pvDone(`<b>Sent to ${r.sent} school${r.sent === 1 ? '' : 's'}.</b>` + (r.failed.length ? ' Not sent: ' + esc(r.failed.join('; ')) + '.' : ''), r.failed.length ? 'warn' : 'ok');
 }
 
 /* ---- Export ---- */
