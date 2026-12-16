@@ -341,7 +341,8 @@ const OFF={};SEC.comp.forEach(s=>OFF[s[0]]=s[2]);
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
 const LS={get(k,d){try{const v=localStorage.getItem('b2pt-'+k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem('b2pt-'+k,JSON.stringify(v))}catch(e){}}};
-let comps=LS.get('comps',[]),items=LS.get('items',[]),queue=LS.get('queue',[]),pass=LS.get('pass',''),who=LS.get('who','');
+let comps=LS.get('comps',[]),items=LS.get('items',[]),queue=LS.get('queue',[]),token=LS.get('token',''),who=LS.get('who','');
+const oldPass=LS.get('pass','');try{localStorage.removeItem('b2pt-pass')}catch(e){}
 let view='home',cur=null,dragging=false,later=false,editId=null,newSec=null,undo=null,sorts=[],busy=false,online=true,loadedOnce=false;
 let shut=new Set(LS.get('shut',[])),hideDone=LS.get('hideDone',false);
 const DAY=864e5;
@@ -358,8 +359,8 @@ function stats(c){const it=items.filter(i=>i.comp===c.id),done=it.filter(i=>i.do
  return {n:it.length,done,late,next}}
 // ---------- network ----------
 async function post(req){const ctl=new AbortController(),tm=setTimeout(()=>ctl.abort(),25000);
- try{const r=await fetch(API,{method:'POST',body:JSON.stringify({...req,pass,who}),signal:ctl.signal,redirect:'follow'});return await r.json()}finally{clearTimeout(tm)}}
-function syncText(){const s=$('sync');if(!pass){s.textContent='';return}
+ try{const r=await fetch(API,{method:'POST',body:JSON.stringify({...req,token,who}),signal:ctl.signal,redirect:'follow'});return await r.json()}finally{clearTimeout(tm)}}
+function syncText(){const s=$('sync');if(!token){s.textContent='';return}
  s.textContent=queue.length?(online?'Saving…':'Offline: '+queue.length+' change'+(queue.length>1?'s':'')+' waiting'):(online?(who?who+' · saved':'Saved'):'Offline')}
 function send(req){queue.push(req);LS.set('queue',queue);syncText();flush()}
 async function flush(){if(busy||!queue.length||!API.startsWith('https'))return;busy=true;syncText();
@@ -371,8 +372,8 @@ function applyQueue(){for(const q of queue){if(q.action==='save')(q.items||[q.it
  else if(q.action==='remove')items=items.filter(x=>x.id!==q.id);
  else if(q.action==='addComp'){if(!compOf(q.comp.id)){comps.push({...q.comp});items.push(...q.copy)}}
  else if(q.action==='saveComp'){const c=compOf(q.comp.id);if(c)Object.assign(c,q.comp)}}}
-async function load(){if(!pass||!API.startsWith('https'))return;let r;try{r=await post({action:'load'})}catch(e){online=false;syncText();return}
- online=true;if(r.code==='pass'){signOut('Wrong passcode');return}if(!r.ok)return;
+async function load(){if(!token||!API.startsWith('https'))return;let r;try{r=await post({action:'load'})}catch(e){online=false;syncText();return}
+ online=true;if(r.code==='pass'){signOut('Please sign in again.');return}if(!r.ok)return;
  comps=r.comps;items=r.items.map(i=>({...i,o:+i.o||0}));applyQueue();LS.set('comps',comps);LS.set('items',items);loadedOnce=true;render()}
 // ---------- views ----------
 function go(v,id){view=v;cur=id||null;try{history.pushState({v,id},'','#'+(id?v+'-'+id:v))}catch(e){}render();scrollTo(0,0)}
@@ -381,7 +382,7 @@ $('back').onclick=()=>history.length>1?history.back():go('home');
 function render(){
  if(dragging||$('dlg').open||$('cdlg').open){later=true;return}later=false;
  sorts.forEach(s=>s.destroy());sorts=[];syncText();
- if(!pass)return signin();
+ if(!token)return signin();
  $('back').hidden=view==='home';
  if(view==='comp'&&!compOf(cur))view='home';
  ({home,comp:compView,master:()=>listView('master'),biz:()=>listView('biz')})[view]();
@@ -390,11 +391,13 @@ function signin(msg){$('back').hidden=true;
  $('hd').innerHTML='<h1>B2P Tasks</h1><p class="sub">Everything to do for every comp</p>';
  $('main').innerHTML=`<form class="signin" id="sf"><label>Team passcode<input id="sp" type="password" autocomplete="current-password" required></label><label>Your first name<input id="sw" autocomplete="given-name" required maxlength="30" value="${esc(who)}"></label><p class="err" id="se">${esc(msg||'')}</p><button class="pri" id="sb">Sign in</button></form>`;
  if(!API.startsWith('https')){$('se').textContent='Not connected yet: the Google Sheet script still needs deploying.';}
- $('sf').onsubmit=async e=>{e.preventDefault();const b=$('sb');b.disabled=true;b.textContent='Checking…';pass=$('sp').value.trim();who=$('sw').value.trim();
-  let r;try{r=await post({action:'check'})}catch(x){r={ok:false,error:'No connection. Try again.'}}
-  if(!r.ok){pass='';$('se').textContent=r.code==='pass'?'That passcode isn’t right.':r.error;b.disabled=false;b.textContent='Sign in';return}
-  LS.set('pass',pass);LS.set('who',who);render();load()}}
-function signOut(msg){pass='';LS.set('pass','');signin(msg)}
+ $('sf').onsubmit=async e=>{e.preventDefault();const b=$('sb');b.disabled=true;b.textContent='Checking…';who=$('sw').value.trim();
+  const r=await getToken($('sp').value.trim());
+  if(!r.ok){$('se').textContent=r.error||'That didn\u2019t work. Try again.';b.disabled=false;b.textContent='Sign in';return}
+  render();load()}}
+async function getToken(pass){let r;try{r=await post({action:'check',pass})}catch(x){return {ok:false,error:'No connection. Try again.'}}
+ if(r.ok&&r.token){token=r.token;LS.set('token',token);LS.set('who',who)}return r}
+function signOut(msg){token='';LS.set('token','');signin(msg)}
 function ring(p){const r=26,c=2*Math.PI*r;return `<svg class="ring" viewBox="0 0 62 62"><circle cx="31" cy="31" r="${r}" fill="none" stroke="#e8eaf4" stroke-width="7"/><circle cx="31" cy="31" r="${r}" fill="none" stroke="${p>=1?'#12805c':'#FFB90D'}" stroke-width="7" stroke-linecap="round" stroke-dasharray="${c*p} ${c}" transform="rotate(-90 31 31)"/><text x="31" y="36" text-anchor="middle">${Math.round(p*100)}%</text></svg>`}
 function home(){
  $('hd').innerHTML='<h1>B2P Tasks</h1><p class="sub">Everything to do for every comp</p>';
@@ -483,7 +486,7 @@ setInterval(()=>{if(!document.hidden&&!queue.length)load()},45000);
 addEventListener('online',flush);
 // start
 try{const h=location.hash.slice(1),m=/^comp-(.+)$/.exec(h);if(m){view='comp';cur=m[1]}else if(h==='master'||h==='biz')view=h;history.replaceState({v:view,id:cur},'','#'+(cur?view+'-'+cur:view))}catch(e){}
-render();load();flush();
+(async()=>{if(!token&&oldPass&&who&&API.startsWith('https'))await getToken(oldPass);render();load();flush()})();
 }
 </script>
 </body></html>
