@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Born2Perform Grand Final shirts: choose your dance school</title>
+<meta name="description" content="The official Born2Perform Grand Finalist shirt, £21. A one-off, printed to order, not on sale on the day. Orders close Wed 6 Jan, 9pm.">
+<meta property="og:title" content="Born2Perform Grand Finalist shirts">
+<meta property="og:description" content="The official shirt for every Grand Finalist, £21. A one-off, printed to order, not on sale on the day. Orders close Wed 6 Jan, 9pm.">
+<meta property="og:image" content="https://born2perform.github.io/runningorderadmin/shirts/shirts-email.jpg">
+<meta property="og:url" content="https://born2perform.github.io/runningorderadmin/shirts/">
+<meta property="og:type" content="website">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#130E88">
+<link rel="icon" href="shirts-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,700;12..96,800&family=Figtree:wght@500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{--navy:#130E88;--gold:#FFB90D;--ink:#1a1a24;--soft:#5d6070;--line:#dcdde5;--page:#fbfaf7}
+*{box-sizing:border-box}
+body{margin:0;background:var(--page);color:var(--ink);font:500 16px/1.45 Figtree,system-ui,sans-serif}
+.top{background:radial-gradient(120% 90% at 85% 0%,#2a1fb5 0%,var(--navy) 55%,#0b0860 100%);color:#fff;padding:20px 20px 0;text-align:center;overflow:hidden}
+.top img.logo{height:34px;display:block;margin:0 auto 14px}
+h1{font:800 clamp(28px,8vw,40px)/1.05 'Bricolage Grotesque',sans-serif;margin:0 0 8px;letter-spacing:-.01em}
+h1 em{font-style:normal;color:var(--gold)}
+.sub{margin:0 auto 16px;max-width:30em;color:#dcdcff}
+.hero{display:block;width:100%;max-width:560px;margin:0 auto;border-radius:14px 14px 0 0}
+main{max-width:560px;margin:0 auto;padding:20px 16px 40px}
+.facts{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 20px;padding:0;list-style:none}
+.facts li{background:#fff;border:1px solid var(--line);border-radius:999px;padding:6px 12px;font-weight:600;font-size:14px}
+h2{font:800 22px/1.15 'Bricolage Grotesque',sans-serif;color:var(--navy);margin:0 0 4px}
+.hint{color:var(--soft);margin:0 0 12px;font-size:15px}
+.list{display:grid;gap:8px}
+.list a{display:flex;align-items:center;justify-content:space-between;gap:12px;background:#fff;border:1.5px solid var(--line);border-radius:12px;padding:14px 16px;color:var(--navy);font-weight:700;text-decoration:none;min-height:52px}
+.list a:after{content:"";width:9px;height:9px;border-right:2.5px solid currentColor;border-top:2.5px solid currentColor;transform:rotate(45deg);flex:none}
+.list a:active,.list a.go{border-color:var(--navy);background:#f1f0ff}
+.foot{color:var(--soft);font-size:14px;margin-top:20px}
+.foot a{color:var(--navy)}
+</style>
+</head>
+<body>
+<header class="top">
+  <img class="logo" src="shirts-logo.png" alt="Born2Perform">
+  <h1>Official <em>Grand Finalist</em> shirts</h1>
+  <p class="sub">Every finalist school is on the back. A one-off, printed to order, and not on sale on the day.</p>
+  <img class="hero" src="shirts-email.jpg" alt="The black Official Finalist shirt, front and back, with every finalist school listed on the back">
+</header>
+<main>
+  <ul class="facts">
+    <li>£21</li>
+    <li>Christmas e-card orders by <b>Thu 24 Dec</b></li>
+    <li>Orders close <b>Wed 6 Jan, 9pm</b></li>
+    <li>Handed out at the Grand Final, <b>Sun 31 Jan</b></li>
+  </ul>
+  <h2>Choose your dance school</h2>
+  <p class="hint">Tap your school to see the shirt and order.</p>
+  <nav class="list" id="list" aria-label="Finalist dance schools"></nav>
+  <p class="foot">Can't see your school, or have a question? Email <a href="mailto:info@born2performevents.co.uk">info@born2performevents.co.uk</a>.</p>
+</main>
+<script>
+(function () {
+  var S = [
+    ['Capella Academy Of Dance', 'Y9CCQ4S'], ['Charlotte May Academy', 'P8N3QJ9'], ['Dance Steps Academy', 'PR86DAH'],
+    ['Dance Unlimited', 'UUX7MT2'], ['Footloose Dance School', 'NW5VUJG'], ['Gifford Dance Academy', 'LDUU8UD'],
+    ['Gymnastricks', 'J23CCB6'], ['Mayes Academy', 'KBKZZT5'], ['P.K Dance Company', 'WM3WVFT'],
+    ['Rhythm Nation Studios', '6CQ4A69'], ['S&N Dance Centre', '4YQ3GWL'], ['SJ Academy', 'DFUJL4F'],
+    ['Star-Struck Performing Arts Academy', 'VG79YXA'], ['Starlight Dance Academy', '8ZC8G2D'],
+    ['Synergy Dance Training Academy', 'GBTK6V9'], ['Tiger Cheer', 'P6EYXAM']
+  ];
+  var list = document.getElementById('list');
+  S.forEach(function (s) {
+    var a = document.createElement('a');
+    a.href = 'shirts.html?s=' + s[1];
+    a.textContent = s[0];
+    a.addEventListener('click', function () { a.classList.add('go'); });
+    list.appendChild(a);
+  });
+})();
+</script>
+</body>
+</html>

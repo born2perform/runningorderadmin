@@ -3537,7 +3537,7 @@ $('tryName').addEventListener('keydown', function (e) { if (e.key === 'Enter') {
 /* The e-card demo, from any step: their name and message if typed, else a sample. It starts ‘wrapped’, exactly as the dancer sees it. */
 function tryIt(o) { o = o && o.name !== undefined ? o : { name: TRYN || (S.dancers[0] && S.dancers[0].first) || '' };
   var n = cleanName(o.name) || 'Mia';
-  $('tryFrame').src = 'shirts-reveal.html?v=mxni85pg#name=' + encodeURIComponent(n) + '&from=' + encodeURIComponent(o.from || 'Mum and Dad') + (o.msg ? '&msg=' + encodeURIComponent(o.msg) : '') + '&demo=1' + (S.comp && S.comp.theme === 'luck' ? '&luck=1' : '') + (S.school ? '&school=' + encodeURIComponent(S.school.name) : '') + (S.finalists && S.finalists.length ? '&schools=' + encodeURIComponent(S.finalists.slice(0, 30).join('|')) : '');
+  $('tryFrame').src = 'shirts-reveal.html?v=mxssh89x#name=' + encodeURIComponent(n) + '&from=' + encodeURIComponent(o.from || 'Mum and Dad') + (o.msg ? '&msg=' + encodeURIComponent(o.msg) : '') + '&demo=1' + (S.comp && S.comp.theme === 'luck' ? '&luck=1' : '') + (S.school ? '&school=' + encodeURIComponent(S.school.name) : '') + (S.finalists && S.finalists.length ? '&schools=' + encodeURIComponent(S.finalists.slice(0, 30).join('|')) : '');
   $('tryGo').hidden = !!o.noGo;
   $('tryOver').hidden = false; document.body.style.overflow = 'hidden'; $('tryClose').focus(); }
 /* tapping the mini e-card: the seal lifts at once, then the full e-card opens */
@@ -3847,7 +3847,9 @@ function fakeStripe(id) {
 
 /* ---------- start ---------- */
 function problem(t, x) { $('loading').hidden = true; $('problem').hidden = false; $('probTitle').textContent = t; $('probText').textContent = x || ''; }
-if (!S.code) problem('This link is not complete', 'Please open the shirt link your dance school sent you.');
+// 18 Dec 2026: the live page with no school code sends parents to the choose-your-school page (shirts/index.html)
+if (!S.code && /\/shirts\/shirts\.html$/.test(location.pathname)) location.replace('./');
+else if (!S.code) problem('This link is not complete', 'Please open the shirt link your dance school sent you.');
 else api({ action: 'parent.get', s: S.code }).then(function (r) {
   S.comp = r.comp; S.school = r.school;
   CHILD = r.comp.sizes.filter(function (z) { return /^Age/.test(z); }); ADULT = r.comp.sizes.filter(function (z) { return !/^Age/.test(z); });
